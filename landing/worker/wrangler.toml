@@ -1,0 +1,6 @@
+name = "branchspace-release-api"
+main = "src/index.ts"
+compatibility_date = "2026-08-14"
+
+[vars]
+BRANCHSPACE_DOWNLOAD_CHANNEL = "stable"

@@ -1,0 +1,33 @@
+# Xcode and SwiftPM
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Local app data and generated artifacts
+.playwright-mcp/
+.codex/
+build/
+dist/
+out/
+coverage/
+node_modules/
+.next/
+.wrangler/
+*.tsbuildinfo
+
+# Secrets and local overrides
+.env
+.env.*
+!.env.example
+*.p12
+*.cer
+
+# macOS
+.DS_Store
+
+# BranchSpace local development
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

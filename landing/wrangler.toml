@@ -1,0 +1,6 @@
+name = "branchspace-site"
+compatibility_date = "2026-08-14"
+pages_build_output_dir = "out"
+
+[vars]
+BRANCHSPACE_DOWNLOAD_CHANNEL = "stable"

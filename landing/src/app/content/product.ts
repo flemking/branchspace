@@ -1,0 +1,58 @@
+export const navItems = [
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#safety", label: "Safety" },
+  { href: "#product", label: "Product" },
+  { href: "#pricing", label: "Pricing" },
+] as const;
+
+export const trustPoints = [
+  ["Local by design", "Projects and filenames never leave this Mac."],
+  ["Source stays safe", "Git history, branches, lockfiles, and environment files remain protected."],
+  ["Every action explained", "See what changes, why it is safe, and how to wake a project."],
+] as const;
+
+export const lifecycle = [
+  ["01", "Scan", "Choose a project root. BranchSpace stays inside the boundary you set."],
+  ["02", "Understand", "See repositories, worktrees, package managers, activity, and honest disk usage."],
+  ["03", "Review", "Inspect every rebuildable path, safety reason, and uncertainty before action."],
+  ["04", "Hibernate", "Remove only approved generated data while source and Git remain untouched."],
+  ["05", "Restore", "Wake the environment later with visible, lockfile-compatible commands."],
+] as const;
+
+export const protectedItems = [
+  "Source code",
+  "Git history and branches",
+  "Lockfiles",
+  "Environment files",
+  "Project configuration",
+] as const;
+
+export const generatedItems = [
+  "node_modules",
+  "Framework caches",
+  "Build outputs",
+  "Temporary artifacts",
+] as const;
+
+export const faqItems = [
+  [
+    "Does BranchSpace delete source code?",
+    "No. Source code, Git history, branches, lockfiles, environment files, and project configuration are protected by immutable safety rules.",
+  ],
+  [
+    "Does it upload my projects or filenames?",
+    "No. Core scanning and analysis run locally and offline. BranchSpace does not require an account or upload project data or filenames.",
+  ],
+  [
+    "Why can the recoverable estimate differ from folder size?",
+    "Logical size is not always immediately reclaimable space. BranchSpace accounts conservatively for allocated blocks, hard links, shared pnpm stores, Trash behavior, and APFS uncertainty.",
+  ],
+  [
+    "How do I use a hibernated project again?",
+    "BranchSpace records a wake plan. You can preview the package-manager command, run it with scripts disabled by default, follow logs, or copy the command into Terminal.",
+  ],
+  [
+    "Is Pro a subscription?",
+    "No. BranchSpace Pro is a $29 one-time purchase with no recurring fee. Basic remains free forever and open source.",
+  ],
+] as const;

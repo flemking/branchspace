@@ -1,0 +1,16 @@
+# BranchSpace
+
+BranchSpace is the local-first storage lifecycle manager for Git worktrees and developer projects on macOS. It analyzes repositories, worktrees, package-manager dependencies, caches, and build outputs without uploading project data or filenames.
+
+## Canonical resources
+
+- [Product](https://branchspace.webxify.com/)
+- [Worktree hibernation](https://branchspace.webxify.com/features/worktree-hibernation/)
+- [Developer storage analysis](https://branchspace.webxify.com/features/developer-storage-analysis/)
+- [Safety model](https://branchspace.webxify.com/safety/)
+- [Privacy](https://branchspace.webxify.com/privacy/)
+- [Open source](https://branchspace.webxify.com/open-source/)
+- [Pricing](https://branchspace.webxify.com/pricing/)
+- [Developer guides](https://branchspace.webxify.com/guides/)
+
+Basic is free forever and open source. Pro is a $29 one-time purchase with no recurring fee.
