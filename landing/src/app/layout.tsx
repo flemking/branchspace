@@ -42,7 +42,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
-        <noscript><style>{`.app-frame,.branch-row,.reclaim-orbit,.product-copy,.product-demo-wrap{opacity:1!important;transform:none!important}.branch-lines path{opacity:1!important;stroke-dasharray:none!important}.branch-lines circle{transform:scale(1)!important}.rail-track span{transform:scaleX(1)!important}`}</style></noscript>
+        <noscript><style>{`.hero-lifecycle-art,.app-frame,.generated-illustration,.lifecycle-art-frame,.product-copy,.product-demo-wrap{opacity:1!important;transform:none!important}`}</style></noscript>
         <MotionProvider>{children}</MotionProvider>
       </body>
     </html>

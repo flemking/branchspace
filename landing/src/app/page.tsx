@@ -10,6 +10,7 @@ import FaqSection from "./components/sections/FaqSection";
 import ProductDemo from "./components/product/ProductDemo";
 import SectionReveal from "./components/motion/SectionReveal";
 import JsonLd from "./components/seo/JsonLd";
+import GeneratedIllustration from "./components/media/GeneratedIllustration";
 import { faqSchema, organizationSchema, softwareSchema, websiteSchema } from "./lib/structured-data";
 import { site } from "./content/site";
 
@@ -43,10 +44,13 @@ export default function Home() {
       <PricingSection />
 
       <section className="open-source-section shell" id="open-source">
-        <SectionReveal className="open-source-visual">
-          <div className="source-grid" aria-hidden="true">{Array.from({ length: 28 }, (_, index) => <i key={index} />)}</div>
-          <div className="open-source-mark"><span className="brand-mark large"><span className="brand-mark-orbit" /><span className="brand-mark-core" /></span><strong>Apache<br />2.0</strong></div>
-        </SectionReveal>
+        <GeneratedIllustration
+          className="open-source-visual"
+          src="/assets/branchspace-open-source-engine.webp"
+          alt="An inspectable local engine with four transparent modules connected to an open central core"
+        >
+          <figcaption className="open-source-license"><span>Shared engines</span><strong>Apache 2.0</strong></figcaption>
+        </GeneratedIllustration>
         <SectionReveal className="section-copy" delay={0.08}>
           <span className="section-number">07 / Open source, local by design</span>
           <h2>Trust is part of<br /><span>the architecture.</span></h2>
@@ -58,11 +62,13 @@ export default function Home() {
       <FaqSection />
 
       <section className="final-cta shell">
-        <div className="final-orbit" aria-hidden="true"><i /><i /><i /></div>
-        <span className="section-number">Your projects can sleep without disappearing.</span>
-        <h2>Make room for<br /><span>what&apos;s next.</span></h2>
-        <p>Scan locally. Review everything. Reclaim developer storage with a way back.</p>
-        <div className="hero-actions"><a className="button button-primary" href={site.download}>Download for macOS <span>↗</span></a><a className="button button-secondary" href={site.github}>View on GitHub <span>↗</span></a></div>
+        <img className="final-cta-art" src="/assets/branchspace-sleep-wake.webp" alt="" aria-hidden="true" width="1774" height="887" loading="lazy" decoding="async" />
+        <div className="final-cta-content">
+          <span className="section-number">Your projects can sleep without disappearing.</span>
+          <h2><span className="final-first-line">Make room for</span><span>what&apos;s next.</span></h2>
+          <p>Scan locally. Review everything. Reclaim developer storage with a way back.</p>
+          <div className="hero-actions"><a className="button button-primary" href={site.download}>Download for macOS <span>↗</span></a><a className="button button-secondary" href={site.github}>View on GitHub <span>↗</span></a></div>
+        </div>
       </section>
 
       <footer className="site-footer shell">
