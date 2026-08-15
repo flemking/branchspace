@@ -17,6 +17,14 @@ test("Liquid Aurora has a pinned motion and Geist foundation", () => {
   for (const token of ["--font-sans", "--font-mono", "--aurora-violet", "--aurora-blue", "--aurora-teal"]) assert.match(css, new RegExp(token));
 });
 
+test("refined depth uses shared glass tokens and accessibility fallbacks", () => {
+  for (const token of ["--glass-fill", "--glass-fill-strong", "--glass-specular", "--glass-rim", "--glass-shadow"]) {
+    assert.match(css, new RegExp(`${token}:`));
+  }
+  assert.match(css, /\.glass-rim/);
+  assert.match(css, /prefers-reduced-transparency:reduce/);
+});
+
 test("motion is purposeful and respects user preferences", () => {
   assert.match(provider, /reducedMotion="user"/);
   assert.match(heroDemo, /useInView/);

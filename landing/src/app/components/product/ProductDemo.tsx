@@ -65,7 +65,7 @@ export default function ProductDemo() {
   };
 
   return (
-    <div className="product-demo">
+    <div className="product-demo glass-rim">
       <div className="demo-window-bar"><span className="traffic"><i /><i /><i /></span><b>BranchSpace</b><em><i /> Local only</em></div>
       <div className="product-tabs" role="tablist" aria-label="BranchSpace product screens">
         {tabs.map(([id, label], index) => (

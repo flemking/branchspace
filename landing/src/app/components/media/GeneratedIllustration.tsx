@@ -39,7 +39,7 @@ export default function GeneratedIllustration({
 
   return (
     <m.figure
-      className={`generated-illustration ${className}`.trim()}
+      className={`generated-illustration glass-rim ${className}`.trim()}
       initial={{ opacity: 0, y: 34, scale: 0.975 }}
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, amount: 0.2 }}
