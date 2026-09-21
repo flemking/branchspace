@@ -1,0 +1,306 @@
+import Foundation
+import BranchSpaceModels
+import GitEngine
+import StorageEngine
+import SafetyEngine
+
+public struct ScanIssue: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let path: URL
+    public let message: String
+
+    public init(path: URL, message: String) {
+        self.id = path.standardizedFileURL.path
+        self.path = path.standardizedFileURL
+        self.message = message
+    }
+}
+
+public struct ScanResult: Codable, Equatable, Sendable {
+    public let root: URL
+    public let scannedAt: Date
+    public let repositories: [RepositoryRecord]
+    public let projects: [ProjectRecord]
+    public let issues: [ScanIssue]
+
+    public init(
+        root: URL,
+        scannedAt: Date,
+        repositories: [RepositoryRecord],
+        projects: [ProjectRecord],
+        issues: [ScanIssue] = []
+    ) {
+        self.root = root
+        self.scannedAt = scannedAt
+        self.repositories = repositories
+        self.projects = projects
+        self.issues = issues
+    }
+}
+
+public struct ScanProgress: Equatable, Sendable {
+    public enum Phase: String, Sendable {
+        case discovering
+        case measuring
+        case completed
+    }
+
+    public let phase: Phase
+    public let discoveredRepositories: Int
+    public let totalRepositories: Int
+    public let measuredProjects: Int
+    public let totalProjects: Int
+    public let currentLocation: URL?
+    public let repositories: [RepositoryRecord]
+    public let latestProject: ProjectRecord?
+    public let issueCount: Int
+
+    public init(
+        phase: Phase,
+        discoveredRepositories: Int,
+        totalRepositories: Int,
+        measuredProjects: Int,
+        totalProjects: Int,
+        currentLocation: URL? = nil,
+        repositories: [RepositoryRecord] = [],
+        latestProject: ProjectRecord? = nil,
+        issueCount: Int = 0
+    ) {
+        self.phase = phase
+        self.discoveredRepositories = discoveredRepositories
+        self.totalRepositories = totalRepositories
+        self.measuredProjects = measuredProjects
+        self.totalProjects = totalProjects
+        self.currentLocation = currentLocation
+        self.repositories = repositories
+        self.latestProject = latestProject
+        self.issueCount = issueCount
+    }
+}
+
+public enum ScannerError: Error, LocalizedError, Sendable {
+    case rootDoesNotExist(URL)
+    case rootUnreadable(URL)
+
+    public var errorDescription: String? {
+        switch self {
+        case .rootDoesNotExist(let url): return "The selected scan folder does not exist: \(url.path)"
+        case .rootUnreadable(let url):
+            return "BranchSpace can’t read \(url.lastPathComponent). Allow access when macOS asks, then choose the folder again."
+        }
+    }
+}
+
+public struct ProjectScanner: Sendable {
+    private let gitDiscoverer: GitRepositoryDiscoverer
+    private let storageMeasurer: StorageMeasurer
+
+    public init(gitDiscoverer: GitRepositoryDiscoverer = GitRepositoryDiscoverer(), storageMeasurer: StorageMeasurer = StorageMeasurer()) {
+        self.gitDiscoverer = gitDiscoverer
+        self.storageMeasurer = storageMeasurer
+    }
+
+    public func scan(root: URL, progress: (@Sendable (ScanProgress) -> Void)? = nil) throws -> ScanResult {
+        let root = root.standardizedFileURL
+        guard FileManager.default.fileExists(atPath: root.path) else { throw ScannerError.rootDoesNotExist(root) }
+        do {
+            _ = try FileManager.default.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: []
+            )
+        } catch {
+            throw ScannerError.rootUnreadable(root)
+        }
+
+        progress?(ScanProgress(
+            phase: .discovering,
+            discoveredRepositories: 0,
+            totalRepositories: 0,
+            measuredProjects: 0,
+            totalProjects: 0,
+            currentLocation: root,
+            repositories: []
+        ))
+        let repositories = try gitDiscoverer.discover(in: root)
+        let repositoryProjectCount = repositories.reduce(0) { $0 + $1.worktrees.count }
+        progress?(ScanProgress(
+            phase: .measuring,
+            discoveredRepositories: repositories.count,
+            totalRepositories: repositories.count,
+            measuredProjects: 0,
+            totalProjects: repositoryProjectCount,
+            currentLocation: root,
+            repositories: repositories
+        ))
+        var projects: [ProjectRecord] = []
+        var issues: [ScanIssue] = []
+
+        for repository in repositories {
+            for worktree in repository.worktrees {
+                if !FileManager.default.fileExists(atPath: worktree.path.path) {
+                    issues.append(ScanIssue(
+                        path: worktree.path,
+                        message: "This Git worktree is no longer present on disk. It was skipped and no files were changed."
+                    ))
+                } else {
+                    do {
+                        projects.append(try projectRecord(
+                            path: worktree.path,
+                            repositoryName: repository.repositoryName,
+                            branchName: worktree.branchName,
+                            isGitWorktree: true,
+                            isDirty: worktree.isDirty
+                        ))
+                    } catch {
+                        issues.append(ScanIssue(path: worktree.path, message: error.localizedDescription))
+                    }
+                }
+                progress?(ScanProgress(
+                    phase: .measuring,
+                    discoveredRepositories: repositories.count,
+                    totalRepositories: repositories.count,
+                    measuredProjects: projects.count,
+                    totalProjects: repositoryProjectCount,
+                    currentLocation: worktree.path,
+                    repositories: repositories,
+                    latestProject: projects.last,
+                    issueCount: issues.count
+                ))
+            }
+        }
+
+        if projects.isEmpty, isProjectRoot(root) {
+            do {
+                projects.append(try projectRecord(path: root, repositoryName: root.lastPathComponent, branchName: "Local project", isGitWorktree: false, isDirty: false))
+            } catch {
+                issues.append(ScanIssue(path: root, message: error.localizedDescription))
+            }
+            progress?(ScanProgress(
+                phase: .measuring,
+                discoveredRepositories: repositories.count,
+                totalRepositories: repositories.count,
+                measuredProjects: projects.count,
+                totalProjects: 1,
+                currentLocation: root,
+                repositories: repositories,
+                latestProject: projects.last,
+                issueCount: issues.count
+            ))
+        }
+
+        if projects.isEmpty {
+            let children = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            for child in children where (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                if isProjectRoot(child) {
+                    do {
+                        projects.append(try projectRecord(path: child, repositoryName: child.lastPathComponent, branchName: "Local project", isGitWorktree: false, isDirty: false))
+                    } catch {
+                        issues.append(ScanIssue(path: child, message: error.localizedDescription))
+                    }
+                }
+            }
+            progress?(ScanProgress(
+                phase: .measuring,
+                discoveredRepositories: repositories.count,
+                totalRepositories: repositories.count,
+                measuredProjects: projects.count,
+                totalProjects: max(projects.count, 1),
+                currentLocation: root,
+                repositories: repositories,
+                latestProject: projects.last,
+                issueCount: issues.count
+            ))
+        }
+
+        let sortedProjects = projects.sorted { $0.path.path < $1.path.path }
+        progress?(ScanProgress(
+            phase: .completed,
+            discoveredRepositories: repositories.count,
+            totalRepositories: repositories.count,
+            measuredProjects: sortedProjects.count,
+            totalProjects: sortedProjects.count,
+            currentLocation: root,
+            repositories: repositories,
+            latestProject: sortedProjects.last,
+            issueCount: issues.count
+        ))
+        return ScanResult(root: root, scannedAt: Date(), repositories: repositories, projects: sortedProjects, issues: issues)
+    }
+
+    private func projectRecord(path: URL, repositoryName: String, branchName: String, isGitWorktree: Bool, isDirty: Bool) throws -> ProjectRecord {
+        let files = try FileManager.default.contentsOfDirectory(at: path, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [])
+        let filenames = files.map(\.lastPathComponent)
+        let packageManager = PackageManager.infer(from: filenames)
+        let generatedPaths = files.filter { SafetyPolicy.builtInGeneratedNames.contains($0.lastPathComponent.lowercased()) }
+        let measurement = try storageMeasurer.measure(root: path)
+        let generatedBytes = generatedPaths.reduce(UInt64(0)) { total, generated in
+            total + (measurement.generatedAllocatedBytes[generated.lastPathComponent.lowercased()] ?? 0)
+        }
+        var storageUncertainty: [StorageUncertainty] = measurement.allocatedSizeWasUnavailable ? [.allocatedSizeUnavailable] : []
+        if packageManager == .pnpm && measurement.hardLinkCount > 0 {
+            storageUncertainty.append(.sharedPackageStore)
+        }
+        let lastActivity = latestSourceActivity(in: path, excluding: Set(generatedPaths.map { $0.lastPathComponent.lowercased() })) ?? Date.distantPast
+        let age = Date().timeIntervalSince(lastActivity)
+        let state: ProjectState
+        if isDirty && age < 7 * 24 * 60 * 60 {
+            state = .active
+        } else if age < 7 * 24 * 60 * 60 {
+            state = .active
+        } else if age < 30 * 24 * 60 * 60 {
+            state = .recent
+        } else {
+            state = .dormant
+        }
+
+        return ProjectRecord(
+            id: stableID(path.path),
+            repositoryName: repositoryName,
+            branchName: branchName,
+            path: path,
+            packageManager: packageManager,
+            lastSourceActivity: lastActivity,
+            state: state,
+            totalBytes: measurement.uniqueAllocatedBytes,
+            reclaimableBytes: generatedBytes,
+            generatedPaths: generatedPaths,
+            isGitWorktree: isGitWorktree,
+            logicalBytes: measurement.logicalBytes,
+            allocatedBytes: measurement.uniqueAllocatedBytes,
+            storageUncertainty: storageUncertainty
+        )
+    }
+
+    private func isProjectRoot(_ root: URL) -> Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return files.contains("package.json") || files.contains("package-lock.json") || files.contains("pnpm-lock.yaml") || files.contains("yarn.lock") || files.contains("bun.lock") || files.contains("bun.lockb") || files.contains(".git")
+    }
+
+    private func latestSourceActivity(in root: URL, excluding generatedNames: Set<String>) -> Date? {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [])
+        var latest: Date?
+        while let item = enumerator?.nextObject() as? URL {
+            let name = item.lastPathComponent.lowercased()
+            guard let values = try? item.resourceValues(forKeys: keys) else { continue }
+            if values.isSymbolicLink == true {
+                enumerator?.skipDescendants()
+                continue
+            }
+            if values.isDirectory == true, (name == ".git" || generatedNames.contains(name)) {
+                enumerator?.skipDescendants()
+                continue
+            }
+            guard values.isDirectory != true else { continue }
+            if let date = values.contentModificationDate, latest.map({ date > $0 }) ?? true { latest = date }
+        }
+        return latest
+    }
+
+    private func stableID(_ value: String) -> String {
+        var hash: UInt64 = 14695981039346656037
+        for byte in value.utf8 { hash ^= UInt64(byte); hash &*= 1099511628211 }
+        return String(hash, radix: 16)
+    }
+}

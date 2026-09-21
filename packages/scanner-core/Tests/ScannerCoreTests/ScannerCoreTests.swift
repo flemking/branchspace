@@ -1,0 +1,68 @@
+import Foundation
+import Testing
+@testable import ScannerCore
+@testable import BranchSpaceModels
+@testable import GitEngine
+
+@Suite("Scanner core")
+struct ScannerCoreTests {
+    @Test("scanner detects project metadata and package manager")
+    func scansProjectMetadata() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-scan-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try Data("{}".utf8).write(to: root.appendingPathComponent("package.json"))
+        try Data("lock".utf8).write(to: root.appendingPathComponent("pnpm-lock.yaml"))
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("node_modules"), withIntermediateDirectories: true)
+
+        let result = try ProjectScanner().scan(root: root)
+
+        #expect(result.projects.count == 1)
+        #expect(result.projects.first?.packageManager == .pnpm)
+        #expect(result.projects.first?.generatedPaths.contains { $0.lastPathComponent == "node_modules" } == true)
+        #expect((result.projects.first?.logicalBytes ?? 0) > 0)
+        #expect((result.projects.first?.allocatedBytes ?? 0) > 0)
+    }
+
+    @Test("scanner discovers repositories nested inside a selected development folder")
+    func scansNestedRepository() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-nested-scan-\(UUID().uuidString)")
+        let repositoryRoot = root.appendingPathComponent("GitHub/fixture-repository", isDirectory: true)
+        try ShellGitRepository.create(at: repositoryRoot)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let result = try ProjectScanner().scan(root: root)
+
+        #expect(result.repositories.count == 1)
+        #expect(result.projects.count == 1)
+        #expect(result.projects.first?.repositoryName == "fixture-repository")
+        #expect(result.projects.first?.path.standardizedFileURL == repositoryRoot.standardizedFileURL)
+    }
+
+    @Test("stale linked worktrees become non-blocking scan issues")
+    func reportsMissingLinkedWorktreeWithoutFailingScan() throws {
+        let root = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Caches")
+            .appendingPathComponent("branchspace-stale-worktree-" + UUID().uuidString)
+        let repository = root.appendingPathComponent("repository", isDirectory: true)
+        let staleWorktree = root.appendingPathComponent("worktrees/data-pipeline", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try ShellGitRepository.create(at: repository)
+        let runner = GitCommandRunner()
+        _ = try runner.run(arguments: ["worktree", "add", "-q", "--detach", staleWorktree.path], at: repository)
+        try FileManager.default.removeItem(at: staleWorktree)
+
+        let result = try ProjectScanner().scan(root: root)
+
+        #expect(result.projects.count == 1)
+        #expect(result.projects.first?.path.standardizedFileURL == repository.standardizedFileURL)
+        #expect(result.issues.count == 1)
+        #expect(result.issues.first?.path.standardizedFileURL == URL(fileURLWithPath: staleWorktree.path).standardizedFileURL)
+        #expect(result.issues.first?.message == "This Git worktree is no longer present on disk. It was skipped and no files were changed.")
+    }
+}
