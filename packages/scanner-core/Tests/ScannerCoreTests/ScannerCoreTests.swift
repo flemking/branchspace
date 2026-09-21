@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import BranchSpaceTestSupport
 @testable import ScannerCore
 @testable import BranchSpaceModels
 @testable import GitEngine

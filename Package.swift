@@ -36,7 +36,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ScannerCoreTests",
-            dependencies: ["ScannerCore", "BranchSpaceModels", "GitEngine"],
+            dependencies: ["ScannerCore", "BranchSpaceModels", "GitEngine", "BranchSpaceTestSupport"],
             path: "packages/scanner-core/Tests/ScannerCoreTests"
         ),
         .target(
@@ -46,7 +46,7 @@ let package = Package(
         ),
         .testTarget(
             name: "GitEngineTests",
-            dependencies: ["GitEngine", "BranchSpaceModels"],
+            dependencies: ["GitEngine", "BranchSpaceModels", "BranchSpaceTestSupport"],
             path: "packages/git-engine/Tests/GitEngineTests"
         ),
         .target(
@@ -91,6 +91,11 @@ let package = Package(
             name: "ProServicesTests",
             dependencies: ["ProServices", "BranchSpaceModels", "SafetyEngine"],
             path: "packages/pro-services/Tests/ProServicesTests"
+        ),
+        // Shared test fixtures. Test targets depend on it; it is deliberately not a product.
+        .target(
+            name: "BranchSpaceTestSupport",
+            path: "packages/test-support/Sources/BranchSpaceTestSupport"
         ),
         .executableTarget(
             name: "BranchSpaceCLI",

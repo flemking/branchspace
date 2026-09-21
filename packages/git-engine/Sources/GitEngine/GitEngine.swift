@@ -171,19 +171,6 @@ public struct GitRepositoryDiscoverer: Sendable {
     }
 }
 
-public enum ShellGitRepository {
-    public static func create(at url: URL) throws {
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        let runner = GitCommandRunner()
-        _ = try runner.run(arguments: ["init", "-q"], at: url)
-        _ = try runner.run(arguments: ["config", "user.email", "branchspace-tests@example.invalid"], at: url)
-        _ = try runner.run(arguments: ["config", "user.name", "BranchSpace Tests"], at: url)
-        try Data("# Fixture\n".utf8).write(to: url.appendingPathComponent("README.md"))
-        _ = try runner.run(arguments: ["add", "README.md"], at: url)
-        _ = try runner.run(arguments: ["commit", "-q", "-m", "Initial fixture"], at: url)
-    }
-}
-
 private enum StableID {
     static func make(_ value: String) -> String {
         var hash: UInt64 = 14695981039346656037
