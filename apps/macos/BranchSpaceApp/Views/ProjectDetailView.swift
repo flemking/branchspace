@@ -49,7 +49,7 @@ struct ProjectDetailView: View {
                                 value: project.packageManager.rawValue,
                                 detail: "Lockfile-compatible restore",
                                 systemImage: "shippingbox",
-                                tint: .orange,
+                                tint: BranchSpacePalette.warning,
                                 delay: 0.23
                             )
                         }
@@ -59,14 +59,14 @@ struct ProjectDetailView: View {
                         BranchSpaceReveal(delay: 0.12) {
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: "info.circle.fill")
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(BranchSpacePalette.warning)
                                 Text(project.storageEstimate.recoveryDescription)
                                     .font(.subheadline)
                                     .foregroundStyle(BranchSpacePalette.muted)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(15)
-                            .background(.orange.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(BranchSpacePalette.warning.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                     }
 
@@ -101,7 +101,7 @@ struct ProjectDetailView: View {
             }
         }
         .scrollIndicators(.hidden)
-        .background(ProjectDetailBackdrop())
+        .background(BranchSpaceCanvas())
     }
 }
 
@@ -204,7 +204,7 @@ private struct ScanningDetailBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.purple.opacity(0.08), in: Capsule())
+        .background(BranchSpacePalette.purple.opacity(0.08), in: Capsule())
     }
 }
 
@@ -237,7 +237,7 @@ private struct GeneratedDataCard: View {
                                     Image(systemName: "shippingbox.fill")
                                         .foregroundStyle(BranchSpacePalette.purple)
                                         .frame(width: 28, height: 28)
-                                        .background(.purple.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .background(BranchSpacePalette.purple.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(path.lastPathComponent)
                                             .font(.subheadline.weight(.semibold))
@@ -252,7 +252,7 @@ private struct GeneratedDataCard: View {
                                         .foregroundStyle(BranchSpacePalette.muted)
                                 }
                                 .padding(10)
-                                .background(.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                .background(BranchSpacePalette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                             }
                         }
                     }
@@ -371,24 +371,5 @@ private struct StateBadge: View {
             tint: state == .dormant ? BranchSpacePalette.purple : BranchSpacePalette.teal,
             systemImage: state == .dormant ? "moon.zzz.fill" : "bolt.fill"
         )
-    }
-}
-
-private struct ProjectDetailBackdrop: View {
-    var body: some View {
-        ZStack {
-            Color(red: 0.992, green: 0.993, blue: 0.998)
-            Circle()
-                .fill(BranchSpacePalette.blue.opacity(0.055))
-                .frame(width: 470, height: 470)
-                .blur(radius: 120)
-                .offset(x: 330, y: -280)
-            Circle()
-                .fill(BranchSpacePalette.purple.opacity(0.055))
-                .frame(width: 420, height: 420)
-                .blur(radius: 110)
-                .offset(x: -290, y: 320)
-        }
-        .allowsHitTesting(false)
     }
 }

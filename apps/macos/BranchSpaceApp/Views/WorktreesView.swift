@@ -53,7 +53,7 @@ struct WorktreesView: View {
 
     var body: some View {
         ZStack {
-            WorktreesBackdrop()
+            BranchSpaceCanvas()
 
             GeometryReader { proxy in
                 let presentation = WorktreesPresentation.resolve(width: proxy.size.width)
@@ -143,7 +143,7 @@ struct WorktreesView: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(
                     LinearGradient(
-                        colors: [.white.opacity(0.86), BranchSpacePalette.purple.opacity(0.15), BranchSpacePalette.teal.opacity(0.10)],
+                        colors: [BranchSpacePalette.specular, BranchSpacePalette.purple.opacity(0.15), BranchSpacePalette.teal.opacity(0.10)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -392,7 +392,7 @@ private struct ScanProgressBanner: View {
         HStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(.purple.opacity(0.12))
+                    .fill(BranchSpacePalette.purple.opacity(0.12))
                     .frame(width: 34, height: 34)
                 ProgressView()
                     .controlSize(.small)
@@ -607,7 +607,7 @@ private struct ProjectRow: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(project.state == .dormant ? BranchSpacePalette.purple : BranchSpacePalette.blue)
                 .frame(width: 28, height: 28)
-                .background(.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(BranchSpacePalette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(project.branchName)
@@ -665,29 +665,5 @@ private struct ProjectRow: View {
                 isHovering = hovering
             }
         }
-    }
-}
-
-private struct WorktreesBackdrop: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var phase = false
-
-    var body: some View {
-        ZStack {
-            Color(red: 0.985, green: 0.987, blue: 0.995)
-            Circle()
-                .fill(BranchSpacePalette.purple.opacity(0.08))
-                .frame(width: 480, height: 480)
-                .blur(radius: 120)
-                .offset(x: phase ? 360 : 300, y: phase ? -230 : -180)
-            Circle()
-                .fill(BranchSpacePalette.teal.opacity(0.08))
-                .frame(width: 400, height: 400)
-                .blur(radius: 110)
-                .offset(x: phase ? -330 : -280, y: phase ? 300 : 260)
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 5.2).repeatForever(autoreverses: true), value: phase)
-        .onAppear { phase = true }
-        .allowsHitTesting(false)
     }
 }

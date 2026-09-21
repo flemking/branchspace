@@ -8,7 +8,7 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            SettingsBackdrop()
+            BranchSpaceCanvas()
 
             GeometryReader { proxy in
                 let compact = proxy.size.width < 820
@@ -68,7 +68,7 @@ struct SettingsView: View {
                             }
 
                             BranchSpaceReveal(delay: 0.20) {
-                                BranchSpaceGlassCard(tint: .orange) {
+                                BranchSpaceGlassCard(tint: BranchSpacePalette.warning) {
                                     VStack(alignment: .leading, spacing: 14) {
                                         BranchSpaceSectionHeader(
                                             title: "Edition",
@@ -175,7 +175,7 @@ private struct ScanLocationCard: View {
             Image(systemName: "externaldrive.fill")
                 .foregroundStyle(BranchSpacePalette.purple)
                 .frame(width: 34, height: 34)
-                .background(.purple.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(BranchSpacePalette.purple.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.root?.lastPathComponent ?? "No folder selected")
                     .font(.subheadline.weight(.semibold))
@@ -193,7 +193,7 @@ private struct ScanLocationCard: View {
     private var accessStatus: some View {
         BranchSpaceStatusPill(
             model.root == nil ? "Not set" : "Access stored",
-            tint: model.root == nil ? .orange : BranchSpacePalette.teal
+            tint: model.root == nil ? BranchSpacePalette.warning : BranchSpacePalette.teal
         )
     }
 
@@ -296,8 +296,8 @@ private struct ShortcutRow: View {
                         .font(.caption.weight(.bold).monospaced())
                         .foregroundStyle(BranchSpacePalette.ink)
                         .frame(minWidth: 24, minHeight: 24)
-                        .background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(.black.opacity(0.07), lineWidth: 1) }
+                        .background(BranchSpacePalette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(BranchSpacePalette.hairline, lineWidth: 1) }
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -309,25 +309,6 @@ private struct ShortcutRow: View {
                     .foregroundStyle(BranchSpacePalette.muted)
             }
         }
-    }
-}
-
-private struct SettingsBackdrop: View {
-    var body: some View {
-        ZStack {
-            Color(red: 0.987, green: 0.989, blue: 0.997)
-            Circle()
-                .fill(BranchSpacePalette.blue.opacity(0.055))
-                .frame(width: 500, height: 500)
-                .blur(radius: 120)
-                .offset(x: -320, y: -260)
-            Circle()
-                .fill(BranchSpacePalette.purple.opacity(0.055))
-                .frame(width: 460, height: 460)
-                .blur(radius: 115)
-                .offset(x: 350, y: 300)
-        }
-        .allowsHitTesting(false)
     }
 }
 

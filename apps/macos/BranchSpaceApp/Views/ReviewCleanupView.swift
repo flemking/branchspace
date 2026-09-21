@@ -17,7 +17,7 @@ struct ReviewCleanupView: View {
 
     var body: some View {
         ZStack {
-            ReviewBackdrop()
+            BranchSpaceCanvas()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -51,7 +51,7 @@ struct ReviewCleanupView: View {
                             HStack(spacing: 18) {
                                 ZStack {
                                     Circle()
-                                        .stroke(.black.opacity(0.07), lineWidth: 10)
+                                        .stroke(BranchSpacePalette.track, lineWidth: 10)
                                     Circle()
                                         .trim(from: 0, to: review.candidateCount == 0 ? 0 : 0.76)
                                         .stroke(BranchSpacePalette.purpleGradient, style: StrokeStyle(lineWidth: 10, lineCap: .round))
@@ -220,7 +220,7 @@ private struct CleanupCandidateRow: View {
             Image(systemName: "shippingbox.fill")
                 .foregroundStyle(BranchSpacePalette.purple)
                 .frame(width: 30, height: 30)
-                .background(.purple.opacity(0.11), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(BranchSpacePalette.purple.opacity(0.11), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 if let projectLabel {
                     Text(projectLabel)
@@ -242,7 +242,7 @@ private struct CleanupCandidateRow: View {
                 .foregroundStyle(BranchSpacePalette.ink.opacity(0.75))
         }
         .padding(10)
-        .background(isHovering ? .white.opacity(0.48) : .white.opacity(0.28), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .background(isHovering ? BranchSpacePalette.surfaceSubtle.opacity(0.48) : BranchSpacePalette.surfaceSubtle.opacity(0.28), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .onHover { hovering in
             withAnimation(BranchSpaceMotion.hover) { isHovering = hovering }
         }
@@ -254,23 +254,4 @@ private struct ReviewCandidate: Identifiable {
     let candidate: CleanupCandidate
 
     var id: String { "\(item.id):\(candidate.id)" }
-}
-
-private struct ReviewBackdrop: View {
-    var body: some View {
-        ZStack {
-            Color(red: 0.986, green: 0.988, blue: 0.997)
-            Circle()
-                .fill(BranchSpacePalette.purple.opacity(0.08))
-                .frame(width: 420, height: 420)
-                .blur(radius: 115)
-                .offset(x: 280, y: -240)
-            Circle()
-                .fill(BranchSpacePalette.teal.opacity(0.06))
-                .frame(width: 360, height: 360)
-                .blur(radius: 100)
-                .offset(x: -300, y: 260)
-        }
-        .allowsHitTesting(false)
-    }
 }

@@ -10,7 +10,7 @@ struct RestoreCenterView: View {
 
     var body: some View {
         ZStack {
-            RestoreBackdrop()
+            BranchSpaceCanvas()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -99,14 +99,14 @@ private struct RestoreReceiptCard: View {
     }
 
     var body: some View {
-        BranchSpaceGlassCard(tint: receipt.status == .completed ? BranchSpacePalette.teal : .orange) {
+        BranchSpaceGlassCard(tint: receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 13) {
                     Image(systemName: receipt.status == .completed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.title3)
-                        .foregroundStyle(receipt.status == .completed ? BranchSpacePalette.teal : .orange)
+                        .foregroundStyle(receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning)
                         .frame(width: 38, height: 38)
-                        .background((receipt.status == .completed ? BranchSpacePalette.teal : .orange).opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .background((receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning).opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(project?.repositoryName ?? "Project \(receipt.projectID.prefix(8))")
@@ -120,7 +120,7 @@ private struct RestoreReceiptCard: View {
                             .foregroundStyle(BranchSpacePalette.muted)
                     }
                     Spacer(minLength: 12)
-                    BranchSpaceStatusPill(receipt.status.rawValue.capitalized, tint: receipt.status == .completed ? BranchSpacePalette.teal : .orange)
+                    BranchSpaceStatusPill(receipt.status.rawValue.capitalized, tint: receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning)
                 }
 
                 HStack(spacing: 8) {
@@ -174,24 +174,5 @@ private struct RestoreReceiptCard: View {
             }
             .padding(19)
         }
-    }
-}
-
-private struct RestoreBackdrop: View {
-    var body: some View {
-        ZStack {
-            Color(red: 0.987, green: 0.989, blue: 0.997)
-            Circle()
-                .fill(BranchSpacePalette.teal.opacity(0.07))
-                .frame(width: 460, height: 460)
-                .blur(radius: 120)
-                .offset(x: -330, y: -260)
-            Circle()
-                .fill(BranchSpacePalette.purple.opacity(0.07))
-                .frame(width: 500, height: 500)
-                .blur(radius: 125)
-                .offset(x: 330, y: 300)
-        }
-        .allowsHitTesting(false)
     }
 }

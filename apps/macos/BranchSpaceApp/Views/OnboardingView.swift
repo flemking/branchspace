@@ -4,28 +4,25 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isVisible = false
-    @State private var iconPulse = false
 
     var body: some View {
         ZStack {
-            OnboardingBackdrop(pulse: iconPulse, reduceMotion: reduceMotion)
+            BranchSpaceCanvas()
 
             ScrollView {
                 VStack(spacing: 26) {
                     ZStack {
                         Circle()
-                            .fill(.purple.opacity(0.12))
+                            .fill(BranchSpacePalette.purple.opacity(0.12))
                             .frame(width: 148, height: 148)
-                            .blur(radius: iconPulse ? 18 : 10)
+                            .blur(radius: 14)
                         Circle()
-                            .fill(.purple.opacity(0.16))
+                            .fill(BranchSpacePalette.purple.opacity(0.16))
                             .frame(width: 132, height: 132)
                         Image(systemName: "externaldrive.badge.timemachine")
                             .font(.system(size: 54, weight: .medium))
-                            .foregroundStyle(.purple)
+                            .foregroundStyle(BranchSpacePalette.purple)
                     }
-                    .scaleEffect(iconPulse ? 1.02 : 0.98)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: iconPulse)
 
                     VStack(spacing: 10) {
                         Text("Make room for what’s next.")
@@ -109,12 +106,10 @@ struct OnboardingView: View {
         .onAppear {
             if reduceMotion {
                 isVisible = true
-                iconPulse = true
             } else {
                 withAnimation(.spring(response: 0.7, dampingFraction: 0.86)) {
                     isVisible = true
                 }
-                iconPulse = true
             }
         }
     }
@@ -135,7 +130,7 @@ private struct RecommendedLocationCard: View {
                     .frame(width: 48, height: 48)
                     .background(
                         LinearGradient(
-                            colors: [.purple, .blue],
+                            colors: [BranchSpacePalette.purple, BranchSpacePalette.blue],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -145,7 +140,7 @@ private struct RecommendedLocationCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Suggested starting point")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.purple)
+                        .foregroundStyle(BranchSpacePalette.purple)
                         .textCase(.uppercase)
                         .tracking(0.8)
                     Text(location.title)
@@ -164,18 +159,18 @@ private struct RecommendedLocationCard: View {
 
                 Image(systemName: "arrow.right")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.purple)
+                    .foregroundStyle(BranchSpacePalette.purple)
                     .frame(width: 32, height: 32)
-                    .background(.purple.opacity(0.11), in: Circle())
+                    .background(BranchSpacePalette.purple.opacity(0.11), in: Circle())
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 19, style: .continuous)
-                    .stroke(isHovering ? .purple.opacity(0.55) : .purple.opacity(0.22), lineWidth: 1)
+                    .stroke(isHovering ? BranchSpacePalette.purple.opacity(0.55) : BranchSpacePalette.purple.opacity(0.22), lineWidth: 1)
             }
-            .shadow(color: .purple.opacity(isHovering ? 0.16 : 0.07), radius: isHovering ? 22 : 11, y: 8)
+            .shadow(color: BranchSpacePalette.purple.opacity(isHovering ? 0.16 : 0.07), radius: isHovering ? 22 : 11, y: 8)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Use suggested \(location.title) folder")
@@ -192,31 +187,6 @@ private struct RecommendedLocationCard: View {
     }
 }
 
-private struct OnboardingBackdrop: View {
-    let pulse: Bool
-    let reduceMotion: Bool
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(.purple.opacity(0.13))
-                .frame(width: 380, height: 380)
-                .blur(radius: 100)
-                .offset(x: pulse ? 250 : 210, y: pulse ? -220 : -180)
-            Circle()
-                .fill(.blue.opacity(0.08))
-                .frame(width: 320, height: 320)
-                .blur(radius: 90)
-                .offset(x: pulse ? -300 : -260, y: pulse ? 250 : 220)
-        }
-        .animation(
-            reduceMotion ? nil : .easeInOut(duration: 4.6).repeatForever(autoreverses: true),
-            value: pulse
-        )
-        .allowsHitTesting(false)
-    }
-}
-
 private struct TrustRow: View {
     let icon: String
     let title: String
@@ -226,7 +196,7 @@ private struct TrustRow: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(.purple)
+                .foregroundStyle(BranchSpacePalette.purple)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
@@ -247,9 +217,9 @@ private struct SuggestedLocationCard: View {
             HStack(spacing: 12) {
                 Image(systemName: location.systemImage)
                     .font(.headline)
-                    .foregroundStyle(.purple)
+                    .foregroundStyle(BranchSpacePalette.purple)
                     .frame(width: 28, height: 28)
-                    .background(.purple.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .background(BranchSpacePalette.purple.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(location.title)
                         .font(.subheadline.weight(.semibold))
@@ -268,7 +238,7 @@ private struct SuggestedLocationCard: View {
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(isHovering ? .purple.opacity(0.55) : .white.opacity(0.10), lineWidth: 1)
+                    .stroke(isHovering ? BranchSpacePalette.purple.opacity(0.55) : BranchSpacePalette.hairline, lineWidth: 1)
             }
             .shadow(color: .black.opacity(isHovering ? 0.16 : 0.06), radius: isHovering ? 18 : 8, y: 6)
         }

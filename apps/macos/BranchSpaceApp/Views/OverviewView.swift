@@ -5,11 +5,10 @@ struct OverviewView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isVisible = false
-    @State private var atmospherePhase = false
 
     var body: some View {
         ZStack {
-            OverviewBackdrop(phase: atmospherePhase, reduceMotion: reduceMotion)
+            BranchSpaceCanvas()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -45,7 +44,7 @@ struct OverviewView: View {
                             .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     }
 
-                    RecentWorktreesCard(reduceMotion: reduceMotion)
+                    RecentWorktreesCard()
                 }
                 .padding(.horizontal, 32)
                 .padding(.top, 24)
@@ -59,12 +58,10 @@ struct OverviewView: View {
         .onAppear {
             if reduceMotion {
                 isVisible = true
-                atmospherePhase = true
             } else {
                 withAnimation(.spring(response: 0.72, dampingFraction: 0.86)) {
                     isVisible = true
                 }
-                atmospherePhase = true
             }
         }
     }
@@ -179,9 +176,9 @@ private struct StorageHeroCard: View {
                         .fill(
                             LinearGradient(
                                 colors: [
-                                    .white.opacity(0.62),
-                                    Color(red: 0.93, green: 0.98, blue: 1).opacity(0.42),
-                                    Color(red: 0.94, green: 0.91, blue: 1).opacity(0.46)
+                                    BranchSpacePalette.surface.opacity(0.6),
+                                    BranchSpacePalette.blue.opacity(0.06),
+                                    BranchSpacePalette.purple.opacity(0.06)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -191,7 +188,7 @@ private struct StorageHeroCard: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .stroke(.white.opacity(0.85), lineWidth: 1)
+                .stroke(BranchSpacePalette.specular, lineWidth: 1)
         }
         .shadow(color: BranchSpacePalette.purple.opacity(0.10), radius: 28, y: 15)
     }
@@ -290,7 +287,6 @@ private struct OverviewMetric: View {
 
 private struct RecentWorktreesCard: View {
     @Environment(AppModel.self) private var model
-    let reduceMotion: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -318,7 +314,7 @@ private struct RecentWorktreesCard: View {
                 if model.isScanning {
                     ScanningOverviewRows()
                 } else {
-                    EmptyWorktreesState(reduceMotion: reduceMotion)
+                    EmptyWorktreesState()
                 }
             } else {
                 WorktreeTableHeader()
@@ -352,7 +348,7 @@ private struct RecentWorktreesCard: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(.white.opacity(0.80), lineWidth: 1)
+                .stroke(BranchSpacePalette.specular, lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.055), radius: 22, y: 12)
     }
@@ -372,9 +368,9 @@ private struct ScanIssueBanner: View {
             HStack(spacing: 14) {
                 Image(systemName: hasOnlyStaleWorktrees ? "arrow.triangle.branch" : "exclamationmark.triangle.fill")
                     .font(.title3)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(BranchSpacePalette.warning)
                     .frame(width: 36, height: 36)
-                    .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .background(BranchSpacePalette.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(hasOnlyStaleWorktrees ? "Stale Git worktrees skipped" : "Some paths need attention")
@@ -391,7 +387,7 @@ private struct ScanIssueBanner: View {
                 if let issue = model.scanIssues.first {
                     Text(issue.path.lastPathComponent)
                         .font(.caption.monospaced())
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(BranchSpacePalette.warning)
                         .lineLimit(1)
                 }
 
@@ -402,9 +398,9 @@ private struct ScanIssueBanner: View {
                 } label: {
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(BranchSpacePalette.warning)
                         .frame(width: 26, height: 26)
-                        .background(.orange.opacity(0.10), in: Circle())
+                        .background(BranchSpacePalette.warning.opacity(0.10), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isExpanded ? "Hide scan issue details" : "Show scan issue details")
@@ -431,7 +427,7 @@ private struct ScanIssueBanner: View {
                     if model.scanIssues.count > 4 {
                         Text("And \(model.scanIssues.count - 4) more skipped paths")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(BranchSpacePalette.warning)
                     }
                 }
             }
@@ -441,7 +437,7 @@ private struct ScanIssueBanner: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(.orange.opacity(0.22), lineWidth: 1)
+                .stroke(BranchSpacePalette.warning.opacity(0.22), lineWidth: 1)
         }
     }
 
@@ -529,7 +525,7 @@ private struct WorktreeTableRow: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(project.state == .dormant ? BranchSpacePalette.purple : BranchSpacePalette.blue)
                         .frame(width: 30, height: 30)
-                        .background(.white.opacity(0.58), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(BranchSpacePalette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(project.repositoryName)
                             .font(.subheadline.weight(.semibold))
@@ -588,8 +584,6 @@ private struct WorktreeTableRow: View {
 
 private struct EmptyWorktreesState: View {
     @Environment(AppModel.self) private var model
-    let reduceMotion: Bool
-    @State private var pulse = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -597,7 +591,6 @@ private struct EmptyWorktreesState: View {
                 Circle()
                     .fill(BranchSpacePalette.purple.opacity(0.10))
                     .frame(width: 66, height: 66)
-                    .scaleEffect(pulse ? 1.08 : 0.94)
                 Image(systemName: model.isScanning ? "magnifyingglass" : "folder.badge.questionmark")
                     .font(.system(size: 25, weight: .medium))
                     .foregroundStyle(BranchSpacePalette.purple)
@@ -619,15 +612,6 @@ private struct EmptyWorktreesState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 44)
-        .onAppear {
-            if reduceMotion {
-                pulse = true
-            } else {
-                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-                    pulse = true
-                }
-            }
-        }
     }
 }
 
@@ -645,7 +629,7 @@ private struct StorageRing: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.black.opacity(0.06), lineWidth: 16)
+                .stroke(BranchSpacePalette.track, lineWidth: 16)
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(
@@ -684,29 +668,6 @@ private struct StorageRing: View {
 
     private func format(_ bytes: UInt64) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-    }
-}
-
-private struct OverviewBackdrop: View {
-    let phase: Bool
-    let reduceMotion: Bool
-
-    var body: some View {
-        ZStack {
-            Color(red: 0.985, green: 0.987, blue: 0.995)
-            Circle()
-                .fill(BranchSpacePalette.purple.opacity(0.10))
-                .frame(width: 520, height: 520)
-                .blur(radius: 120)
-                .offset(x: phase ? 370 : 330, y: phase ? -240 : -190)
-            Circle()
-                .fill(BranchSpacePalette.teal.opacity(0.10))
-                .frame(width: 440, height: 440)
-                .blur(radius: 110)
-                .offset(x: phase ? -300 : -250, y: phase ? 330 : 280)
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 5.4).repeatForever(autoreverses: true), value: phase)
-        .allowsHitTesting(false)
     }
 }
 

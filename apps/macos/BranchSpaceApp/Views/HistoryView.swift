@@ -22,7 +22,7 @@ struct HistoryView: View {
 
     var body: some View {
         ZStack {
-            HistoryBackdrop()
+            BranchSpaceCanvas()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -72,7 +72,7 @@ struct HistoryView: View {
                                 value: "\(model.receipts.filter { $0.status != .completed }.count)",
                                 detail: "Partial or failed operations",
                                 systemImage: "exclamationmark.triangle",
-                                tint: .orange,
+                                tint: BranchSpacePalette.warning,
                                 delay: 0.20
                             )
                         }
@@ -135,7 +135,7 @@ private struct HistoryReceiptCard: View {
     }
 
     var body: some View {
-        BranchSpaceGlassCard(tint: receipt.status == .completed ? BranchSpacePalette.teal : .orange) {
+        BranchSpaceGlassCard(tint: receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning) {
             DisclosureGroup(isExpanded: $isExpanded) {
                 VStack(alignment: .leading, spacing: 10) {
                     if receipt.paths.isEmpty {
@@ -166,9 +166,9 @@ private struct HistoryReceiptCard: View {
                 HStack(spacing: 13) {
                     Image(systemName: receipt.status == .completed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.title3)
-                        .foregroundStyle(receipt.status == .completed ? BranchSpacePalette.teal : .orange)
+                        .foregroundStyle(receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning)
                         .frame(width: 38, height: 38)
-                        .background((receipt.status == .completed ? BranchSpacePalette.teal : .orange).opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .background((receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning).opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(project?.repositoryName ?? "Project \(receipt.projectID.prefix(8))")
                             .font(.headline)
@@ -183,7 +183,7 @@ private struct HistoryReceiptCard: View {
                     }
                     Spacer(minLength: 10)
                     VStack(alignment: .trailing, spacing: 6) {
-                        BranchSpaceStatusPill(receipt.status.rawValue.capitalized, tint: receipt.status == .completed ? BranchSpacePalette.teal : .orange)
+                        BranchSpaceStatusPill(receipt.status.rawValue.capitalized, tint: receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning)
                         Text(branchSpaceFormatBytes(receipt.estimatedBytes))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(BranchSpacePalette.muted)
@@ -208,24 +208,5 @@ private enum HistoryFilter: String, CaseIterable, Identifiable {
         case .completed: return "Completed"
         case .attention: return "Needs attention"
         }
-    }
-}
-
-private struct HistoryBackdrop: View {
-    var body: some View {
-        ZStack {
-            Color(red: 0.987, green: 0.989, blue: 0.997)
-            Circle()
-                .fill(BranchSpacePalette.purple.opacity(0.06))
-                .frame(width: 520, height: 520)
-                .blur(radius: 125)
-                .offset(x: 350, y: -280)
-            Circle()
-                .fill(BranchSpacePalette.blue.opacity(0.05))
-                .frame(width: 440, height: 440)
-                .blur(radius: 110)
-                .offset(x: -300, y: 320)
-        }
-        .allowsHitTesting(false)
     }
 }

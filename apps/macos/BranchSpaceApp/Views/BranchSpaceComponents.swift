@@ -1,5 +1,23 @@
 import SwiftUI
 
+/// A single shared, static background used by every top-level section.
+/// Replaces the previous per-view animated/blurred backdrops: one page tint
+/// plus at most one very subtle static radial tint — no blur, no animation.
+struct BranchSpaceCanvas: View {
+    var body: some View {
+        ZStack {
+            BranchSpacePalette.canvas
+            RadialGradient(
+                colors: [BranchSpacePalette.purple.opacity(0.06), .clear],
+                center: .topTrailing,
+                startRadius: 40,
+                endRadius: 640
+            )
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 enum BranchSpaceMotion {
     static let reveal = Animation.spring(response: 0.62, dampingFraction: 0.86)
     static let hover = Animation.easeOut(duration: 0.18)
@@ -52,7 +70,7 @@ struct BranchSpaceGlassCard<Content: View>: View {
                 ZStack {
                     if reduceTransparency {
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(Color(red: 0.975, green: 0.977, blue: 0.991))
+                            .fill(BranchSpacePalette.surface)
                     } else {
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .fill(.regularMaterial)
@@ -63,7 +81,7 @@ struct BranchSpaceGlassCard<Content: View>: View {
                             LinearGradient(
                                 colors: [
                                     tint.opacity(isHovering ? 0.105 : 0.055),
-                                    .white.opacity(isHovering ? 0.18 : 0.10),
+                                    BranchSpacePalette.surfaceSubtle.opacity(isHovering ? 0.18 : 0.10),
                                     BranchSpacePalette.teal.opacity(isHovering ? 0.045 : 0.018)
                                 ],
                                 startPoint: .topLeading,
@@ -74,7 +92,7 @@ struct BranchSpaceGlassCard<Content: View>: View {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(
                             LinearGradient(
-                                colors: [.white.opacity(0.94), .white.opacity(0.16), .clear],
+                                colors: [BranchSpacePalette.specular, BranchSpacePalette.specular.opacity(0.16), .clear],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
@@ -124,7 +142,7 @@ struct BranchSpaceSectionHeader: View {
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(BranchSpacePalette.purple)
                     .frame(width: 34, height: 34)
-                    .background(.purple.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(BranchSpacePalette.purple.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 4) {
                 if let eyebrow {
@@ -237,12 +255,12 @@ struct BranchSpaceShimmer: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(Color.black.opacity(0.065))
+            .fill(BranchSpacePalette.track)
             .frame(height: height)
             .overlay {
                 GeometryReader { proxy in
                     LinearGradient(
-                        colors: [.clear, .white.opacity(0.52), .clear],
+                        colors: [.clear, BranchSpacePalette.specular.opacity(0.52), .clear],
                         startPoint: .leading,
                         endPoint: .trailing
                     )
@@ -265,9 +283,6 @@ struct BranchSpaceLoadingState: View {
     let detail: String
     let progress: Double?
     let systemImage: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isPulsing = false
-    @State private var rotation = 0.0
 
     var body: some View {
         VStack(spacing: 14) {
@@ -275,15 +290,12 @@ struct BranchSpaceLoadingState: View {
                 Circle()
                     .stroke(BranchSpacePalette.purple.opacity(0.12), lineWidth: 2)
                     .frame(width: 76, height: 76)
-                    .scaleEffect(isPulsing ? 1.18 : 0.86)
-                    .opacity(isPulsing ? 0.1 : 0.8)
                 Circle()
                     .fill(BranchSpacePalette.purple.opacity(0.10))
                     .frame(width: 58, height: 58)
                 Image(systemName: systemImage)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(BranchSpacePalette.purple)
-                    .rotationEffect(.degrees(rotation))
             }
             Text(title)
                 .font(.headline)
@@ -300,18 +312,6 @@ struct BranchSpaceLoadingState: View {
                     .frame(maxWidth: 240)
             }
         }
-        .onAppear {
-            if reduceMotion {
-                isPulsing = true
-            } else {
-                withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
-                    isPulsing = true
-                }
-                withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
-                    rotation = 360
-                }
-            }
-        }
     }
 }
 
@@ -321,8 +321,6 @@ struct BranchSpaceEmptyState: View {
     let systemImage: String
     let actionTitle: String?
     let action: (() -> Void)?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isPulsing = false
 
     init(title: String, detail: String, systemImage: String, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         self.title = title
@@ -338,7 +336,6 @@ struct BranchSpaceEmptyState: View {
                 Circle()
                     .fill(BranchSpacePalette.purple.opacity(0.09))
                     .frame(width: 76, height: 76)
-                    .scaleEffect(isPulsing ? 1.08 : 0.94)
                 Image(systemName: systemImage)
                     .font(.title2.weight(.medium))
                     .foregroundStyle(BranchSpacePalette.purple)
@@ -361,15 +358,6 @@ struct BranchSpaceEmptyState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 44)
-        .onAppear {
-            if reduceMotion {
-                isPulsing = true
-            } else {
-                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-                    isPulsing = true
-                }
-            }
-        }
     }
 }
 
