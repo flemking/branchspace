@@ -74,7 +74,7 @@ struct SidebarView: View {
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(.white.opacity(0.78), lineWidth: 1)
+                            .stroke(BranchSpacePalette.specular, lineWidth: 1)
                     }
                 }
 
@@ -163,25 +163,12 @@ private struct SidebarNavigationRow: View {
     }
 }
 
-enum BranchSpacePalette {
-    static let purple = Color(red: 0.42, green: 0.33, blue: 0.91)
-    static let blue = Color(red: 0.30, green: 0.60, blue: 0.91)
-    static let teal = Color(red: 0.32, green: 0.75, blue: 0.73)
-    static let ink = Color(red: 0.12, green: 0.13, blue: 0.18)
-    static let muted = Color(red: 0.42, green: 0.43, blue: 0.50)
-    static let purpleGradient = LinearGradient(
-        colors: [Color(red: 0.28, green: 0.10, blue: 0.58), purple, Color(red: 0.64, green: 0.48, blue: 0.98)],
-        startPoint: .leading,
-        endPoint: .trailing
-    )
-}
-
 struct BranchSpaceMark: View {
     var size: CGFloat = 30
 
     var body: some View {
         Group {
-            if let iconImage {
+            if let iconImage = Self.iconImage {
                 Image(nsImage: iconImage)
                     .resizable()
                     .interpolation(.high)
@@ -194,10 +181,10 @@ struct BranchSpaceMark: View {
         .shadow(color: BranchSpacePalette.purple.opacity(0.20), radius: 10, y: 5)
     }
 
-    private var iconImage: NSImage? {
+    private static let iconImage: NSImage? = {
         guard let url = Bundle.main.url(forResource: "BranchSpaceIcon", withExtension: "png") else { return nil }
         return NSImage(contentsOf: url)
-    }
+    }()
 
     private var fallbackMark: some View {
         ZStack {
