@@ -3,13 +3,18 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [page, hero, product, lifecycle, content, mobileMenu] = await Promise.all([
+const [page, hero, product, lifecycle, content, mobileMenu, brandMark, buttonIcon, layout, manifest, styles] = await Promise.all([
   read("../src/app/page.tsx"),
   read("../src/app/components/hero/HeroSection.tsx"),
   read("../src/app/components/product/ProductDemo.tsx"),
   read("../src/app/components/sections/LifecycleSection.tsx"),
   read("../src/app/content/product.ts"),
   read("../src/app/components/MobileMenu.tsx"),
+  read("../src/app/components/brand/BrandMark.tsx"),
+  read("../src/app/components/brand/AppButtonIcon.tsx"),
+  read("../src/app/layout.tsx"),
+  read("../src/app/manifest.ts"),
+  read("../src/app/globals.css"),
 ]);
 
 test("landing keeps the exact BranchSpace promise and actions", () => {
@@ -36,4 +41,13 @@ test("product preview and mobile navigation are keyboard accessible", () => {
   assert.match(mobileMenu, /Close navigation/);
   assert.match(mobileMenu, /Escape/);
   assert.match(page, /<FaqSection/);
+});
+
+test("purple BranchSpace icon is shared by app-facing website surfaces", () => {
+  assert.match(brandMark, /assets\/branchspace-icon\.png/);
+  assert.match(buttonIcon, /assets\/branchspace-icon\.png/);
+  assert.match(layout, /assets\/branchspace-icon\.png/);
+  assert.match(manifest, /assets\/branchspace-icon\.png/);
+  assert.match(styles, /button-app-icon/);
+  assert.match(styles, /#35166b/);
 });

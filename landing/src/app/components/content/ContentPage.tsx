@@ -3,6 +3,7 @@ import SiteHeader from "../navigation/SiteHeader";
 import JsonLd from "../seo/JsonLd";
 import { breadcrumbSchema } from "../../lib/structured-data";
 import { site } from "../../content/site";
+import BrandMark from "../brand/BrandMark";
 
 export default function ContentPage({
   title,
@@ -30,7 +31,7 @@ export default function ContentPage({
         <div className="article-body">{children}</div>
         <aside className="related-links"><span className="section-number">Continue exploring</span><div>{related.map((item) => <a href={item.href} key={item.href}>{item.label}<span>↗</span></a>)}</div></aside>
       </article>
-      <footer className="content-footer shell"><a className="brand" href="/"><span className="brand-mark"><span className="brand-mark-orbit" /><span className="brand-mark-core" /></span><span>BranchSpace</span></a><p>Local developer storage lifecycle management for macOS.</p><a href={site.github}>GitHub ↗</a></footer>
+      <footer className="content-footer shell"><a className="brand" href="/"><BrandMark /><span>BranchSpace</span></a><p>Local developer storage lifecycle management for macOS.</p><a href={site.github}>GitHub ↗</a></footer>
     </main>
   );
 }

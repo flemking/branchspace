@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import AppButtonIcon from "./brand/AppButtonIcon";
 
 const links = [
   ["How it works", "#how-it-works"],
@@ -53,7 +54,7 @@ export default function MobileMenu() {
           ))}
         </nav>
         <a className="button button-primary" href="https://github.com/webxify/branchspace/releases/latest" onClick={() => setOpen(false)}>
-          Download for macOS <span>↗</span>
+          <AppButtonIcon />Download for macOS <span>↗</span>
         </a>
       </div>
     </div>

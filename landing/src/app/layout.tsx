@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: site.name, statusBarStyle: "default" },
-  icons: { icon: "/favicon.svg" },
+  icons: { icon: "/assets/branchspace-icon.png" },
 };
 
 export const viewport: Viewport = {

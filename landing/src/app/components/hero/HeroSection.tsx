@@ -1,4 +1,5 @@
 import { site } from "../../content/site";
+import AppButtonIcon from "../brand/AppButtonIcon";
 import MagneticLink from "../motion/MagneticLink";
 import HeroLifecycleDemo from "./HeroLifecycleDemo";
 
@@ -12,7 +13,7 @@ export default function HeroSection() {
         </p>
         <div className="hero-actions" id="download">
           <MagneticLink className="button button-primary" href={site.download}>
-            Download for macOS <span aria-hidden="true">↗</span>
+            <AppButtonIcon />Download for macOS <span aria-hidden="true">↗</span>
           </MagneticLink>
           <MagneticLink className="button button-secondary" href={site.github}>
             View on GitHub <span aria-hidden="true">↗</span>

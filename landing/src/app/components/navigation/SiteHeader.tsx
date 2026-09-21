@@ -5,15 +5,8 @@ import { usePathname } from "next/navigation";
 import { navItems } from "../../content/product";
 import { site } from "../../content/site";
 import MobileMenu from "../MobileMenu";
-
-function BrandMark() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      <span className="brand-mark-orbit" />
-      <span className="brand-mark-core" />
-    </span>
-  );
-}
+import BrandMark from "../brand/BrandMark";
+import AppButtonIcon from "../brand/AppButtonIcon";
 
 export default function SiteHeader() {
   const [active, setActive] = useState("");
@@ -51,7 +44,7 @@ export default function SiteHeader() {
         ))}
       </nav>
       <div className="header-actions">
-        <a className="button button-small button-quiet header-download" href={site.download}>Download</a>
+        <a className="button button-small button-quiet header-download" href={site.download}><AppButtonIcon />Download</a>
         <MobileMenu />
       </div>
     </header>

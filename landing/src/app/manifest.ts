@@ -11,6 +11,6 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#f8f9ff",
     theme_color: "#f8f9ff",
-    icons: [{ src: "/favicon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+    icons: [{ src: "/assets/branchspace-icon.png", sizes: "1254x1254", type: "image/png", purpose: "any" }],
   };
 }

@@ -13,6 +13,8 @@ import JsonLd from "./components/seo/JsonLd";
 import GeneratedIllustration from "./components/media/GeneratedIllustration";
 import { faqSchema, organizationSchema, softwareSchema, websiteSchema } from "./lib/structured-data";
 import { site } from "./content/site";
+import BrandMark from "./components/brand/BrandMark";
+import AppButtonIcon from "./components/brand/AppButtonIcon";
 
 export default function Home() {
   return (
@@ -67,12 +69,12 @@ export default function Home() {
           <span className="section-number">Your projects can sleep without disappearing.</span>
           <h2><span className="final-first-line">Make room for</span><span>what&apos;s next.</span></h2>
           <p>Scan locally. Review everything. Reclaim developer storage with a way back.</p>
-          <div className="hero-actions"><a className="button button-primary" href={site.download}>Download for macOS <span>↗</span></a><a className="button button-secondary" href={site.github}>View on GitHub <span>↗</span></a></div>
+          <div className="hero-actions"><a className="button button-primary" href={site.download}><AppButtonIcon />Download for macOS <span>↗</span></a><a className="button button-secondary" href={site.github}>View on GitHub <span>↗</span></a></div>
         </div>
       </section>
 
       <footer className="site-footer shell">
-        <a className="brand" href="#top"><span className="brand-mark"><span className="brand-mark-orbit" /><span className="brand-mark-core" /></span><span>BranchSpace</span></a>
+        <a className="brand" href="#top"><BrandMark /><span>BranchSpace</span></a>
         <span>Developer storage, with a way back.</span>
         <nav aria-label="Footer navigation"><a href="/safety/">Safety</a><a href="/privacy/">Privacy</a><a href="/guides/">Guides</a><a href={site.github}>GitHub</a><a href="#top">Top ↑</a></nav>
       </footer>
