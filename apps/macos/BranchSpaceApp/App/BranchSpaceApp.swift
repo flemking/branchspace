@@ -9,7 +9,6 @@ struct BranchSpaceApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 860, minHeight: 640)
-                .preferredColorScheme(.light)
         }
         .commands {
             CommandGroup(after: .newItem) {
