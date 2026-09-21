@@ -40,6 +40,22 @@ struct ScannerCoreTests {
         #expect(result.projects.count == 1)
         #expect(result.projects.first?.repositoryName == "fixture-repository")
         #expect(result.projects.first?.path.standardizedFileURL == repositoryRoot.standardizedFileURL)
+        #expect(result.projects.first?.gitState == .clean)
+    }
+
+    @Test("scanner records uncommitted changes as a dirty Git state")
+    func recordsDirtyGitState() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-dirty-scan-\(UUID().uuidString)")
+        let repositoryRoot = root.appendingPathComponent("fixture-repository", isDirectory: true)
+        try ShellGitRepository.create(at: repositoryRoot)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("# Fixture with uncommitted edits\n".utf8).write(to: repositoryRoot.appendingPathComponent("README.md"))
+
+        let result = try ProjectScanner().scan(root: root)
+
+        #expect(result.projects.count == 1)
+        #expect(result.projects.first?.gitState == .dirty)
     }
 
     @Test("stale linked worktrees become non-blocking scan issues")
@@ -63,6 +79,7 @@ struct ScannerCoreTests {
         #expect(result.projects.first?.path.standardizedFileURL == repository.standardizedFileURL)
         #expect(result.issues.count == 1)
         #expect(result.issues.first?.path.standardizedFileURL == URL(fileURLWithPath: staleWorktree.path).standardizedFileURL)
+        #expect(result.issues.first?.kind == .staleWorktree)
         #expect(result.issues.first?.message == "This Git worktree is no longer present on disk. It was skipped and no files were changed.")
     }
 }

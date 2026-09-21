@@ -364,9 +364,7 @@ private struct ScanIssueBanner: View {
     @State private var isExpanded = false
 
     private var hasOnlyStaleWorktrees: Bool {
-        !model.scanIssues.isEmpty && model.scanIssues.allSatisfy {
-            $0.message.hasPrefix("This Git worktree is no longer present")
-        }
+        !model.scanIssues.isEmpty && model.scanIssues.allSatisfy { $0.kind == .staleWorktree }
     }
 
     var body: some View {

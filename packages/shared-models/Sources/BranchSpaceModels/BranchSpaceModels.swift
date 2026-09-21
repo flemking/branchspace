@@ -103,6 +103,8 @@ public struct ProjectRecord: Codable, Equatable, Sendable, Identifiable {
     public let allocatedBytes: UInt64
     public let sharedBytes: UInt64
     public let storageUncertainty: [StorageUncertainty]
+    public let gitState: GitWorkingState
+    public let generatedItems: [GeneratedItem]
 
     public init(
         id: String,
@@ -119,7 +121,9 @@ public struct ProjectRecord: Codable, Equatable, Sendable, Identifiable {
         logicalBytes: UInt64 = 0,
         allocatedBytes: UInt64 = 0,
         sharedBytes: UInt64 = 0,
-        storageUncertainty: [StorageUncertainty] = []
+        storageUncertainty: [StorageUncertainty] = [],
+        gitState: GitWorkingState = .unknown(reason: "Not inspected"),
+        generatedItems: [GeneratedItem] = []
     ) {
         self.id = id
         self.repositoryName = repositoryName
@@ -136,6 +140,37 @@ public struct ProjectRecord: Codable, Equatable, Sendable, Identifiable {
         self.allocatedBytes = allocatedBytes
         self.sharedBytes = sharedBytes
         self.storageUncertainty = storageUncertainty
+        self.gitState = gitState
+        self.generatedItems = generatedItems
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, repositoryName, branchName, path, packageManager, lastSourceActivity, state
+        case totalBytes, reclaimableBytes, generatedPaths, isGitWorktree
+        case logicalBytes, allocatedBytes, sharedBytes, storageUncertainty
+        case gitState, generatedItems
+    }
+
+    /// Decodes records saved before `gitState` and `generatedItems` existed, using the same defaults as `init`.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        repositoryName = try container.decode(String.self, forKey: .repositoryName)
+        branchName = try container.decode(String.self, forKey: .branchName)
+        path = try container.decode(URL.self, forKey: .path)
+        packageManager = try container.decode(PackageManager.self, forKey: .packageManager)
+        lastSourceActivity = try container.decode(Date.self, forKey: .lastSourceActivity)
+        state = try container.decode(ProjectState.self, forKey: .state)
+        totalBytes = try container.decode(UInt64.self, forKey: .totalBytes)
+        reclaimableBytes = try container.decode(UInt64.self, forKey: .reclaimableBytes)
+        generatedPaths = try container.decode([URL].self, forKey: .generatedPaths)
+        isGitWorktree = try container.decode(Bool.self, forKey: .isGitWorktree)
+        logicalBytes = try container.decode(UInt64.self, forKey: .logicalBytes)
+        allocatedBytes = try container.decode(UInt64.self, forKey: .allocatedBytes)
+        sharedBytes = try container.decode(UInt64.self, forKey: .sharedBytes)
+        storageUncertainty = try container.decode([StorageUncertainty].self, forKey: .storageUncertainty)
+        gitState = try container.decodeIfPresent(GitWorkingState.self, forKey: .gitState) ?? .unknown(reason: "Not inspected")
+        generatedItems = try container.decodeIfPresent([GeneratedItem].self, forKey: .generatedItems) ?? []
     }
 
     public var storageEstimate: StorageEstimate {
@@ -189,6 +224,9 @@ public struct CleanupReceipt: Codable, Equatable, Sendable, Identifiable {
     public let estimatedBytes: UInt64
     public let status: CleanupStatus
     public let wakeCommand: String?
+    public let repositoryName: String?
+    public let branchName: String?
+    public let results: [CandidateResult]
 
     public init(
         id: String,
@@ -198,7 +236,10 @@ public struct CleanupReceipt: Codable, Equatable, Sendable, Identifiable {
         paths: [String],
         estimatedBytes: UInt64,
         status: CleanupStatus,
-        wakeCommand: String?
+        wakeCommand: String?,
+        repositoryName: String? = nil,
+        branchName: String? = nil,
+        results: [CandidateResult] = []
     ) {
         self.id = id
         self.projectID = projectID
@@ -208,5 +249,29 @@ public struct CleanupReceipt: Codable, Equatable, Sendable, Identifiable {
         self.estimatedBytes = estimatedBytes
         self.status = status
         self.wakeCommand = wakeCommand
+        self.repositoryName = repositoryName
+        self.branchName = branchName
+        self.results = results
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, projectID, mode, createdAt, paths, estimatedBytes, status, wakeCommand
+        case repositoryName, branchName, results
+    }
+
+    /// Decodes receipts saved before names and per-candidate results existed.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        projectID = try container.decode(String.self, forKey: .projectID)
+        mode = try container.decode(CleanupMode.self, forKey: .mode)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        paths = try container.decode([String].self, forKey: .paths)
+        estimatedBytes = try container.decode(UInt64.self, forKey: .estimatedBytes)
+        status = try container.decode(CleanupStatus.self, forKey: .status)
+        wakeCommand = try container.decodeIfPresent(String.self, forKey: .wakeCommand)
+        repositoryName = try container.decodeIfPresent(String.self, forKey: .repositoryName)
+        branchName = try container.decodeIfPresent(String.self, forKey: .branchName)
+        results = try container.decodeIfPresent([CandidateResult].self, forKey: .results) ?? []
     }
 }

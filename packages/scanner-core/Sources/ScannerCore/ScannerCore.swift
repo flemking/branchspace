@@ -4,18 +4,6 @@ import GitEngine
 import StorageEngine
 import SafetyEngine
 
-public struct ScanIssue: Codable, Equatable, Sendable, Identifiable {
-    public let id: String
-    public let path: URL
-    public let message: String
-
-    public init(path: URL, message: String) {
-        self.id = path.standardizedFileURL.path
-        self.path = path.standardizedFileURL
-        self.message = message
-    }
-}
-
 public struct ScanResult: Codable, Equatable, Sendable {
     public let root: URL
     public let scannedAt: Date
@@ -141,6 +129,7 @@ public struct ProjectScanner: Sendable {
                 if !FileManager.default.fileExists(atPath: worktree.path.path) {
                     issues.append(ScanIssue(
                         path: worktree.path,
+                        kind: .staleWorktree,
                         message: "This Git worktree is no longer present on disk. It was skipped and no files were changed."
                     ))
                 } else {
@@ -153,7 +142,7 @@ public struct ProjectScanner: Sendable {
                             isDirty: worktree.isDirty
                         ))
                     } catch {
-                        issues.append(ScanIssue(path: worktree.path, message: error.localizedDescription))
+                        issues.append(ScanIssue(path: worktree.path, kind: .unreadable, message: error.localizedDescription))
                     }
                 }
                 progress?(ScanProgress(
@@ -174,7 +163,7 @@ public struct ProjectScanner: Sendable {
             do {
                 projects.append(try projectRecord(path: root, repositoryName: root.lastPathComponent, branchName: "Local project", isGitWorktree: false, isDirty: false))
             } catch {
-                issues.append(ScanIssue(path: root, message: error.localizedDescription))
+                issues.append(ScanIssue(path: root, kind: .unreadable, message: error.localizedDescription))
             }
             progress?(ScanProgress(
                 phase: .measuring,
@@ -196,7 +185,7 @@ public struct ProjectScanner: Sendable {
                     do {
                         projects.append(try projectRecord(path: child, repositoryName: child.lastPathComponent, branchName: "Local project", isGitWorktree: false, isDirty: false))
                     } catch {
-                        issues.append(ScanIssue(path: child, message: error.localizedDescription))
+                        issues.append(ScanIssue(path: child, kind: .unreadable, message: error.localizedDescription))
                     }
                 }
             }
@@ -268,7 +257,9 @@ public struct ProjectScanner: Sendable {
             isGitWorktree: isGitWorktree,
             logicalBytes: measurement.logicalBytes,
             allocatedBytes: measurement.uniqueAllocatedBytes,
-            storageUncertainty: storageUncertainty
+            storageUncertainty: storageUncertainty,
+            gitState: isDirty ? .dirty : .clean,
+            generatedItems: []
         )
     }
 
