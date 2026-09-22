@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import BranchSpaceModels
 import ProServices
+import SafetyEngine
 import ScannerCore
 @testable import BranchSpaceApp
 
@@ -408,6 +409,80 @@ struct ScanControllerSessionTests {
         await gate.open()
         #expect(await eventually { !controller.isScanning })
         #expect(controller.projects.map(\.repositoryName) == ["fresh"])
+    }
+
+    @Test("after a scan completes, projectUsage is swept off the main actor and published keyed by project id")
+    func projectUsageSweepsAfterScanCompletes() async throws {
+        let folder = try TemporaryFolder()
+        let defaults = TemporaryDefaults()
+        defer { folder.remove(); defaults.remove() }
+        let root = try folder.child("Projects")
+        // A real, empty folder: no process has its working directory here, so the sweep is deterministically `.free`.
+        let projectPath = try folder.child("Projects/idle")
+        let project = ProjectRecord(
+            id: "Projects/idle",
+            repositoryName: "idle",
+            branchName: "main",
+            path: projectPath,
+            packageManager: .npm,
+            lastSourceActivity: Date(timeIntervalSince1970: 1_700_000_000),
+            state: .active,
+            totalBytes: 1_024,
+            reclaimableBytes: 512
+        )
+        let result = ScanResult(
+            root: root,
+            scannedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            repositories: [],
+            projects: [project],
+            issues: []
+        )
+        let script = ScriptedScanWork()
+        script.enqueue(.finish(result))
+        let (controller, _) = makeController(script, defaults: defaults)
+
+        #expect(controller.projectUsage.isEmpty)
+        controller.selectRoot(root)
+        #expect(await eventually { !controller.isScanning && controller.projects.count == 1 })
+        #expect(await eventually { controller.projectUsage[project.id] == .free })
+    }
+
+    @Test("refreshing usage for a subset merges into projectUsage without touching entries for other projects")
+    func refreshProjectUsageMergesWithoutClearingOthers() async throws {
+        let folder = try TemporaryFolder()
+        let defaults = TemporaryDefaults()
+        defer { folder.remove(); defaults.remove() }
+        let root = try folder.child("Projects")
+        let pathA = try folder.child("Projects/a")
+        let pathB = try folder.child("Projects/b")
+        let projectA = ProjectRecord(
+            id: "Projects/a", repositoryName: "a", branchName: "main", path: pathA,
+            packageManager: .npm, lastSourceActivity: Date(timeIntervalSince1970: 1_700_000_000),
+            state: .active, totalBytes: 1_024, reclaimableBytes: 512
+        )
+        let projectB = ProjectRecord(
+            id: "Projects/b", repositoryName: "b", branchName: "main", path: pathB,
+            packageManager: .npm, lastSourceActivity: Date(timeIntervalSince1970: 1_700_000_000),
+            state: .active, totalBytes: 1_024, reclaimableBytes: 512
+        )
+        let result = ScanResult(
+            root: root,
+            scannedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            repositories: [],
+            projects: [projectA, projectB],
+            issues: []
+        )
+        let script = ScriptedScanWork()
+        script.enqueue(.finish(result))
+        let (controller, _) = makeController(script, defaults: defaults)
+
+        controller.selectRoot(root)
+        #expect(await eventually { controller.projectUsage[projectA.id] == .free && controller.projectUsage[projectB.id] == .free })
+
+        // Refreshing only A must not remove B's already-known usage.
+        controller.refreshProjectUsage(for: [projectA])
+        #expect(await eventually { controller.projectUsage[projectA.id] == .free })
+        #expect(controller.projectUsage[projectB.id] == .free)
     }
 }
 
