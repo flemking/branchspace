@@ -126,20 +126,56 @@ final class CleanupController {
     }
 }
 
+/// A selected project that was left out of the review because something may be running in it.
+struct BlockedProject: Sendable {
+    let project: ProjectRecord
+    let usage: ProjectUsage
+
+    /// A sentence naming the project and why it was blocked: the processes using it, or why BranchSpace couldn't check.
+    var message: String {
+        let label = project.repositoryName + " / " + project.branchName
+        switch usage {
+        case .inUse(let processes):
+            let sorted = processes.sorted { $0.pid < $1.pid }
+            let shown = sorted.prefix(3).map { "\($0.name) (pid \($0.pid))" }
+            let hidden = sorted.count - shown.count
+            let names = hidden > 0
+                ? shown.joined(separator: ", ") + " and \(hidden) more"
+                : Self.joinedWithAnd(shown)
+            let stop = sorted.count == 1 ? "Stop that process" : "Stop those processes"
+            return "\(label) is in use by \(names). \(stop) and try again."
+        case .unknown(let reason):
+            return "\(label): \(reason)"
+        case .free:
+            return "\(label) is idle."
+        }
+    }
+
+    private static func joinedWithAnd(_ items: [String]) -> String {
+        guard items.count > 1 else { return items.first ?? "" }
+        return items.dropLast().joined(separator: ", ") + " and " + items[items.count - 1]
+    }
+}
+
 struct CleanupPlanBuildResult: Sendable {
     let reviewItems: [CleanupReviewItem]
-    let blockedProjects: [String]
+    let blockedProjects: [BlockedProject]
     let failures: [String]
 
     static func make(for projects: [ProjectRecord], mode: CleanupMode) -> Self {
         var reviewItems: [CleanupReviewItem] = []
-        var blockedProjects: [String] = []
+        var blockedProjects: [BlockedProject] = []
         var failures: [String] = []
+
+        // One sweep of running processes covers every selected project. Anything but `.free` blocks the project:
+        // `.unknown` means BranchSpace couldn't confirm it is idle, so it fails closed.
+        let usages = ProcessUsageDetector().usage(for: projects.map(\.path))
 
         for project in projects {
             if Task.isCancelled { break }
-            if ActiveProcessDetector().isLocked(projectRoot: project.path) {
-                blockedProjects.append(project.repositoryName + " / " + project.branchName)
+            let usage = usages[project.path] ?? .unknown(reason: "BranchSpace couldn't check this project for running processes.")
+            guard usage == .free else {
+                blockedProjects.append(BlockedProject(project: project, usage: usage))
                 continue
             }
 

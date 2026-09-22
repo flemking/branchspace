@@ -189,14 +189,14 @@ final class AppModel {
 
             guard !result.reviewItems.isEmpty else {
                 if !result.blockedProjects.isEmpty {
-                    errorMessage = "These projects appear to be in use: \(result.blockedProjects.joined(separator: ", ")). Close their development servers or terminals and try again."
+                    errorMessage = result.blockedProjects.map(\.message).joined(separator: " ")
                 }
                 statusMessage = "No cleanup review could be prepared."
                 return
             }
 
             if !result.blockedProjects.isEmpty {
-                errorMessage = "Skipped active projects: \(result.blockedProjects.joined(separator: ", ")). The remaining projects are ready for review."
+                errorMessage = "Skipped some projects. " + result.blockedProjects.map(\.message).joined(separator: " ") + " The remaining projects are ready for review."
             }
             statusMessage = result.reviewItems.count == 1 && result.reviewItems[0].plan.candidates.isEmpty
                 ? "No safe generated data found."
