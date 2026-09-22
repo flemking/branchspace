@@ -22,7 +22,7 @@ struct ReviewCleanupView: View {
     var body: some View {
         Group {
             if let results {
-                CleanupResultsView(results: results)
+                CleanupResultsView(sheetID: review.id, results: results)
             } else {
                 reviewBody
             }
@@ -184,7 +184,7 @@ struct ReviewCleanupView: View {
         .frame(minWidth: 650, minHeight: 650)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 10) {
-                Button("Cancel") { model.closeCleanupSheet() }
+                Button("Cancel") { model.closeCleanupSheet(id: review.id) }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.bordered)
                     .disabled(isExecuting)

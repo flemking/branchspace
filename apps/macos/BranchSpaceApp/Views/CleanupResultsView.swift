@@ -4,6 +4,8 @@ import SwiftUI
 /// that wasn't cleaned, with the reason. Review Again re-plans those projects from scratch; Close ends the review.
 struct CleanupResultsView: View {
     @Environment(AppModel.self) private var model
+    /// The sheet this view is in; Close only ever closes that sheet.
+    let sheetID: String
     let results: CleanupResults
 
     var body: some View {
@@ -42,7 +44,7 @@ struct CleanupResultsView: View {
         .frame(minWidth: 650, minHeight: 500)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 10) {
-                Button("Close") { model.closeCleanupSheet() }
+                Button("Close") { model.closeCleanupSheet(id: sheetID) }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.bordered)
                 Spacer()
@@ -92,7 +94,7 @@ private struct CleanupResultRow: View {
                     Spacer(minLength: 10)
                     BranchSpaceStatusPill(row.badge.title, tint: tint, systemImage: systemImage)
                 }
-                ForEach(row.lines, id: \.self) { line in
+                ForEach(row.lines) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: line.name == nil ? "info.circle" : "folder")
                             .font(.caption)
@@ -103,6 +105,9 @@ private struct CleanupResultRow: View {
                                 Text(name)
                                     .font(.caption.monospaced().weight(.semibold))
                                     .foregroundStyle(BranchSpacePalette.ink)
+                                    .lineLimit(1)
+                                    .truncationMode(.head)
+                                    .help(line.path ?? name)
                             }
                             Text(line.reason)
                                 .font(.caption)

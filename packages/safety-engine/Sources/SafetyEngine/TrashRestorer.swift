@@ -43,6 +43,7 @@ public struct TrashRestorer: Sendable {
     static let noLongerInTrash = "No longer in the Trash."
     static let originalFolderMissing = "The original folder no longer exists."
     static let somethingAtOriginal = "Something already exists at the original location."
+    static let identityUnconfirmed = "BranchSpace can't confirm this is the same folder — use Show in Trash and Finder's Put Back."
     static let notAllowed = "macOS didn't allow BranchSpace to move it back — use Show in Trash and Finder's Put Back."
 
     public init() {}
@@ -61,13 +62,25 @@ public struct TrashRestorer: Sendable {
     }
 
     /// Moves the item at `trashPath` back to `originalPath` when it is still the item that was trashed (same device
-    /// and inode, when those were recorded) and the original folder still exists.
+    /// and inode) and the original folder still exists.
+    ///
+    /// Without a recorded device and inode the item's identity can't be confirmed, so nothing is moved. When the very
+    /// item (same device and inode — a same-volume move keeps both) is already at `originalPath`, say from an earlier
+    /// Put Back, it counts as restored.
     public func restore(trashPath: String, to originalPath: String, device: Int64?, inode: UInt64?) -> Outcome {
         ThreadDiagnostics.assertOffMain("TrashRestorer.restore(trashPath:)")
+        guard let device, let inode else { return .unavailable(Self.identityUnconfirmed) }
+
+        var original = stat()
+        if lstat(originalPath, &original) == 0, Int64(original.st_dev) == device, UInt64(original.st_ino) == inode {
+            return .restored
+        }
+
         var trashed = stat()
         guard lstat(trashPath, &trashed) == 0 else { return .unavailable(Self.noLongerInTrash) }
-        if let device, Int64(trashed.st_dev) != device { return .unavailable(Self.noLongerInTrash) }
-        if let inode, UInt64(trashed.st_ino) != inode { return .unavailable(Self.noLongerInTrash) }
+        guard Int64(trashed.st_dev) == device, UInt64(trashed.st_ino) == inode else {
+            return .unavailable(Self.noLongerInTrash)
+        }
 
         // The parent must still be a real folder: never follow a symbolic link that replaced it since cleanup.
         let parent = (originalPath as NSString).deletingLastPathComponent

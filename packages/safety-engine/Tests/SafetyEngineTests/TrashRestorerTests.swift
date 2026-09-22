@@ -96,6 +96,62 @@ struct TrashRestorerTests {
         #expect(restored == [TrashRestorer.Result(path: trashed.path, outcome: .restored)])
     }
 
+    @Test("a two-step Put Back: the folder already back counts as restored, so every item ends up restored")
+    func secondPutBackRecognisesAlreadyRestored() throws {
+        let fixture = try RestoreFixture()
+        defer { fixture.remove() }
+        let first = try fixture.trash("node_modules")
+        let second = try fixture.trash("dist")
+        let blocker = fixture.originalURL("dist")
+        try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: false)
+
+        let firstAttempt = TrashRestorer().restore([first, second])
+        #expect(firstAttempt.map(\.outcome) == [.restored, .conflict("Something already exists at the original location.")])
+
+        try FileManager.default.removeItem(at: blocker)
+        let secondAttempt = TrashRestorer().restore([first, second])
+
+        #expect(secondAttempt.map(\.outcome) == [.restored, .restored])
+        #expect(FileManager.default.fileExists(atPath: fixture.originalURL("node_modules").appendingPathComponent("marker").path))
+        #expect(FileManager.default.fileExists(atPath: fixture.originalURL("dist").appendingPathComponent("marker").path))
+    }
+
+    @Test("a different folder at the original path is not mistaken for the restored one")
+    func differentFolderAtOriginalIsNotRestored() throws {
+        let fixture = try RestoreFixture()
+        defer { fixture.remove() }
+        let result = try fixture.trash("node_modules")
+        try FileManager.default.removeItem(at: fixture.trashURL("node_modules"))
+        try FileManager.default.createDirectory(at: fixture.originalURL("node_modules"), withIntermediateDirectories: false)
+
+        let restored = TrashRestorer().restore([result])
+
+        #expect(restored.map(\.outcome) == [.unavailable("No longer in the Trash.")])
+    }
+
+    @Test("without a recorded device and inode nothing is moved: identity can't be confirmed")
+    func unverifiableIdentityFailsClosed() throws {
+        let fixture = try RestoreFixture()
+        defer { fixture.remove() }
+        let recorded = try fixture.trash("node_modules")
+        guard case .trashed(let trashPath, let device, let inode) = recorded.outcome else {
+            Issue.record("expected a trashed result")
+            return
+        }
+        let unconfirmed = "BranchSpace can't confirm this is the same folder — use Show in Trash and Finder's Put Back."
+        let results = [
+            CandidateResult(path: recorded.path, outcome: .trashed(trashPath: trashPath, device: nil, inode: nil)),
+            CandidateResult(path: recorded.path, outcome: .trashed(trashPath: trashPath, device: device, inode: nil)),
+            CandidateResult(path: recorded.path, outcome: .trashed(trashPath: trashPath, device: nil, inode: inode))
+        ]
+
+        let restored = TrashRestorer().restore(results)
+
+        #expect(restored.map(\.outcome) == Array(repeating: .unavailable(unconfirmed), count: 3))
+        #expect(FileManager.default.fileExists(atPath: trashPath))
+        #expect(!FileManager.default.fileExists(atPath: recorded.path))
+    }
+
     @Test("rename errors map to plain outcomes")
     func errnoMapping() {
         let denied = "macOS didn't allow BranchSpace to move it back — use Show in Trash and Finder's Put Back."

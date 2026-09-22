@@ -6,7 +6,10 @@ import SafetyEngine
 /// reverted, and why anything couldn't be restored.
 struct PutBackOutcome: Sendable {
     struct Problem: Equatable, Sendable {
-        /// The folder's name.
+        /// The folder's original path.
+        let path: String
+        /// The path relative to its project (the full path when the project isn't known), so same-named folders stay
+        /// distinct.
         let name: String
         let message: String
     }
@@ -23,8 +26,9 @@ struct PutBackOutcome: Sendable {
     /// Why History couldn't record a receipt as put back, when that happened.
     private(set) var historyProblem: String?
 
-    /// `results` maps each receipt id to what `TrashRestorer` did with that receipt's trashed results.
-    init(receipts: [CleanupReceipt], results: [String: [TrashRestorer.Result]]) {
+    /// `results` maps each receipt id to what `TrashRestorer` did with that receipt's trashed results; `projectRoots`
+    /// maps project ids to their folders, for naming problems relative to the project.
+    init(receipts: [CleanupReceipt], results: [String: [TrashRestorer.Result]], projectRoots: [String: URL] = [:]) {
         var attempted = 0
         var restored = 0
         var restoredBytes: UInt64 = 0
@@ -35,7 +39,11 @@ struct PutBackOutcome: Sendable {
             attempted += outcomes.count
             for result in outcomes {
                 if let message = result.outcome.message {
-                    problems.append(Problem(name: URL(fileURLWithPath: result.path).lastPathComponent, message: message))
+                    problems.append(Problem(
+                        path: result.path,
+                        name: CleanupResults.displayName(of: result.path, projectRoot: projectRoots[receipt.projectID]),
+                        message: message
+                    ))
                 } else {
                     restored += 1
                 }
@@ -73,7 +81,11 @@ struct PutBackOutcome: Sendable {
     }
 
     /// Restores every trashed result of `receipts` off the main actor and summarizes what happened.
-    static func perform(on receipts: [CleanupReceipt], restorer: TrashRestorer = TrashRestorer()) async -> PutBackOutcome {
+    static func perform(
+        on receipts: [CleanupReceipt],
+        projectRoots: [String: URL] = [:],
+        restorer: TrashRestorer = TrashRestorer()
+    ) async -> PutBackOutcome {
         let results = await Task.detached(priority: .userInitiated) { () -> [String: [TrashRestorer.Result]] in
             var results: [String: [TrashRestorer.Result]] = [:]
             for receipt in receipts {
@@ -81,6 +93,6 @@ struct PutBackOutcome: Sendable {
             }
             return results
         }.value
-        return PutBackOutcome(receipts: receipts, results: results)
+        return PutBackOutcome(receipts: receipts, results: results, projectRoots: projectRoots)
     }
 }

@@ -162,14 +162,22 @@ final class AppModel {
         }
     }
 
-    /// Closes the cleanup sheet, unless a cleanup is running. Closing the results of a run that moved something shows
-    /// the completion toast for what did move.
-    func closeCleanupSheet() {
-        guard !cleanup.isExecuting else { return }
-        let moved = cleanupSheet?.results?.movedReceipts ?? []
+    /// Closes the cleanup sheet `id`, unless a cleanup is running. A request for any other sheet — one already
+    /// closed, or older than the one on screen — does nothing, so a newer review is never discarded. Closing the
+    /// results of a run that moved something shows the completion toast for what did move.
+    func closeCleanupSheet(id: CleanupSheet.ID) {
+        let closing = CleanupSheetClosing(
+            presented: cleanupSheet?.id,
+            currentReview: cleanup.currentReview?.id,
+            requested: id,
+            isExecuting: cleanup.isExecuting
+        )
+        guard closing.closesSheet, let sheet = cleanupSheet else { return }
         cleanupSheet = nil
-        cleanup.currentReview = nil
-        if let toast = CleanupToast.moved(moved) {
+        if closing.clearsReview {
+            cleanup.currentReview = nil
+        }
+        if let toast = CleanupToast.moved(sheet.results?.movedReceipts ?? []) {
             self.toast = toast
         }
     }
@@ -204,7 +212,8 @@ final class AppModel {
 
         Task { @MainActor [weak self] in
             guard let self else { return }
-            var outcome = await PutBackOutcome.perform(on: targets)
+            let roots = Dictionary(self.projects.map { ($0.id, $0.path) }, uniquingKeysWith: { first, _ in first })
+            var outcome = await PutBackOutcome.perform(on: targets, projectRoots: roots)
             for id in outcome.revertedReceiptIDs {
                 do {
                     try await self.history.updateReceiptStatus(id: id, status: .reverted)
@@ -375,5 +384,18 @@ final class AppModel {
                 ? "No safe generated data found."
                 : "Review the proposed cleanup before continuing."
         }
+    }
+}
+
+/// What a request to close cleanup sheet `requested` may do. Only the sheet on screen can be closed, never mid-run,
+/// and only its own review is cleared: a stale request — a nil SwiftUI writes back after a programmatic dismissal,
+/// say — never touches a newer sheet or review.
+struct CleanupSheetClosing: Equatable {
+    let closesSheet: Bool
+    let clearsReview: Bool
+
+    init(presented: String?, currentReview: String?, requested: String, isExecuting: Bool) {
+        closesSheet = !isExecuting && presented == requested
+        clearsReview = closesSheet && currentReview == requested
     }
 }

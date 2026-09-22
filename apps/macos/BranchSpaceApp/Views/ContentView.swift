@@ -70,9 +70,13 @@ struct ContentView: View {
             .animation(reduceMotion ? .easeOut(duration: 0.25) : .spring(duration: 0.25), value: model.toast?.id)
         }
         // The review lives here, not in one section, so a prepared review appears whatever section is visible.
+        // The setter closes only the sheet this render presented: a late nil written back after a programmatic
+        // dismissal (say, Review Again) can never discard a newer review.
         .sheet(item: Binding(
             get: { model.cleanupSheet },
-            set: { if $0 == nil { model.closeCleanupSheet() } }
+            set: { [presentedID = model.cleanupSheet?.id] newValue in
+                if newValue == nil, let presentedID { model.closeCleanupSheet(id: presentedID) }
+            }
         )) { sheet in
             ReviewCleanupView(review: sheet.review, results: sheet.results)
                 .environment(model)

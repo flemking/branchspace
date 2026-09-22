@@ -19,9 +19,13 @@ struct CleanupResults: Equatable {
         }
     }
 
-    /// One reason under a project: a path that wasn't cleaned (`name` is its folder name) or, with no name, why the
-    /// project stopped early.
-    struct Line: Equatable, Hashable {
+    /// One reason under a project: a path that wasn't cleaned or, with no path, why the project stopped early.
+    struct Line: Identifiable, Equatable {
+        /// Unique within its row: the path, or `note-<n>` for a project-level note.
+        let id: String
+        /// The full path that wasn't cleaned; nil for a project-level note.
+        let path: String?
+        /// The path relative to the project, e.g. `packages/a/node_modules`, so same-named folders stay distinct.
         let name: String?
         let reason: String
     }
@@ -64,18 +68,38 @@ struct CleanupResults: Equatable {
         movedReceipts.reduce(0) { $0 + $1.estimatedBytes }
     }
 
+    /// `path` relative to `projectRoot` (e.g. `packages/a/node_modules`), or the full path, with the home folder shown
+    /// as `~`, when it isn't inside the project or the project is unknown.
+    static func displayName(of path: String, projectRoot: URL?) -> String {
+        if let projectRoot {
+            let root = projectRoot.standardizedFileURL.path
+            let prefix = root.hasSuffix("/") ? root : root + "/"
+            let standard = URL(fileURLWithPath: path).standardizedFileURL.path
+            if standard.hasPrefix(prefix), standard.count > prefix.count {
+                return String(standard.dropFirst(prefix.count))
+            }
+        }
+        return branchSpaceCompactPath(URL(fileURLWithPath: path))
+    }
+
     private static func row(for item: CleanupReviewOutcome.Item) -> Row {
         let project = item.item.project
         var lines: [Line] = []
         var badge = Badge.failed
         if let receipt = item.receipt {
-            lines = receipt.results.compactMap { result in
-                let name = URL(fileURLWithPath: result.path).lastPathComponent
+            lines = receipt.results.enumerated().compactMap { index, result in
+                let reason: String
                 switch result.outcome {
-                case .skipped(let reason): return Line(name: name, reason: reason)
-                case .failed(let message): return Line(name: name, reason: message)
+                case .skipped(let skipReason): reason = skipReason
+                case .failed(let message): reason = message
                 case .trashed, .removed: return nil
                 }
+                return Line(
+                    id: "\(index):\(result.path)",
+                    path: result.path,
+                    name: displayName(of: result.path, projectRoot: project.path),
+                    reason: reason
+                )
             }
             let succeeded = receipt.results.filter(CleanupTotals.succeeded).count
             if succeeded == 0 {
@@ -87,7 +111,7 @@ struct CleanupResults: Equatable {
             }
         }
         if let interruption = item.interruption {
-            lines.append(Line(name: nil, reason: item.expired ? expiredReason : interruption))
+            lines.append(Line(id: "note-\(lines.count)", path: nil, name: nil, reason: item.expired ? expiredReason : interruption))
         }
         return Row(
             id: item.item.id,

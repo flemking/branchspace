@@ -46,10 +46,11 @@ struct CleanupOutcomePresentationTests {
         #expect(row.title == "alpha / main")
         #expect(row.badge == .partial)
         #expect(row.badge.title == "Partial")
-        #expect(row.lines == [
-            .init(name: ".next", reason: "A process is using this folder."),
-            .init(name: "dist", reason: "Permission denied.")
+        #expect(row.lines.map(\.summary) == [
+            ".next: A process is using this folder.",
+            "dist: Permission denied."
         ])
+        #expect(row.lines.map(\.path) == [a.project.path.appendingPathComponent(".next").path, a.project.path.appendingPathComponent("dist").path])
         #expect(results.retryProjects.map(\.id) == [a.project.id])
         #expect(results.movedReceipts.map(\.id) == [receipt.id])
         #expect(results.movedBytes == 1_000)
@@ -68,7 +69,7 @@ struct CleanupOutcomePresentationTests {
 
         #expect(results.needsAttention)
         #expect(results.rows.map(\.badge) == [.completed, .failed])
-        #expect(results.rows[1].lines == [.init(name: nil, reason: "The review expired before BranchSpace reached it — review it again.")])
+        #expect(results.rows[1].lines.map(\.summary) == ["The review expired before BranchSpace reached it — review it again."])
         #expect(results.retryProjects.map(\.id) == [b.project.id])
         #expect(results.movedBytes == 10)
     }
@@ -83,7 +84,7 @@ struct CleanupOutcomePresentationTests {
         let results = CleanupResults(outcome: outcome)
 
         #expect(results.rows.first?.badge == .failed)
-        #expect(results.rows.first?.lines == [.init(name: nil, reason: "Files changed since review. Review it again.")])
+        #expect(results.rows.first?.lines.map(\.summary) == ["Files changed since review. Review it again."])
         #expect(results.retryProjects.map(\.id) == [a.project.id])
         #expect(results.movedReceipts.isEmpty)
     }
@@ -102,6 +103,96 @@ struct CleanupOutcomePresentationTests {
         #expect(results.rows.first?.badge == .completed)
         #expect(results.rows.first?.lines.count == 1)
         #expect(results.retryProjects.isEmpty)
+    }
+
+    @Test("same-named folders in a monorepo stay distinct: named relative to the project, keyed uniquely")
+    func sameNamedPathsStayDistinct() {
+        let a = OutcomeFixture.item("alpha", candidates: ["packages/a/node_modules", "packages/b/node_modules"])
+        let receipt = OutcomeFixture.receipt(
+            for: a,
+            trashed: [],
+            failed: ["packages/a/node_modules": "Permission denied.", "packages/b/node_modules": "Permission denied."],
+            bytes: 0
+        )
+        let outcome = CleanupReviewOutcome(items: [
+            .init(item: a, receipt: receipt, interruption: "Nothing was cleaned.", expired: false)
+        ])
+
+        let lines = CleanupResults(outcome: outcome).rows[0].lines
+
+        #expect(lines.map(\.name) == ["packages/a/node_modules", "packages/b/node_modules", nil])
+        #expect(Set(lines.map(\.id)).count == lines.count)
+    }
+
+    @Test("Put Back problems are named relative to the project, or by full path when the project is unknown")
+    func putBackProblemNames() {
+        let a = OutcomeFixture.item("alpha", candidates: ["packages/a/node_modules", "packages/b/node_modules"])
+        let receipt = OutcomeFixture.receipt(for: a, trashed: ["packages/a/node_modules", "packages/b/node_modules"], bytes: 1)
+        let results = receipt.results.map { TrashRestorer.Result(path: $0.path, outcome: .unavailable("No longer in the Trash.")) }
+
+        let known = PutBackOutcome(receipts: [receipt], results: [receipt.id: results], projectRoots: [a.project.id: a.project.path])
+        let unknown = PutBackOutcome(receipts: [receipt], results: [receipt.id: results])
+
+        #expect(known.problems.map(\.name) == ["packages/a/node_modules", "packages/b/node_modules"])
+        #expect(unknown.problems.map(\.name) == receipt.results.map(\.path))
+        #expect(known.problems.map(\.path) == receipt.results.map(\.path))
+    }
+
+    @Test("a two-step Put Back ends with the receipt reverted")
+    func twoStepPutBackReverts() async throws {
+        let folder = try TemporaryFolder("put-back")
+        defer { folder.remove() }
+        let project = try folder.child("project")
+        let trash = try folder.child("FakeTrash")
+        var results: [CandidateResult] = []
+        for name in ["node_modules", "dist"] {
+            let original = project.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: original, withIntermediateDirectories: false)
+            let trashed = trash.appendingPathComponent(name)
+            try FileManager.default.moveItem(at: original, to: trashed)
+            let attributes = try FileManager.default.attributesOfItem(atPath: trashed.path)
+            results.append(CandidateResult(path: original.path, outcome: .trashed(
+                trashPath: trashed.path,
+                device: (attributes[.systemNumber] as? NSNumber)?.int64Value,
+                inode: (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
+            )))
+        }
+        let receipt = CleanupReceipt(
+            id: "two-step", projectID: "p", mode: .trash, createdAt: Date(), paths: results.map(\.path),
+            estimatedBytes: 42, status: .completed, wakeCommand: nil, results: results
+        )
+        let blocker = project.appendingPathComponent("dist")
+        try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: false)
+
+        let first = await PutBackOutcome.perform(on: [receipt])
+        #expect(first.restored == 1)
+        #expect(first.revertedReceiptIDs.isEmpty)
+
+        try FileManager.default.removeItem(at: blocker)
+        let second = await PutBackOutcome.perform(on: [receipt])
+
+        #expect(second.restored == 2)
+        #expect(second.problems.isEmpty)
+        #expect(second.revertedReceiptIDs == ["two-step"])
+        #expect(CleanupToast.putBack(second).title == "Put back \(branchSpaceFormatBytes(42)).")
+    }
+
+    @Test("closing a cleanup sheet only ever closes that sheet and its own review")
+    func sheetClosing() {
+        // The user closes the sheet on screen.
+        #expect(CleanupSheetClosing(presented: "old", currentReview: "old", requested: "old", isExecuting: false)
+            .expected == .init(true, true))
+        // Results on screen, review already cleared by the run.
+        #expect(CleanupSheetClosing(presented: "old", currentReview: nil, requested: "old", isExecuting: false)
+            .expected == .init(true, false))
+        // A late nil for the old sheet after Review Again prepared a new review: nothing is touched.
+        #expect(CleanupSheetClosing(presented: nil, currentReview: "new", requested: "old", isExecuting: false)
+            .expected == .init(false, false))
+        #expect(CleanupSheetClosing(presented: "new", currentReview: "new", requested: "old", isExecuting: false)
+            .expected == .init(false, false))
+        // Never mid-run.
+        #expect(CleanupSheetClosing(presented: "old", currentReview: "old", requested: "old", isExecuting: true)
+            .expected == .init(false, false))
     }
 
     // MARK: - Toasts
@@ -147,11 +238,11 @@ struct CleanupOutcomePresentationTests {
             TrashRestorer.Result(path: paths[1], outcome: .conflict("Something already exists at the original location."))
         ]
 
-        let outcome = PutBackOutcome(receipts: [receipt], results: [receipt.id: results])
+        let outcome = PutBackOutcome(receipts: [receipt], results: [receipt.id: results], projectRoots: [a.project.id: a.project.path])
         let toast = CleanupToast.putBack(outcome)
 
         #expect(outcome.revertedReceiptIDs.isEmpty)
-        #expect(outcome.problems == [.init(name: ".next", message: "Something already exists at the original location.")])
+        #expect(outcome.problems == [.init(path: paths[1], name: ".next", message: "Something already exists at the original location.")])
         #expect(toast.title == "Put back 1 of 2 folders.")
         #expect(toast.subtitle == ".next: Something already exists at the original location.")
         #expect(toast.actions == [.showInTrash])
@@ -163,7 +254,7 @@ struct CleanupOutcomePresentationTests {
         let receipt = OutcomeFixture.receipt(for: a, trashed: ["a", "b", "c", "d"], bytes: 1)
         let results = receipt.results.map { TrashRestorer.Result(path: $0.path, outcome: .unavailable("No longer in the Trash.")) }
 
-        let toast = CleanupToast.putBack(PutBackOutcome(receipts: [receipt], results: [receipt.id: results]))
+        let toast = CleanupToast.putBack(PutBackOutcome(receipts: [receipt], results: [receipt.id: results], projectRoots: [a.project.id: a.project.path]))
 
         #expect(toast.title == "Couldn't put the folders back.")
         #expect(toast.subtitle == """
@@ -217,10 +308,11 @@ private enum OutcomeFixture {
         bytes: UInt64
     ) -> CleanupReceipt {
         let results = item.plan.candidates.compactMap { candidate -> CandidateResult? in
-            let name = candidate.path.lastPathComponent
+            let name = String(candidate.path.path.dropFirst(item.project.path.path.count + 1))
             if trashed.contains(name) {
+                let flat = name.replacingOccurrences(of: "/", with: "-")
                 return CandidateResult(path: candidate.path.path, outcome: .trashed(
-                    trashPath: "/Trash/\(item.project.repositoryName)-\(name)", device: 1, inode: 2
+                    trashPath: "/Trash/\(item.project.repositoryName)-\(flat)", device: 1, inode: 2
                 ))
             }
             if let reason = skipped[name] { return CandidateResult(path: candidate.path.path, outcome: .skipped(reason: reason)) }
@@ -242,6 +334,21 @@ private enum OutcomeFixture {
             results: results
         )
     }
+}
+
+private extension CleanupSheetClosing {
+    var expected: Pair { Pair(closesSheet, clearsReview) }
+
+    struct Pair: Equatable {
+        let closes: Bool
+        let clears: Bool
+        init(_ closes: Bool, _ clears: Bool) { self.closes = closes; self.clears = clears }
+    }
+}
+
+private extension CleanupResults.Line {
+    /// "name: reason", or just the reason for a project-level note.
+    var summary: String { name.map { "\($0): \(reason)" } ?? reason }
 }
 
 private extension TrashRestorer {
