@@ -8,6 +8,7 @@ public enum GitEngineError: Error, LocalizedError, Sendable, Equatable {
     case gitUnavailable
     case timedOut(command: String)
     case undecodableOutput(command: String)
+    case unsafeFilterDriver
 
     public var errorDescription: String? {
         switch self {
@@ -21,6 +22,8 @@ public enum GitEngineError: Error, LocalizedError, Sendable, Equatable {
             return "Git took too long to answer (`\(command)`), so BranchSpace stopped it."
         case .undecodableOutput(let command):
             return "Git returned output BranchSpace couldn’t read as text (`\(command)`)."
+        case .unsafeFilterDriver:
+            return "This repository defines a filter BranchSpace can’t safely disable, so its changes weren’t checked."
         }
     }
 }
@@ -112,10 +115,11 @@ public struct GitCommandRunner: Sendable {
             throw GitEngineError.commandFailed(message.isEmpty ? "Git couldn’t read this repository’s configuration." : message)
         }
         var keys = Self.nulSeparated(local.stdout)
-        // Fails when per-worktree configuration isn't enabled for a repository with several worktrees; Git then
-        // ignores worktree configuration too, so there is nothing more to neutralize.
-        if let worktree = try? launch(git, query("--worktree"), at: directory, timeout: timeout, command: command),
-           worktree.status == 0 {
+        // A non-zero exit means per-worktree configuration isn't enabled for a repository with several worktrees
+        // (Git then ignores worktree configuration too) or defines no filters, so there is nothing more to
+        // neutralize. A thrown error (timeout, undecodable output) leaves the drivers unknown and propagates.
+        let worktree = try launch(git, query("--worktree"), at: directory, timeout: timeout, command: command)
+        if worktree.status == 0 {
             keys += Self.nulSeparated(worktree.stdout)
         }
         var names: [String] = []
@@ -124,9 +128,17 @@ public struct GitCommandRunner: Sendable {
             let subsectionAndVariable = key.dropFirst("filter.".count)
             guard let lastDot = subsectionAndVariable.lastIndex(of: ".") else { continue }
             let name = String(subsectionAndVariable[..<lastDot])
+            guard Self.canNeutralize(filter: name) else { throw GitEngineError.unsafeFilterDriver }
             if !name.isEmpty, !names.contains(name) { names.append(name) }
         }
         return names
+    }
+
+    /// Whether `-c filter.<name>.<variable>=` targets exactly this driver. Git splits `-c` at the first `=`, so a
+    /// name containing `=` (or a control character such as a newline) would configure a different key and leave
+    /// the real driver active.
+    static func canNeutralize(filter name: String) -> Bool {
+        !name.unicodeScalars.contains { $0 == "=" || CharacterSet.controlCharacters.contains($0) }
     }
 
     private static func nulSeparated(_ output: String) -> [String] {

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import BranchSpaceModels
 import BranchSpaceTestSupport
 @testable import GitEngine
 
@@ -69,6 +70,61 @@ struct GitHardeningTests {
 
         _ = try GitRepositoryDiscoverer().discover(in: fixture.root)
         #expect(!fixture.fired)
+    }
+
+    @Test("a filter driver whose name contains = never runs and leaves the state unknown")
+    func filterNamedWithEqualsDoesNotRun() throws {
+        let fixture = try CanaryFixture(name: "filter-equals")
+        defer { fixture.remove() }
+        let repository = fixture.root.appendingPathComponent("repo", isDirectory: true)
+        let file = repository.appendingPathComponent("data.txt")
+        try ShellGitRepository.create(at: repository)
+        try Data("* filter=x=y\n".utf8).write(to: repository.appendingPathComponent(".gitattributes"))
+        try Data("data\n".utf8).write(to: file)
+        try ShellGitRepository.git(["add", ".gitattributes", "data.txt"], at: repository)
+        try ShellGitRepository.git(["commit", "-q", "-m", "Add filtered file"], at: repository)
+        // `-c filter.x=y.clean=` would set `filter.x` to `y.clean=`, leaving this driver active.
+        try ShellGitRepository.git(["config", "filter.x=y.clean", fixture.script.path], at: repository)
+        try touchStatInfo(of: file)
+
+        try fixture.expectPlainGitFires { try ShellGitRepository.git(["status"], at: repository, executableURL: $0) }
+
+        try touchStatInfo(of: file)
+        let discovery = try GitRepositoryDiscoverer().discover(in: fixture.root)
+        #expect(!fixture.fired)
+        let state = discovery.repositories.flatMap(\.worktrees).first?.gitState
+        #expect(state == .unknown(reason: GitEngineError.unsafeFilterDriver.localizedDescription))
+    }
+
+    @Test("a filter driver in worktree config that Git can't report as text never runs")
+    func undecodableWorktreeFilterDoesNotRun() throws {
+        let fixture = try CanaryFixture(name: "worktree-filter")
+        defer { fixture.remove() }
+        let repository = fixture.root.appendingPathComponent("repo", isDirectory: true)
+        let file = repository.appendingPathComponent("data.txt")
+        try ShellGitRepository.create(at: repository)
+        // `ev\377l` is not UTF-8, so the `--worktree` driver query prints undecodable output.
+        let driver = Data("ev".utf8) + Data([0xFF]) + Data("l".utf8)
+        try (Data("* filter=".utf8) + driver + Data("\n".utf8)).write(to: repository.appendingPathComponent(".gitattributes"))
+        try Data("data\n".utf8).write(to: file)
+        try ShellGitRepository.git(["add", ".gitattributes", "data.txt"], at: repository)
+        try ShellGitRepository.git(["commit", "-q", "-m", "Add filtered file"], at: repository)
+        // The local config defines no filters (`--local` exits 1); the driver lives only in worktree config.
+        try ShellGitRepository.git(["config", "extensions.worktreeConfig", "true"], at: repository)
+        let worktreeConfig = Data("[filter \"".utf8) + driver + Data("\"]\n\tclean = \(fixture.script.path)\n".utf8)
+        try worktreeConfig.write(to: repository.appendingPathComponent(".git/config.worktree"))
+        try touchStatInfo(of: file)
+
+        try fixture.expectPlainGitFires { try ShellGitRepository.git(["status"], at: repository, executableURL: $0) }
+
+        try touchStatInfo(of: file)
+        let discovery = try GitRepositoryDiscoverer().discover(in: fixture.root)
+        #expect(!fixture.fired)
+        let state = try #require(discovery.repositories.flatMap(\.worktrees).first?.gitState)
+        guard case .unknown = state else {
+            Issue.record("Expected an unknown Git state, got \(state)")
+            return
+        }
     }
 
     private func touchStatInfo(of file: URL) throws {
