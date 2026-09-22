@@ -22,6 +22,8 @@ struct CleanupExecutorTests {
             ))
         })
         #expect(calls.recordedOrdinals == [0, 1])
+        #expect(calls.events.first == "begin")
+        #expect(calls.events.filter { $0 == "begin" }.count == 1)
         #expect(calls.progress.last == HookCalls.Progress(completed: 2, total: 2))
         #expect(receipt.paths == fixture.candidates.map(\.path.path))
         #expect(receipt.estimatedBytes == fixture.plan.estimatedBytes)
@@ -96,6 +98,7 @@ struct CleanupExecutorTests {
         }
         #expect(calls.trashedURLs.isEmpty)
         #expect(calls.recordedOrdinals.isEmpty)
+        #expect(calls.beginCount == 0)
     }
 
     @Test("a plan older than ten minutes is refused before anything is touched")
@@ -111,6 +114,7 @@ struct CleanupExecutorTests {
             _ = try await fixture.execute(hooks: hooks)
         }
         #expect(calls.trashedURLs.isEmpty)
+        #expect(calls.beginCount == 0)
     }
 
     @Test("a project in use, or one whose usage is unknown, is refused before any file is touched")
@@ -129,6 +133,7 @@ struct CleanupExecutorTests {
             _ = try await fixture.execute(hooks: inUseHooks)
         }
         #expect(inUse.trashedURLs.isEmpty)
+        #expect(inUse.beginCount == 0)
         #expect(SafetyEngineError.projectInUse(processes).localizedDescription == "In use by node (pid 812), zsh (pid 700).")
 
         let unknown = HookCalls()
@@ -138,6 +143,7 @@ struct CleanupExecutorTests {
             _ = try await fixture.execute(hooks: unknownHooks)
         }
         #expect(unknown.trashedURLs.isEmpty)
+        #expect(unknown.beginCount == 0)
     }
 
     @Test("a candidate that fails revalidation is skipped with the classifier's reason")
@@ -164,12 +170,21 @@ struct CleanupExecutorTests {
         let fixture = try ExecutionFixture(names: ["node_modules", ".next"])
         defer { fixture.remove() }
         let calls = HookCalls(failingRecord: true)
+        let first = fixture.candidates[0].path
+        let unrecorded = CandidateResult(path: first.path, outcome: .trashed(
+            trashPath: HookCalls.trashURL(for: first).path,
+            device: 7,
+            inode: HookCalls.inode(for: first)
+        ))
+        let expected = SafetyEngineError.receiptNotRecorded(reason: HookCalls.RecordFailure().localizedDescription, unrecorded: unrecorded)
 
-        await #expect(throws: SafetyEngineError.receiptNotRecorded(HookCalls.RecordFailure().localizedDescription)) {
+        await #expect(throws: expected) {
             _ = try await fixture.execute(hooks: calls.hooks())
         }
-        #expect(calls.trashedURLs.count <= 1)
+        #expect(calls.trashedURLs == [first])
+        #expect(FileManager.default.fileExists(atPath: fixture.candidates[1].path.path))
         #expect(calls.progress.isEmpty)
+        #expect(expected.localizedDescription == "BranchSpace moved node_modules to the Trash (/fake-trash/node_modules) but couldn't record it: database is locked. It stopped before changing anything else.")
     }
 
     @Test("an empty plan has nothing to clean")
@@ -183,6 +198,36 @@ struct CleanupExecutorTests {
             _ = try await fixture.execute(hooks: calls.hooks())
         }
         #expect(calls.recordedOrdinals.isEmpty)
+        #expect(calls.beginCount == 0)
+    }
+
+    @Test("a pre-flight refusal writes no receipt")
+    func preflightRefusalWritesNoReceipt() async throws {
+        let fixture = try ExecutionFixture(names: ["node_modules", ".next"])
+        defer { fixture.remove() }
+        try Data("changed".utf8).write(to: fixture.candidates[0].path.appendingPathComponent("new.bin"))
+        let calls = HookCalls()
+
+        await #expect(throws: SafetyEngineError.stalePlan) {
+            _ = try await fixture.execute(hooks: calls.hooks())
+        }
+        #expect(calls.events.isEmpty)
+    }
+
+    @Test("a planned receipt that can't be written touches nothing")
+    func beginFailureTouchesNothing() async throws {
+        let fixture = try ExecutionFixture(names: ["node_modules", ".next"])
+        defer { fixture.remove() }
+        let calls = HookCalls(failingBegin: true)
+
+        await #expect(throws: SafetyEngineError.receiptNotStarted(HookCalls.RecordFailure().localizedDescription)) {
+            _ = try await fixture.execute(hooks: calls.hooks())
+        }
+        #expect(SafetyEngineError.receiptNotStarted("x").localizedDescription == "Couldn't record a receipt, so nothing was changed.")
+        #expect(calls.events == ["begin"])
+        #expect(calls.trashedURLs.isEmpty)
+        #expect(calls.recordedOrdinals.isEmpty)
+        #expect(calls.progress.isEmpty)
     }
 
     @Test(
@@ -362,13 +407,20 @@ private final class HookCalls: @unchecked Sendable {
     private var _removed: [URL] = []
     private var _recorded: [Int] = []
     private var _progress: [Progress] = []
+    private var _events: [String] = []
     private let failingTrash: Set<URL>
     private let failingRecord: Bool
+    private let failingBegin: Bool
 
-    init(failingTrash: Set<URL> = [], failingRecord: Bool = false) {
+    init(failingTrash: Set<URL> = [], failingRecord: Bool = false, failingBegin: Bool = false) {
         self.failingTrash = failingTrash
         self.failingRecord = failingRecord
+        self.failingBegin = failingBegin
     }
+
+    /// Every begin, trash, remove and record call, in order.
+    var events: [String] { lock.withLock { _events } }
+    var beginCount: Int { events.filter { $0 == "begin" }.count }
 
     var trashedURLs: [URL] { lock.withLock { _trashed } }
     var removedURLs: [URL] { lock.withLock { _removed } }
@@ -388,14 +440,19 @@ private final class HookCalls: @unchecked Sendable {
             revalidate: { _ in nil },
             projectUsage: { .free },
             trash: { [self] url in
-                lock.withLock { _trashed.append(url) }
+                lock.withLock { _trashed.append(url); _events.append("trash") }
                 if failingTrash.contains(url) { throw TrashFailure() }
                 return TrashedItem(url: Self.trashURL(for: url), device: 7, inode: Self.inode(for: url))
             },
             remove: { [self] url in
-                lock.withLock { _removed.append(url) }
+                lock.withLock { _removed.append(url); _events.append("remove") }
+            },
+            begin: { [self] in
+                lock.withLock { _events.append("begin") }
+                if failingBegin { throw RecordFailure() }
             },
             record: { [self] ordinal, _ in
+                lock.withLock { _events.append("record") }
                 if failingRecord { throw RecordFailure() }
                 lock.withLock { _recorded.append(ordinal) }
             },

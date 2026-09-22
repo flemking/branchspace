@@ -76,35 +76,62 @@ struct BranchSpaceCLI {
         }
     }
 
-    /// Records a planned receipt, executes `plan` with the production hooks (fresh classification, process-usage
-    /// check, the real Trash), and finalizes the receipt. Nothing is changed when the planned receipt can't be written.
+    /// Executes `plan` with the production hooks (fresh classification, process-usage check, the real Trash) and
+    /// finalizes its receipt. The planned receipt is written by `begin`, after every pre-flight check passed and
+    /// before the first file operation; nothing is changed when it can't be written.
     private static func apply(_ plan: CleanupPlan, to project: ProjectRecord, store: SQLiteStore) async throws -> CleanupReceipt {
         let receiptID = UUID().uuidString
         let createdAt = Date()
-        try store.insertPlannedReceipt(CleanupExecutor.plannedReceipt(for: plan, project: project, id: receiptID, createdAt: createdAt))
+        let policy = SafetyPolicy(projectRoot: project.path)
+        let planned = CleanupExecutor.plannedReceipt(for: plan, project: project, id: receiptID, createdAt: createdAt)
         let recorded = RecordedResults()
-        let hooks = CleanupExecutionHooks.live(for: project, gitProvider: GitCLITrackingProvider()) { ordinal, result in
-            try store.appendResult(receiptID: receiptID, ordinal: ordinal, result: result)
-            recorded.append(result)
-        }
+        let hooks = CleanupExecutionHooks.live(
+            for: project,
+            policy: policy,
+            gitProvider: GitCLITrackingProvider(),
+            begin: {
+                try store.insertPlannedReceipt(planned)
+                recorded.markBegan()
+            },
+            record: { ordinal, result in
+                try store.appendResult(receiptID: receiptID, ordinal: ordinal, result: result)
+                recorded.append(result)
+            }
+        )
+        let receipt: CleanupReceipt
         do {
-            let receipt = try await CleanupExecutor().execute(
+            receipt = try await CleanupExecutor().execute(
                 plan: plan,
                 project: project,
-                policy: SafetyPolicy(projectRoot: project.path),
+                policy: policy,
                 confirmation: true,
                 receiptID: receiptID,
                 createdAt: createdAt,
                 hooks: hooks
             )
-            try store.finalizeReceipt(id: receiptID, status: receipt.status, paths: receipt.paths, estimatedBytes: receipt.estimatedBytes)
-            return receipt
         } catch {
-            // Close the receipt with what actually happened: canceled when nothing ran, otherwise from the results.
-            let totals = CleanupTotals(results: recorded.all, plan: plan)
-            try? store.finalizeReceipt(id: receiptID, status: totals.status, paths: totals.paths, estimatedBytes: totals.estimatedBytes)
+            // Close the receipt with what actually happened, including a result that was carried out but couldn't
+            // be recorded. A plan refused before `begin` has no receipt to close.
+            if recorded.began {
+                var results = recorded.all
+                if case SafetyEngineError.receiptNotRecorded(_, let unrecorded?) = error {
+                    results.append(unrecorded)
+                }
+                let totals = CleanupTotals(results: results, plan: plan)
+                do {
+                    try store.finalizeReceipt(id: receiptID, status: totals.status, paths: totals.paths, estimatedBytes: totals.estimatedBytes)
+                } catch {
+                    warn("couldn't finalize receipt \(receiptID): \(error.localizedDescription). The receipt stays open in History.")
+                }
+            }
             throw error
         }
+        try store.finalizeReceipt(id: receiptID, status: receipt.status, paths: receipt.paths, estimatedBytes: receipt.estimatedBytes)
+        return receipt
+    }
+
+    private static func warn(_ message: String) {
+        FileHandle.standardError.write(Data("warning: \(message)\n".utf8))
     }
 
     private static func path<S: Sequence>(_ arguments: S) throws -> URL where S.Element == String {
@@ -139,12 +166,15 @@ struct BranchSpaceCLI {
     }
 }
 
-/// The results a receipt has recorded so far. The executor records one result at a time, so access never overlaps;
-/// the lock only makes that explicit.
+/// Whether the planned receipt was written, and the results recorded so far. The executor calls one hook at a
+/// time, so access never overlaps; the lock only makes that explicit.
 private final class RecordedResults: @unchecked Sendable {
     private let lock = NSLock()
     private var results: [CandidateResult] = []
+    private var hasBegun = false
 
+    func markBegan() { lock.withLock { hasBegun = true } }
+    var began: Bool { lock.withLock { hasBegun } }
     func append(_ result: CandidateResult) { lock.withLock { results.append(result) } }
     var all: [CandidateResult] { lock.withLock { results } }
 }

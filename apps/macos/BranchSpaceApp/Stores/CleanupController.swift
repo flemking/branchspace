@@ -178,24 +178,27 @@ final class CleanupController {
         case interrupted(CleanupReceipt?, reason: String)
     }
 
-    /// Records a planned receipt, runs the executor for `item` on a detached task, and finalizes the receipt.
+    /// Runs the executor for `item` on a detached task and finalizes its receipt. The planned receipt is written
+    /// by the `begin` hook, after every pre-flight check passed and before the first file operation, so a refused
+    /// plan leaves no receipt behind.
     private func execute(_ item: CleanupReviewItem, progress: @escaping @Sendable (Int, Int) async -> Void) async -> ItemExecution {
         let project = item.project
         let plan = item.plan
         let receiptID = UUID().uuidString
         let createdAt = Date()
         let planned = CleanupExecutor.plannedReceipt(for: plan, project: project, id: receiptID, createdAt: createdAt)
-        do {
-            try await history.insertPlannedReceipt(planned)
-        } catch {
-            return .interrupted(nil, reason: "Couldn't record a receipt, so nothing was changed.")
-        }
+        let policy = SafetyPolicy(projectRoot: project.path)
 
         let history = self.history
         let recorded = RecordedResults()
         let hooks = CleanupExecutionHooks.live(
             for: project,
+            policy: policy,
             gitProvider: GitCLITrackingProvider(),
+            begin: {
+                try await history.insertPlannedReceipt(planned)
+                await recorded.markBegan()
+            },
             record: { ordinal, result in
                 try await history.appendResult(receiptID: receiptID, ordinal: ordinal, result: result)
                 await recorded.append(result)
@@ -208,7 +211,7 @@ final class CleanupController {
                 return .success(try await CleanupExecutor().execute(
                     plan: plan,
                     project: project,
-                    policy: SafetyPolicy(projectRoot: project.path),
+                    policy: policy,
                     confirmation: true,
                     receiptID: receiptID,
                     createdAt: createdAt,
@@ -223,6 +226,10 @@ final class CleanupController {
         case .success(let receipt):
             do {
                 try await history.finalizeReceipt(id: receiptID, status: receipt.status, paths: receipt.paths, estimatedBytes: receipt.estimatedBytes)
+            } catch {
+                return .interrupted(receipt, reason: "The cleanup ran, but BranchSpace couldn't finish its receipt: \(error.localizedDescription) \(Self.receiptStaysOpen)")
+            }
+            do {
                 try await history.save(manifest: CleanupManifest(
                     receiptID: receipt.id,
                     projectID: receipt.projectID,
@@ -230,15 +237,28 @@ final class CleanupController {
                     paths: receipt.paths
                 ))
             } catch {
-                return .interrupted(receipt, reason: "The cleanup ran, but BranchSpace couldn't finish its receipt: \(error.localizedDescription)")
+                return .interrupted(receipt, reason: "The cleanup ran, but BranchSpace couldn't save its manifest: \(error.localizedDescription)")
             }
             return .finished(receipt)
 
         case .failure(let error):
-            // Close the receipt with what actually happened: canceled when nothing ran, otherwise from the results.
-            let results = await recorded.all
+            // Refused before `begin` succeeded: no receipt exists and nothing changed.
+            guard await recorded.began else {
+                return .interrupted(nil, reason: error.localizedDescription)
+            }
+            // Close the receipt with what actually happened, including a result that was carried out but couldn't
+            // be recorded (say, a folder already in the Trash).
+            var results = await recorded.all
+            if case SafetyEngineError.receiptNotRecorded(_, let unrecorded?) = error {
+                results.append(unrecorded)
+            }
             let totals = CleanupTotals(results: results, plan: plan)
-            try? await history.finalizeReceipt(id: receiptID, status: totals.status, paths: totals.paths, estimatedBytes: totals.estimatedBytes)
+            var reason = error.localizedDescription
+            do {
+                try await history.finalizeReceipt(id: receiptID, status: totals.status, paths: totals.paths, estimatedBytes: totals.estimatedBytes)
+            } catch {
+                reason += " " + Self.receiptStaysOpen
+            }
             let receipt = CleanupReceipt(
                 id: receiptID,
                 projectID: project.id,
@@ -252,9 +272,11 @@ final class CleanupController {
                 branchName: project.branchName,
                 results: results
             )
-            return .interrupted(receipt, reason: error.localizedDescription)
+            return .interrupted(receipt, reason: reason)
         }
     }
+
+    private static let receiptStaysOpen = "The receipt stays open in History."
 
     private static func label(for item: CleanupReviewItem) -> String {
         item.project.repositoryName + " / " + item.project.branchName
@@ -282,9 +304,15 @@ final class CleanupController {
     }
 }
 
-/// The results a receipt has recorded so far, kept so an interrupted execution can be finalized honestly.
+/// Whether the planned receipt was written, and the results recorded so far, kept so an interrupted execution
+/// can be finalized honestly.
 private actor RecordedResults {
+    private(set) var began = false
     private(set) var all: [CandidateResult] = []
+
+    func markBegan() {
+        began = true
+    }
 
     func append(_ result: CandidateResult) {
         all.append(result)

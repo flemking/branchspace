@@ -18,8 +18,11 @@ public enum SafetyEngineError: Error, LocalizedError, Sendable, Equatable {
     case usageUnknown(String)
     /// The plan has no candidates.
     case nothingToClean
-    /// A result couldn't be written to the receipt, so execution stopped. Holds the reason.
-    case receiptNotRecorded(String)
+    /// The planned receipt couldn't be written, so execution stopped before any file changed. Holds the reason.
+    case receiptNotStarted(String)
+    /// A result couldn't be written to the receipt, so execution stopped. Holds the reason and the result that
+    /// wasn't recorded — which may describe a folder that was already moved to the Trash or removed.
+    case receiptNotRecorded(reason: String, unrecorded: CandidateResult?)
 
     public var errorDescription: String? {
         switch self {
@@ -35,8 +38,21 @@ public enum SafetyEngineError: Error, LocalizedError, Sendable, Equatable {
             return "In use by \(names)."
         case .usageUnknown(let reason): return reason
         case .nothingToClean: return "There's nothing to clean in this project."
-        case .receiptNotRecorded(let reason):
-            return "Couldn't record the cleanup receipt (\(Self.trimmed(reason))), so BranchSpace stopped before changing anything else."
+        case .receiptNotStarted: return "Couldn't record a receipt, so nothing was changed."
+        case .receiptNotRecorded(let reason, let unrecorded):
+            let reason = Self.trimmed(reason)
+            if let unrecorded {
+                let folder = URL(fileURLWithPath: unrecorded.path).lastPathComponent
+                switch unrecorded.outcome {
+                case .trashed(let trashPath, _, _):
+                    return "BranchSpace moved \(folder) to the Trash (\(trashPath)) but couldn't record it: \(reason). It stopped before changing anything else."
+                case .removed:
+                    return "BranchSpace permanently removed \(folder) but couldn't record it: \(reason). It stopped before changing anything else."
+                case .skipped, .failed:
+                    break
+                }
+            }
+            return "Couldn't record the cleanup receipt (\(reason)), so BranchSpace stopped before changing anything else."
         }
     }
 

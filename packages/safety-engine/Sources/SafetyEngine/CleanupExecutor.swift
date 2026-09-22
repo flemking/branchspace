@@ -18,8 +18,8 @@ public struct TrashedItem: Sendable, Equatable {
 
 /// Everything `CleanupExecutor` does outside its own checks, injectable so tests never touch the real Trash.
 ///
-/// `revalidate`, `projectUsage` and `record` have no defaults: each must be answered by the caller, and any doubt
-/// must come back as an exclusion, a non-`.free` usage or a thrown error — never as "safe".
+/// `revalidate`, `projectUsage`, `begin` and `record` have no defaults: each must be answered by the caller, and any
+/// doubt must come back as an exclusion, a non-`.free` usage or a thrown error — never as "safe".
 public struct CleanupExecutionHooks: Sendable {
     /// Re-runs the classifier for one candidate right before it is touched; an exclusion skips it.
     public var revalidate: @Sendable (CleanupCandidate) async -> GeneratedItemExclusion?
@@ -29,6 +29,9 @@ public struct CleanupExecutionHooks: Sendable {
     public var trash: @Sendable (URL) throws -> TrashedItem
     /// Permanently removes an item (permanent-removal mode only).
     public var remove: @Sendable (URL) throws -> Void
+    /// Durably records the planned receipt. Called once, after every pre-flight check passed and before the first
+    /// candidate is considered; throwing stops execution with nothing changed.
+    public var begin: @Sendable () async throws -> Void
     /// Durably records one candidate's result in the receipt. Throwing stops execution immediately.
     public var record: @Sendable (_ ordinal: Int, _ result: CandidateResult) async throws -> Void
     /// Reports progress after each recorded result.
@@ -41,6 +44,7 @@ public struct CleanupExecutionHooks: Sendable {
         projectUsage: @escaping @Sendable () async -> ProjectUsage,
         trash: @escaping @Sendable (URL) throws -> TrashedItem = CleanupExecutionHooks.moveToTrash,
         remove: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) },
+        begin: @escaping @Sendable () async throws -> Void,
         record: @escaping @Sendable (_ ordinal: Int, _ result: CandidateResult) async throws -> Void,
         progress: @escaping @Sendable (_ completed: Int, _ total: Int) async -> Void = { _, _ in },
         now: @escaping @Sendable () -> Date = { Date() }
@@ -49,27 +53,35 @@ public struct CleanupExecutionHooks: Sendable {
         self.projectUsage = projectUsage
         self.trash = trash
         self.remove = remove
+        self.begin = begin
         self.record = record
         self.progress = progress
         self.now = now
     }
 
-    /// The production hooks for `project`: the classifier with `gitProvider` for revalidation, one process sweep
-    /// for usage, the real Trash, and the caller's `record` and `progress`.
+    /// The production hooks for `project`: the classifier (with `policy`'s custom names and `gitProvider`) for
+    /// revalidation, one process sweep for usage, the real Trash, and the caller's `begin`, `record` and `progress`.
     public static func live(
         for project: ProjectRecord,
+        policy: SafetyPolicy,
         gitProvider: any GitTrackingProviding,
+        begin: @escaping @Sendable () async throws -> Void,
         record: @escaping @Sendable (_ ordinal: Int, _ result: CandidateResult) async throws -> Void,
         progress: @escaping @Sendable (_ completed: Int, _ total: Int) async -> Void = { _, _ in }
     ) -> CleanupExecutionHooks {
         let root = project.path
-        let classifier = GeneratedDataClassifier(projectRoot: root, gitProvider: gitProvider)
+        let classifier = GeneratedDataClassifier(
+            projectRoot: root,
+            customGeneratedNames: policy.customGeneratedNames,
+            gitProvider: gitProvider
+        )
         return CleanupExecutionHooks(
             revalidate: { candidate in classifier.revalidate(entry: candidate.path) },
             projectUsage: {
                 ProcessUsageDetector().usage(for: [root])[root]
                     ?? .unknown(reason: "BranchSpace couldn't check this project for running processes.")
             },
+            begin: begin,
             record: record,
             progress: progress
         )
@@ -138,10 +150,12 @@ public struct CleanupExecutor: Sendable {
     /// 3. a plan older than `CleanupPlan.maximumAge` throws `.planExpired`;
     /// 4. a candidate that changed since review throws `.stalePlan`;
     /// 5. a project in use throws `.projectInUse`, one whose usage is unknown `.usageUnknown`;
-    /// 6. each candidate gets exactly one result (skipped, trashed/removed or failed), which is recorded before
-    ///    the next candidate is considered. A result that can't be recorded throws `.receiptNotRecorded` at once.
+    /// 6. `begin` records the planned receipt; if it throws, `.receiptNotStarted`;
+    /// 7. each candidate gets exactly one result (skipped, trashed/removed or failed), which is recorded before
+    ///    the next candidate is considered. A result that can't be recorded throws `.receiptNotRecorded` at once,
+    ///    carrying that result.
     ///
-    /// Nothing on disk changes before steps 1–5 pass.
+    /// Nothing on disk changes before steps 1–6 pass, and nothing is recorded when steps 1–5 refuse.
     ///
     /// - Returns: the receipt, with id `receiptID`, the succeeded paths and bytes, and every result in order.
     public func execute(
@@ -166,6 +180,11 @@ public struct CleanupExecutor: Sendable {
         case .inUse(let processes): throw SafetyEngineError.projectInUse(processes)
         case .unknown(let reason): throw SafetyEngineError.usageUnknown(reason)
         }
+        do {
+            try await hooks.begin()
+        } catch {
+            throw SafetyEngineError.receiptNotStarted(error.localizedDescription)
+        }
 
         var results: [CandidateResult] = []
         for (ordinal, candidate) in plan.candidates.enumerated() {
@@ -176,7 +195,7 @@ public struct CleanupExecutor: Sendable {
             do {
                 try await hooks.record(ordinal, result)
             } catch {
-                throw SafetyEngineError.receiptNotRecorded(error.localizedDescription)
+                throw SafetyEngineError.receiptNotRecorded(reason: error.localizedDescription, unrecorded: result)
             }
             results.append(result)
             await hooks.progress(ordinal + 1, plan.candidates.count)
