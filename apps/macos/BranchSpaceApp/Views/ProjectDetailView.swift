@@ -75,7 +75,7 @@ struct ProjectDetailView: View {
                     }
 
                     BranchSpaceReveal(delay: 0.21) {
-                        SafetyCard()
+                        SafetyCard(project: project, usage: model.projectUsage[project.id])
                     }
 
                     BranchSpaceReveal(delay: 0.26) {
@@ -211,16 +211,24 @@ private struct ScanningDetailBanner: View {
 private struct GeneratedDataCard: View {
     let project: ProjectRecord
 
+    private var eligibleItems: [GeneratedItem] {
+        project.generatedItems.filter(\.isEligible)
+    }
+
+    private var excludedItems: [GeneratedItem] {
+        project.generatedItems.filter { !$0.isEligible }
+    }
+
     var body: some View {
         BranchSpaceGlassCard(tint: BranchSpacePalette.purple) {
             VStack(alignment: .leading, spacing: 13) {
                 BranchSpaceSectionHeader(
                     title: "What BranchSpace found",
-                    subtitle: project.generatedPaths.isEmpty ? "No known generated directories were found." : "These paths can be rebuilt without touching source code.",
+                    subtitle: eligibleItems.isEmpty ? "No known generated directories were found." : "These paths can be rebuilt without touching source code.",
                     systemImage: "sparkles"
                 )
 
-                if project.generatedPaths.isEmpty {
+                if eligibleItems.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.circle")
                             .foregroundStyle(BranchSpacePalette.teal)
@@ -229,20 +237,29 @@ private struct GeneratedDataCard: View {
                             .foregroundStyle(BranchSpacePalette.muted)
                     }
                     .padding(.top, 4)
+
+                    if !excludedItems.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(excludedItems) { item in
+                                ExcludedItemRow(item: item)
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
                 } else {
                     VStack(spacing: 8) {
-                        ForEach(project.generatedPaths, id: \.path) { path in
-                            BranchSpaceHoverAction(action: { NSWorkspace.shared.open(path) }) {
+                        ForEach(eligibleItems) { item in
+                            BranchSpaceHoverAction(action: { NSWorkspace.shared.open(project.path.appendingPathComponent(item.relativePath)) }) {
                                 HStack(spacing: 11) {
                                     Image(systemName: "shippingbox.fill")
                                         .foregroundStyle(BranchSpacePalette.purple)
                                         .frame(width: 28, height: 28)
                                         .background(BranchSpacePalette.purple.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(path.lastPathComponent)
+                                        Text(item.relativePath)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(BranchSpacePalette.ink)
-                                        Text("Open generated directory")
+                                        Text("\(branchSpaceFormatBytes(item.bytes)) · \(item.kind.displayName)")
                                             .font(.caption)
                                             .foregroundStyle(BranchSpacePalette.muted)
                                     }
@@ -264,18 +281,58 @@ private struct GeneratedDataCard: View {
 }
 
 private struct SafetyCard: View {
+    let project: ProjectRecord
+    let usage: ProjectUsage?
+
+    private var excludedItems: [GeneratedItem] {
+        project.generatedItems.filter { !$0.isEligible }
+    }
+
+    private var gitEvidence: SafetyEvidence {
+        .git(isGitWorktree: project.isGitWorktree, state: project.gitState)
+    }
+
+    private var processEvidence: SafetyEvidence {
+        .processes(usage)
+    }
+
+    /// The Restore evidence line: available wake command in monospace, or the "no lockfile" fallback.
+    private var restoreLine: (kind: SafetyEvidence.Kind, text: Text) {
+        if let plan = try? WakeCommandBuilder().make(for: project.packageManager, workingDirectory: project.path) {
+            let text = Text("Restore dependencies later with ")
+                .font(.subheadline)
+                .foregroundStyle(BranchSpacePalette.ink)
+            + Text(plan.displayCommand)
+                .font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                .foregroundStyle(BranchSpacePalette.ink)
+            return (.good, text)
+        }
+        return (.unknown, Text("No lockfile — dependencies can't be restored automatically")
+            .font(.subheadline)
+            .foregroundStyle(BranchSpacePalette.ink))
+    }
+
     var body: some View {
         BranchSpaceGlassCard(tint: BranchSpacePalette.teal) {
             VStack(alignment: .leading, spacing: 13) {
                 BranchSpaceSectionHeader(
-                    title: "Why this is safe",
-                    subtitle: "Every cleanup plan is limited to approved generated paths.",
+                    title: "Safety",
+                    subtitle: "What BranchSpace verified before allowing a cleanup here.",
                     systemImage: "checkmark.shield"
                 )
                 VStack(alignment: .leading, spacing: 10) {
-                    SafetyRow(title: "Source code stays untouched", detail: "No source files are candidates.")
-                    SafetyRow(title: "Git history and branches stay intact", detail: "The repository boundary is protected.")
-                    SafetyRow(title: "Lockfiles and environment files stay intact", detail: "Wake instructions remain reproducible.")
+                    SafetyEvidenceRow(
+                        kind: gitEvidence.kind,
+                        text: Text(gitEvidence.text).font(.subheadline).foregroundStyle(BranchSpacePalette.ink)
+                    )
+                    SafetyEvidenceRow(
+                        kind: processEvidence.kind,
+                        text: Text(processEvidence.text).font(.subheadline).foregroundStyle(BranchSpacePalette.ink)
+                    )
+                    SafetyEvidenceRow(kind: restoreLine.kind, text: restoreLine.text)
+                    ForEach(excludedItems) { item in
+                        ExcludedItemRow(item: item)
+                    }
                 }
             }
             .padding(20)
@@ -283,23 +340,37 @@ private struct SafetyCard: View {
     }
 }
 
-private struct SafetyRow: View {
-    let title: String
-    let detail: String
+private struct SafetyEvidenceRow: View {
+    let kind: SafetyEvidence.Kind
+    /// Already styled by the caller, so a mixed-font line (the monospaced Restore command) keeps its per-run
+    /// styling instead of being flattened by a modifier applied here.
+    let text: Text
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(BranchSpacePalette.teal)
+            Image(systemName: kind.systemImage)
+                .foregroundStyle(kind.tint)
                 .font(.subheadline)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BranchSpacePalette.ink)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(BranchSpacePalette.muted)
-            }
+            text
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// "<name> — not included: <exclusion message>", shared by the Safety section's excluded-folder rows and,
+/// when nothing is eligible, "What BranchSpace found"'s explanation of why.
+private struct ExcludedItemRow: View {
+    let item: GeneratedItem
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "minus.circle")
+                .foregroundStyle(BranchSpacePalette.muted)
+                .font(.subheadline)
+            Text("\(item.relativePath) — not included: \(item.exclusion?.message ?? "")")
+                .font(.subheadline)
+                .foregroundStyle(BranchSpacePalette.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
