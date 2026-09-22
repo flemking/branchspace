@@ -1,5 +1,6 @@
 import SwiftUI
 import BranchSpaceModels
+import SafetyEngine
 
 struct OverviewView: View {
     @Environment(AppModel.self) private var model
@@ -499,7 +500,7 @@ private struct WorktreeTableHeader: View {
         HStack(spacing: 14) {
             Text("Repository").frame(maxWidth: .infinity, alignment: .leading)
             Text("Branch").frame(width: 160, alignment: .leading)
-            Text("Status").frame(width: 92, alignment: .leading)
+            Text("Status").frame(width: 170, alignment: .leading)
             Text("Last activity").frame(width: 105, alignment: .leading)
             Text("Size").frame(width: 72, alignment: .trailing)
         }
@@ -513,6 +514,12 @@ private struct WorktreeTableRow: View {
     @Environment(AppModel.self) private var model
     let project: ProjectRecord
     @State private var hovering = false
+
+    /// The compact badges shown after the state label: uncommitted/unreadable Git state, then whether a
+    /// process is using the folder. `.free` and `.unknown` usage show nothing here.
+    private var badges: [SafetyBadge] {
+        [project.gitState.rowBadge, model.projectUsage[project.id]?.rowBadge].compactMap { $0 }
+    }
 
     var body: some View {
         Button {
@@ -548,13 +555,18 @@ private struct WorktreeTableRow: View {
                 .frame(width: 160, alignment: .leading)
                 .foregroundStyle(BranchSpacePalette.ink.opacity(0.76))
 
-                Text(project.state.displayName)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(project.state.badge.tint)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(project.state.badge.tint.opacity(0.11), in: Capsule())
-                    .frame(width: 92, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(project.state.displayName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(project.state.badge.tint)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(project.state.badge.tint.opacity(0.11), in: Capsule())
+                    ForEach(badges, id: \.title) { badge in
+                        SafetyBadgeCapsule(badge: badge)
+                    }
+                }
+                .frame(width: 170, alignment: .leading)
 
                 Text(activity)
                     .font(.caption)

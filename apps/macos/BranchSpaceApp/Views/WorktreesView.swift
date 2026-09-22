@@ -1,5 +1,6 @@
 import SwiftUI
 import BranchSpaceModels
+import SafetyEngine
 
 struct WorktreesView: View {
     @Environment(AppModel.self) private var model
@@ -227,6 +228,7 @@ struct WorktreesView: View {
                         if let project = project(for: worktree) {
                             ProjectRow(
                                 project: project,
+                                usage: model.projectUsage[project.id],
                                 isSelected: selectedProjectIDs.contains(project.id),
                                 onSelect: { select(project, presentation: presentation) },
                                 onToggleSelection: { toggleSelection(for: project) },
@@ -258,6 +260,7 @@ struct WorktreesView: View {
                     ForEach(visibleStandaloneProjects) { project in
                         ProjectRow(
                             project: project,
+                            usage: model.projectUsage[project.id],
                             isSelected: selectedProjectIDs.contains(project.id),
                             onSelect: { select(project, presentation: presentation) },
                             onToggleSelection: { toggleSelection(for: project) },
@@ -620,6 +623,7 @@ enum WorktreesEmptyState: Equatable {
 
 private struct ProjectRow: View {
     let project: ProjectRecord
+    let usage: ProjectUsage?
     let isSelected: Bool
     let onSelect: () -> Void
     let onToggleSelection: () -> Void
@@ -627,10 +631,20 @@ private struct ProjectRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
 
-    /// Branch, repository, state, and reclaimable size, combined into one VoiceOver announcement instead of
-    /// several separate `Text` fragments.
+    /// The compact badges shown after the state label: uncommitted/unreadable Git state, then whether a
+    /// process is using the folder. `.free` and `.unknown` usage show nothing here — an unresolved usage is
+    /// surfaced in the project detail's Safety section instead.
+    private var badges: [SafetyBadge] {
+        [project.gitState.rowBadge, usage?.rowBadge].compactMap { $0 }
+    }
+
+    /// Branch, repository, state, badges, and reclaimable size, combined into one VoiceOver announcement
+    /// instead of several separate `Text` fragments.
     private var combinedLabel: String {
-        "\(project.branchName), \(project.repositoryName), \(project.state.displayName), \(branchSpaceFormatBytes(project.reclaimableBytes)) reclaimable"
+        let badgeLabels = badges.map(\.detail).joined(separator: ", ")
+        let base = "\(project.branchName), \(project.repositoryName), \(project.state.displayName)"
+        let withBadges = badgeLabels.isEmpty ? base : "\(base), \(badgeLabels)"
+        return "\(withBadges), \(branchSpaceFormatBytes(project.reclaimableBytes)) reclaimable"
     }
 
     var body: some View {
@@ -671,6 +685,14 @@ private struct ProjectRow: View {
                         .font(.caption)
                         .foregroundStyle(BranchSpacePalette.muted)
                         .lineLimit(1)
+
+                        if !badges.isEmpty {
+                            HStack(spacing: 5) {
+                                ForEach(badges, id: \.title) { badge in
+                                    SafetyBadgeCapsule(badge: badge)
+                                }
+                            }
+                        }
                     }
 
                     Spacer(minLength: 5)
