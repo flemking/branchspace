@@ -171,9 +171,9 @@ final class ScanController {
             }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try ProjectScanner().scan(root: root) { progress in
+                    try ProjectScanner().scan(root: root, progress: { progress in
                         Task { await progressStore.record(progress) }
-                    }
+                    })
                 }.value
                 self?.repositories = result.repositories
                 self?.projects = result.projects

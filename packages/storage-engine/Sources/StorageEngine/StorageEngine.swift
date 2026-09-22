@@ -47,7 +47,9 @@ public struct StorageMeasurement: Equatable, Sendable {
 public struct StorageMeasurer: Sendable {
     public init() {}
 
-    public func measure(root: URL) throws -> StorageMeasurement {
+    /// Walks `root` and totals its storage. `isCancelled` is checked for every entry; once it returns true the walk
+    /// throws `CancellationError`. System and personal folders on the `ScanSkipList` are never walked.
+    public func measure(root: URL, isCancelled: @Sendable () -> Bool = { false }) throws -> StorageMeasurement {
         let keys: Set<URLResourceKey> = [
             .isDirectoryKey,
             .isSymbolicLinkKey,
@@ -73,13 +75,15 @@ public struct StorageMeasurer: Sendable {
         var seenResourceIdentifiers = Set<String>()
         var generatedAllocatedBytes: [String: UInt64] = [:]
         var nestedRepositoryNames = Set<String>()
+        let skipList = ScanSkipList(scanRoot: root)
 
         while let item = enumerator?.nextObject() as? URL {
+            if isCancelled() { throw CancellationError() }
             let values = try item.resourceValues(forKeys: keys)
             if Self.isGitMetadataName(item.lastPathComponent), let topLevelName = nestedRepositoryOwner(of: item, root: root) {
                 nestedRepositoryNames.insert(topLevelName)
             }
-            if values.isDirectory == true, values.isSymbolicLink == true {
+            if values.isDirectory == true, values.isSymbolicLink == true || skipList.shouldSkip(item) {
                 enumerator?.skipDescendants()
                 continue
             }

@@ -94,7 +94,16 @@ public struct ProjectScanner: Sendable {
         self.gitTracking = gitTracking
     }
 
-    public func scan(root: URL, progress: (@Sendable (ScanProgress) -> Void)? = nil) throws -> ScanResult {
+    /// Scans `root` for repositories and projects and measures them.
+    ///
+    /// `isCancelled` is passed down to discovery and every storage walk and checked in each of their loops; once it
+    /// returns true the scan throws `CancellationError` and returns nothing, not even a partial result.
+    public func scan(
+        root: URL,
+        isCancelled: @escaping @Sendable () -> Bool = { false },
+        progress: (@Sendable (ScanProgress) -> Void)? = nil
+    ) throws -> ScanResult {
+        if isCancelled() { throw CancellationError() }
         let root = root.standardizedFileURL
         guard FileManager.default.fileExists(atPath: root.path) else { throw ScannerError.rootDoesNotExist(root) }
         do {
@@ -116,7 +125,16 @@ public struct ProjectScanner: Sendable {
             currentLocation: root,
             repositories: []
         ))
-        let discovery = try gitDiscoverer.discover(in: root)
+        let discovery = try gitDiscoverer.discover(in: root, isCancelled: isCancelled) { discovered in
+            progress?(ScanProgress(
+                phase: .discovering,
+                discoveredRepositories: discovered,
+                totalRepositories: 0,
+                measuredProjects: 0,
+                totalProjects: 0,
+                currentLocation: root
+            ))
+        }
         let repositories = discovery.repositories
         let repositoryProjectCount = repositories.reduce(0) { $0 + $1.worktrees.count }
         progress?(ScanProgress(
@@ -133,6 +151,7 @@ public struct ProjectScanner: Sendable {
 
         for repository in repositories {
             for worktree in repository.worktrees {
+                if isCancelled() { throw CancellationError() }
                 if !FileManager.default.fileExists(atPath: worktree.path.path) {
                     issues.append(ScanIssue(
                         path: worktree.path,
@@ -146,8 +165,11 @@ public struct ProjectScanner: Sendable {
                             repositoryName: repository.repositoryName,
                             branchName: worktree.branchName,
                             isGitWorktree: true,
-                            gitState: worktree.gitState
+                            gitState: worktree.gitState,
+                            isCancelled: isCancelled
                         ))
+                    } catch is CancellationError {
+                        throw CancellationError()
                     } catch {
                         issues.append(ScanIssue(path: worktree.path, kind: .unreadable, message: error.localizedDescription))
                     }
@@ -168,7 +190,9 @@ public struct ProjectScanner: Sendable {
 
         if projects.isEmpty, isProjectRoot(root) {
             do {
-                projects.append(try projectRecord(path: root, repositoryName: root.lastPathComponent, branchName: "Local project", isGitWorktree: false, gitState: Self.notAGitWorkingTree))
+                projects.append(try projectRecord(path: root, repositoryName: root.lastPathComponent, branchName: "Local project", isGitWorktree: false, gitState: Self.notAGitWorkingTree, isCancelled: isCancelled))
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 issues.append(ScanIssue(path: root, kind: .unreadable, message: error.localizedDescription))
             }
@@ -187,10 +211,14 @@ public struct ProjectScanner: Sendable {
 
         if projects.isEmpty {
             let children = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            let skipList = ScanSkipList(scanRoot: root)
             for child in children where (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                if isProjectRoot(child) {
+                if isCancelled() { throw CancellationError() }
+                if !skipList.shouldSkip(child), isProjectRoot(child) {
                     do {
-                        projects.append(try projectRecord(path: child, repositoryName: child.lastPathComponent, branchName: "Local project", isGitWorktree: false, gitState: Self.notAGitWorkingTree))
+                        projects.append(try projectRecord(path: child, repositoryName: child.lastPathComponent, branchName: "Local project", isGitWorktree: false, gitState: Self.notAGitWorkingTree, isCancelled: isCancelled))
+                    } catch is CancellationError {
+                        throw CancellationError()
                     } catch {
                         issues.append(ScanIssue(path: child, kind: .unreadable, message: error.localizedDescription))
                     }
@@ -209,6 +237,7 @@ public struct ProjectScanner: Sendable {
             ))
         }
 
+        if isCancelled() { throw CancellationError() }
         let sortedProjects = projects.sorted { $0.path.path < $1.path.path }
         progress?(ScanProgress(
             phase: .completed,
@@ -226,12 +255,19 @@ public struct ProjectScanner: Sendable {
 
     private static let notAGitWorkingTree: GitWorkingState = .unknown(reason: "Not a Git working tree")
 
-    private func projectRecord(path: URL, repositoryName: String, branchName: String, isGitWorktree: Bool, gitState: GitWorkingState) throws -> ProjectRecord {
+    private func projectRecord(
+        path: URL,
+        repositoryName: String,
+        branchName: String,
+        isGitWorktree: Bool,
+        gitState: GitWorkingState,
+        isCancelled: @Sendable () -> Bool
+    ) throws -> ProjectRecord {
         let isDirty = gitState.hasUncommittedChanges
         let files = try FileManager.default.contentsOfDirectory(at: path, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [])
         let filenames = files.map(\.lastPathComponent)
         let packageManager = PackageManager.infer(from: filenames)
-        let measurement = try storageMeasurer.measure(root: path)
+        let measurement = try storageMeasurer.measure(root: path, isCancelled: isCancelled)
         let generatedItems = GeneratedDataClassifier(projectRoot: path, gitProvider: gitTracking)
             .classify(entries: files, measurement: measurement)
         let eligibleItems = generatedItems.filter(\.isEligible)
@@ -242,7 +278,11 @@ public struct ProjectScanner: Sendable {
             storageUncertainty.append(.sharedPackageStore)
         }
         // Only eligible items are skipped, so tracked or unverifiable folders still count as source activity.
-        let lastActivity = latestSourceActivity(in: path, excluding: Set(eligibleItems.map { $0.relativePath.lowercased() })) ?? Date.distantPast
+        let lastActivity = try latestSourceActivity(
+            in: path,
+            excluding: Set(eligibleItems.map { $0.relativePath.lowercased() }),
+            isCancelled: isCancelled
+        ) ?? Date.distantPast
         let age = Date().timeIntervalSince(lastActivity)
         let state: ProjectState
         if isDirty && age < 7 * 24 * 60 * 60 {
@@ -280,18 +320,24 @@ public struct ProjectScanner: Sendable {
         return files.contains("package.json") || files.contains("package-lock.json") || files.contains("pnpm-lock.yaml") || files.contains("yarn.lock") || files.contains("bun.lock") || files.contains("bun.lockb") || files.contains(".git")
     }
 
-    private func latestSourceActivity(in root: URL, excluding generatedNames: Set<String>) -> Date? {
+    private func latestSourceActivity(
+        in root: URL,
+        excluding generatedNames: Set<String>,
+        isCancelled: @Sendable () -> Bool
+    ) throws -> Date? {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
         let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [])
+        let skipList = ScanSkipList(scanRoot: root)
         var latest: Date?
         while let item = enumerator?.nextObject() as? URL {
+            if isCancelled() { throw CancellationError() }
             let name = item.lastPathComponent.lowercased()
             guard let values = try? item.resourceValues(forKeys: keys) else { continue }
             if values.isSymbolicLink == true {
                 enumerator?.skipDescendants()
                 continue
             }
-            if values.isDirectory == true, (name == ".git" || generatedNames.contains(name)) {
+            if values.isDirectory == true, (name == ".git" || generatedNames.contains(name) || skipList.shouldSkip(item)) {
                 enumerator?.skipDescendants()
                 continue
             }

@@ -34,14 +34,24 @@ public struct GitRepositoryDiscoverer: Sendable {
 
     /// Finds every Git working tree under `root`. Throws only when `root` itself can't be read; a repository
     /// Git can't inspect becomes a failure and discovery continues with the rest.
-    public func discover(in root: URL) throws -> GitDiscoveryResult {
-        let scan = try repositoryRoots(in: root)
+    ///
+    /// - Parameters:
+    ///   - isCancelled: checked for every folder walked, repository inspected and worktree read; once it returns
+    ///     true discovery throws `CancellationError`.
+    ///   - progress: called with the number of repositories found so far, each time one is finished.
+    public func discover(
+        in root: URL,
+        isCancelled: @Sendable () -> Bool = { false },
+        progress: ((Int) -> Void)? = nil
+    ) throws -> GitDiscoveryResult {
+        let scan = try repositoryRoots(in: root, isCancelled: isCancelled)
         var failures = scan.failures
         let scanBoundary = CanonicalPath.of(root)
 
         // Several candidates (a repository and its linked worktrees) can share one repository; list its worktrees once.
         var groups: [(commonDirectory: String, topLevel: URL)] = []
         for candidate in scan.candidates {
+            if isCancelled() { throw CancellationError() }
             do {
                 let identity = try repositoryIdentity(of: candidate)
                 if !groups.contains(where: { $0.commonDirectory == identity.commonDirectory }) {
@@ -54,6 +64,7 @@ public struct GitRepositoryDiscoverer: Sendable {
 
         var repositories: [RepositoryRecord] = []
         for group in groups {
+            if isCancelled() { throw CancellationError() }
             let entries: [WorktreeListEntry]
             do {
                 entries = try listWorktrees(at: group.topLevel)
@@ -64,14 +75,16 @@ public struct GitRepositoryDiscoverer: Sendable {
             // Only worktrees inside the scan root are inspected; `status` never runs outside it.
             let inBoundary = Self.uniqued(entries.filter { isWithin($0.path, boundary: scanBoundary) })
             guard !inBoundary.isEmpty else { continue }
-            let worktrees = inBoundary.map { entry in
-                WorktreeRecord(
+            var worktrees: [WorktreeRecord] = []
+            for entry in inBoundary {
+                if isCancelled() { throw CancellationError() }
+                worktrees.append(WorktreeRecord(
                     id: StableID.make(entry.path.path),
                     path: entry.path,
                     branchName: entry.branchName,
                     isMainWorktree: entry.isMainWorktree,
                     gitState: workingState(of: entry.path)
-                )
+                ))
             }
             repositories.append(RepositoryRecord(
                 id: StableID.make(group.topLevel.path),
@@ -79,6 +92,7 @@ public struct GitRepositoryDiscoverer: Sendable {
                 root: group.topLevel,
                 worktrees: worktrees.sorted { $0.path.path < $1.path.path }
             ))
+            progress?(repositories.count)
         }
 
         return GitDiscoveryResult(repositories: repositories.sorted { $0.root.path < $1.root.path }, failures: failures)
@@ -148,8 +162,12 @@ public struct GitRepositoryDiscoverer: Sendable {
 
     // MARK: - File system
 
-    private func repositoryRoots(in root: URL) throws -> (candidates: [URL], failures: [GitDiscoveryFailure]) {
+    private func repositoryRoots(
+        in root: URL,
+        isCancelled: () -> Bool
+    ) throws -> (candidates: [URL], failures: [GitDiscoveryFailure]) {
         let fileManager = FileManager.default
+        let skipList = ScanSkipList(scanRoot: root)
         var roots: [URL] = []
         guard (try? root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
             throw GitEngineError.unreadableRoot(root)
@@ -170,6 +188,7 @@ public struct GitRepositoryDiscoverer: Sendable {
             throw GitEngineError.unreadableRoot(root)
         }
         while let item = enumerator.nextObject() as? URL {
+            if isCancelled() { throw CancellationError() }
             let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             if values?.isSymbolicLink == true {
                 enumerator.skipDescendants()
@@ -183,7 +202,8 @@ public struct GitRepositoryDiscoverer: Sendable {
                 continue
             }
 
-            if values?.isDirectory == true, Self.skippedDirectoryNames.contains(item.lastPathComponent.lowercased()) {
+            if values?.isDirectory == true,
+               Self.skippedDirectoryNames.contains(item.lastPathComponent.lowercased()) || skipList.shouldSkip(item) {
                 enumerator.skipDescendants()
             }
         }
