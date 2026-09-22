@@ -192,6 +192,18 @@ struct BranchSpaceStatusPill: View {
     }
 }
 
+/// A `SafetyBadge` rendered as a `BranchSpaceStatusPill`, with the badge's detail sentence exposed as both the
+/// accessibility label and the `.help` tooltip, per Task 16's row-badge requirement.
+struct SafetyBadgeCapsule: View {
+    let badge: SafetyBadge
+
+    var body: some View {
+        BranchSpaceStatusPill(badge.title, tint: badge.tint, systemImage: badge.systemImage)
+            .accessibilityLabel(badge.detail)
+            .help(badge.detail)
+    }
+}
+
 struct BranchSpaceMetricCard: View {
     let title: String
     let value: String
