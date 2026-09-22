@@ -81,7 +81,7 @@ struct BranchSpaceGlassCard<Content: View>: View {
                             LinearGradient(
                                 colors: [
                                     tint.opacity(isHovering ? 0.105 : 0.055),
-                                    BranchSpacePalette.surfaceSubtle.opacity(isHovering ? 0.18 : 0.10),
+                                    isHovering ? BranchSpacePalette.sheenHover : BranchSpacePalette.sheen,
                                     BranchSpacePalette.teal.opacity(isHovering ? 0.045 : 0.018)
                                 ],
                                 startPoint: .topLeading,
@@ -92,7 +92,7 @@ struct BranchSpaceGlassCard<Content: View>: View {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(
                             LinearGradient(
-                                colors: [BranchSpacePalette.specular, BranchSpacePalette.specular.opacity(0.16), .clear],
+                                colors: [BranchSpacePalette.specular, BranchSpacePalette.specularFade, .clear],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
@@ -260,7 +260,7 @@ struct BranchSpaceShimmer: View {
             .overlay {
                 GeometryReader { proxy in
                     LinearGradient(
-                        colors: [.clear, BranchSpacePalette.specular.opacity(0.52), .clear],
+                        colors: [.clear, BranchSpacePalette.shimmerHighlight, .clear],
                         startPoint: .leading,
                         endPoint: .trailing
                     )

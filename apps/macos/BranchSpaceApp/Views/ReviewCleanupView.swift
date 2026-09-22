@@ -242,7 +242,7 @@ private struct CleanupCandidateRow: View {
                 .foregroundStyle(BranchSpacePalette.ink.opacity(0.75))
         }
         .padding(10)
-        .background(isHovering ? BranchSpacePalette.surfaceSubtle.opacity(0.48) : BranchSpacePalette.surfaceSubtle.opacity(0.28), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .background(isHovering ? BranchSpacePalette.hoverFillActive : BranchSpacePalette.hoverFill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .onHover { hovering in
             withAnimation(BranchSpaceMotion.hover) { isHovering = hovering }
         }

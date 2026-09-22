@@ -40,6 +40,58 @@ enum BranchSpacePalette {
         dark: .white.withAlphaComponent(0.10)
     )
 
+    // MARK: - Two-state / gradient highlights
+    //
+    // These are NOT `surfaceSubtle`/`specular` with an extra `.opacity()` multiplier
+    // chained on at the call site: doing that compounds two already-low alphas (e.g.
+    // `surfaceSubtle`'s dark 6% × a local 0.10-0.48 multiplier lands under ~3%, and
+    // `specular`'s dark 8% × 0.52 lands under 5% — both read as basically invisible
+    // against the dark canvas/track). Each token below instead carries its own
+    // directly-chosen light/dark alpha, used bare at the call site, so it stays
+    // clearly visible — and, where there are two states, clearly distinguishable
+    // from its pair — in both appearances.
+
+    /// `BranchSpaceGlassCard`'s gradient sheen highlight, resting state.
+    static let sheen = dynamic(
+        light: .white.withAlphaComponent(0.10),
+        dark: .white.withAlphaComponent(0.10)
+    )
+
+    /// `BranchSpaceGlassCard`'s gradient sheen highlight, hovering state.
+    static let sheenHover = dynamic(
+        light: .white.withAlphaComponent(0.18),
+        dark: .white.withAlphaComponent(0.16)
+    )
+
+    /// `BranchSpaceGlassCard`'s border-stroke gradient: the fade between the full
+    /// `specular` highlight and `.clear`.
+    static let specularFade = dynamic(
+        light: .white.withAlphaComponent(0.32),
+        dark: .white.withAlphaComponent(0.18)
+    )
+
+    /// `BranchSpaceShimmer`'s moving highlight sweep. Must read clearly against the
+    /// `track` base it sweeps over (dark `track` is white @ 10%), so its dark alpha
+    /// is set well above that rather than derived from `specular`.
+    static let shimmerHighlight = dynamic(
+        light: .white.withAlphaComponent(0.55),
+        dark: .white.withAlphaComponent(0.32)
+    )
+
+    /// A hoverable row/tile fill, resting state (e.g. `ReviewCleanupView`'s
+    /// `CleanupCandidateRow`).
+    static let hoverFill = dynamic(
+        light: .white.withAlphaComponent(0.15),
+        dark: .white.withAlphaComponent(0.08)
+    )
+
+    /// The same hoverable row/tile fill, hovering state — kept clearly distinguishable
+    /// from `hoverFill` in both appearances.
+    static let hoverFillActive = dynamic(
+        light: .white.withAlphaComponent(0.26),
+        dark: .white.withAlphaComponent(0.16)
+    )
+
     /// Brand gradient — kept as-is with fixed literal stops (not a per-appearance token).
     static let purpleGradient = LinearGradient(
         colors: [Color(red: 0.28, green: 0.10, blue: 0.58), purple, Color(red: 0.64, green: 0.48, blue: 0.98)],
