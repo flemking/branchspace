@@ -5,7 +5,6 @@ enum NavigationItem: String, CaseIterable, Identifiable {
     case worktrees
     case restore
     case history
-    case settings
 
     var id: String { rawValue }
 
@@ -15,7 +14,6 @@ enum NavigationItem: String, CaseIterable, Identifiable {
         case .worktrees: return "Worktrees"
         case .restore: return "Restore Center"
         case .history: return "History"
-        case .settings: return "Settings"
         }
     }
 
@@ -25,7 +23,6 @@ enum NavigationItem: String, CaseIterable, Identifiable {
         case .worktrees: return "arrow.triangle.branch"
         case .restore: return "arrow.clockwise"
         case .history: return "clock.arrow.circlepath"
-        case .settings: return "gearshape"
         }
     }
 }

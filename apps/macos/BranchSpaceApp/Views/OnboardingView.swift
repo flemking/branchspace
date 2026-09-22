@@ -88,10 +88,6 @@ struct OnboardingView: View {
                         .controlSize(.large)
                         .tint(BranchSpacePalette.purple)
                         .accessibilityIdentifier("choose-projects-folder")
-
-                    Text("You can add more scan locations later in Settings.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 40)
                 .padding(.vertical, 54)

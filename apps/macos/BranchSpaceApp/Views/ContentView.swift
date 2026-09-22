@@ -69,7 +69,6 @@ struct ContentView: View {
         case .worktrees: WorktreesView()
         case .restore: RestoreCenterView()
         case .history: HistoryView()
-        case .settings: SettingsView()
         }
     }
 

@@ -1,326 +1,208 @@
 import AppKit
 import SwiftUI
-import ProServices
+import SafetyEngine
 
+/// The native Settings window (⌘,). This is the only place Settings lives — there is no sidebar page.
+/// Every control here changes real behavior; nothing is decorative.
 struct SettingsView: View {
-    @Environment(AppModel.self) private var model
-    @State private var copiedRoot = false
-
     var body: some View {
-        ZStack {
-            BranchSpaceCanvas()
-
-            GeometryReader { proxy in
-                let compact = proxy.size.width < 820
-                let columns = compact
-                    ? [GridItem(.flexible(), spacing: 14)]
-                    : [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        BranchSpaceReveal {
-                            BranchSpaceSectionHeader(
-                                eyebrow: "Preferences",
-                                title: "Settings",
-                                subtitle: "Keep BranchSpace local, calm, and under your control.",
-                                systemImage: "gearshape"
-                            )
-                        }
-
-                        BranchSpaceReveal(delay: 0.07) {
-                            ScanLocationCard(copiedRoot: $copiedRoot)
-                        }
-
-                        LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                            BranchSpaceReveal(delay: 0.12) {
-                                BranchSpaceGlassCard(tint: BranchSpacePalette.teal) {
-                                    VStack(alignment: .leading, spacing: 14) {
-                                        BranchSpaceSectionHeader(
-                                            title: "Privacy and safety",
-                                            subtitle: "The rules that make cleanup explainable and reversible.",
-                                            systemImage: "checkmark.shield"
-                                        )
-                                        VStack(spacing: 11) {
-                                            SettingsGuaranteeRow(icon: "wifi.slash", title: "Local only", detail: "Project data and filenames never leave this Mac.", tint: BranchSpacePalette.teal)
-                                            SettingsGuaranteeRow(icon: "lock.shield", title: "Source stays protected", detail: "Source, Git history, branches, lockfiles, environment files, and configuration are excluded.", tint: BranchSpacePalette.teal)
-                                            SettingsGuaranteeRow(icon: "doc.text.magnifyingglass", title: "Review before change", detail: "Every cleanup produces a visible plan and receipt first.", tint: BranchSpacePalette.teal)
-                                        }
-                                    }
-                                    .padding(20)
-                                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                                }
-                            }
-
-                            BranchSpaceReveal(delay: 0.16) {
-                                BranchSpaceGlassCard(tint: BranchSpacePalette.blue) {
-                                    VStack(alignment: .leading, spacing: 14) {
-                                        BranchSpaceSectionHeader(
-                                            title: "Appearance",
-                                            subtitle: "A light glass workspace designed for long sessions.",
-                                            systemImage: "sun.max"
-                                        )
-                                        SettingsChoiceRow(title: "Pearl light", detail: "BranchSpace visual theme", selected: true)
-                                        SettingsChoiceRow(title: "Motion", detail: "Respects Reduce Motion from macOS", selected: true)
-                                    }
-                                    .padding(20)
-                                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                                }
-                            }
-
-                            BranchSpaceReveal(delay: 0.20) {
-                                BranchSpaceGlassCard(tint: BranchSpacePalette.warning) {
-                                    VStack(alignment: .leading, spacing: 14) {
-                                        BranchSpaceSectionHeader(
-                                            title: "Edition",
-                                            subtitle: "Basic is free forever. Pro is a one-time purchase.",
-                                            systemImage: "sparkles"
-                                        )
-                                        ViewThatFits(in: .horizontal) {
-                                            HStack {
-                                                Text("BranchSpace Basic")
-                                                    .font(.subheadline.weight(.semibold))
-                                                    .foregroundStyle(BranchSpacePalette.ink)
-                                                Spacer()
-                                                BranchSpaceStatusPill("Free forever", tint: BranchSpacePalette.teal)
-                                            }
-                                            VStack(alignment: .leading, spacing: 8) {
-                                                Text("BranchSpace Basic")
-                                                    .font(.subheadline.weight(.semibold))
-                                                    .foregroundStyle(BranchSpacePalette.ink)
-                                                BranchSpaceStatusPill("Free forever", tint: BranchSpacePalette.teal)
-                                            }
-                                        }
-                                        Text("Pro unlocks bulk hibernation, smart recommendations, scheduled scans, and one-click Wake.")
-                                            .font(.caption)
-                                            .foregroundStyle(BranchSpacePalette.muted)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    .padding(20)
-                                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                                }
-                            }
-
-                            BranchSpaceReveal(delay: 0.24) {
-                                BranchSpaceGlassCard(tint: BranchSpacePalette.purple) {
-                                    VStack(alignment: .leading, spacing: 14) {
-                                        BranchSpaceSectionHeader(
-                                            title: "Desktop shortcuts",
-                                            subtitle: "Keep important actions close without leaving the keyboard.",
-                                            systemImage: "command"
-                                        )
-                                        ShortcutRow(keys: ["⌘", "R"], title: "Scan projects", detail: "Refresh the selected root")
-                                        ShortcutRow(keys: ["⌘", "⇧", "F"], title: "Choose folder", detail: "Open the local folder picker")
-                                    }
-                                    .padding(20)
-                                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: 1180, alignment: .leading)
-                    .padding(.horizontal, compact ? 18 : 30)
-                    .padding(.top, compact ? 20 : 28)
-                    .padding(.bottom, 40)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollIndicators(.hidden)
-            }
+        TabView {
+            GeneralSettingsTab()
+                .tabItem { Label("General", systemImage: "gearshape") }
+            SafetySettingsTab()
+                .tabItem { Label("Safety", systemImage: "checkmark.shield") }
+            AboutSettingsTab()
+                .tabItem { Label("About", systemImage: "info.circle") }
         }
-        .navigationTitle("")
+        .frame(width: 520)
     }
 }
 
-private struct ScanLocationCard: View {
+// MARK: - General
+
+private struct GeneralSettingsTab: View {
     @Environment(AppModel.self) private var model
-    @Binding var copiedRoot: Bool
+    @State private var copiedPath = false
 
     var body: some View {
-        BranchSpaceGlassCard(tint: BranchSpacePalette.purple) {
-            VStack(alignment: .leading, spacing: 15) {
-                BranchSpaceSectionHeader(
-                    title: "Scan location",
-                    subtitle: "BranchSpace only scans folders you explicitly choose.",
-                    systemImage: "folder"
-                )
+        @Bindable var settings = model.settings
 
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        folderDetails
-                        Spacer(minLength: 8)
-                        accessStatus
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        folderDetails
-                        accessStatus
-                    }
-                }
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 9) {
-                        changeFolderButton
-                        rootActions
-                    }
-                    VStack(alignment: .leading, spacing: 9) {
-                        changeFolderButton
-                        rootActions
+        Form {
+            Section("Appearance") {
+                Picker("Appearance", selection: $settings.appearance) {
+                    ForEach(AppSettings.Appearance.allCases) { appearance in
+                        Text(appearance.displayName).tag(appearance)
                     }
                 }
             }
-            .padding(20)
-        }
-    }
 
-    private var folderDetails: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "externaldrive.fill")
-                .foregroundStyle(BranchSpacePalette.purple)
-                .frame(width: 34, height: 34)
-                .background(BranchSpacePalette.purple.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.root?.lastPathComponent ?? "No folder selected")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BranchSpacePalette.ink)
-                Text(model.root.map(branchSpaceCompactPath) ?? "Choose a project root to begin")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(BranchSpacePalette.muted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
+            Section("Scanning") {
+                Toggle("Scan on launch", isOn: $settings.scanOnLaunch)
+            }
+
+            Section("Terminal") {
+                Picker("Open terminal using", selection: $settings.terminalBundleID) {
+                    ForEach(model.settings.installedTerminals) { terminal in
+                        Text(terminal.displayName).tag(terminal.bundleID)
+                    }
+                }
+            }
+
+            Section("Projects folder") {
+                folderPath
+                if let status = folderStatus {
+                    Text(status.text)
+                        .font(.caption)
+                        .foregroundStyle(status.isWarning ? BranchSpacePalette.warning : BranchSpacePalette.muted)
+                }
+                HStack(spacing: 10) {
+                    Button("Change…") { model.chooseRoot() }
+                    Button("Reveal in Finder") { revealInFinder() }
+                        .disabled(!folderExistsOnDisk)
+                    Button(copiedPath ? "Copied" : "Copy Path") { copyPath() }
+                        .disabled(model.root == nil)
+                }
             }
         }
-    }
-
-    private var accessStatus: some View {
-        BranchSpaceStatusPill(
-            model.root == nil ? "Not set" : "Access stored",
-            tint: model.root == nil ? BranchSpacePalette.warning : BranchSpacePalette.teal
-        )
-    }
-
-    private var changeFolderButton: some View {
-        Button {
-            model.chooseRoot()
-        } label: {
-            Label("Change folder", systemImage: "folder.badge.gearshape")
-        }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.capsule)
-        .tint(BranchSpacePalette.purple)
+        .formStyle(.grouped)
     }
 
     @ViewBuilder
-    private var rootActions: some View {
+    private var folderPath: some View {
         if let root = model.root {
-            HStack(spacing: 9) {
-                Button {
-                    NSWorkspace.shared.open(root)
-                } label: {
-                    Label("Open in Finder", systemImage: "arrow.up.right")
+            Text(branchSpaceCompactPath(root))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        } else {
+            Text("No folder selected")
+                .foregroundStyle(BranchSpacePalette.muted)
+        }
+    }
+
+    private var folderExistsOnDisk: Bool {
+        guard let root = model.root else { return false }
+        return FileManager.default.fileExists(atPath: root.path)
+    }
+
+    private var folderStatus: (text: String, isWarning: Bool)? {
+        guard let root = model.root else {
+            return ("No folder selected", false)
+        }
+        if !FileManager.default.fileExists(atPath: root.path) {
+            return ("Folder not found", true)
+        }
+        return nil
+    }
+
+    private func revealInFinder() {
+        guard let root = model.root else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([root])
+    }
+
+    private func copyPath() {
+        guard let root = model.root else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(root.path, forType: .string)
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+            copiedPath = true
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            withAnimation { copiedPath = false }
+        }
+    }
+}
+
+// MARK: - Safety
+
+private struct SafetySettingsTab: View {
+    var body: some View {
+        Form {
+            Section("Never touched") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("• Source code and project configuration")
+                    Text("• Git history, branches and worktree metadata")
+                    Text("• Lockfiles")
+                    Text("• Environment files (.env*)")
+                    Text("• Anything outside the chosen folder")
+                    Text("• Symbolic links")
                 }
-                .buttonStyle(.bordered)
-
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(root.path, forType: .string)
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                        copiedRoot = true
-                    }
-                } label: {
-                    Label(copiedRoot ? "Copied" : "Copy path", systemImage: copiedRoot ? "checkmark" : "doc.on.doc")
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(BranchSpacePalette.blue)
+                .font(.callout)
             }
-        }
-    }
-}
 
-private struct SettingsGuaranteeRow: View {
-    let icon: String
-    let title: String
-    let detail: String
-    let tint: Color
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 11) {
-            Image(systemName: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(tint)
-                .frame(width: 28, height: 28)
-                .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BranchSpacePalette.ink)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(BranchSpacePalette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
-private struct SettingsChoiceRow: View {
-    let title: String
-    let detail: String
-    let selected: Bool
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(selected ? BranchSpacePalette.teal : BranchSpacePalette.muted)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BranchSpacePalette.ink)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(BranchSpacePalette.muted)
-            }
-            Spacer()
-        }
-    }
-}
-
-private struct ShortcutRow: View {
-    let keys: [String]
-    let title: String
-    let detail: String
-
-    var body: some View {
-        HStack(spacing: 11) {
-            HStack(spacing: 4) {
-                ForEach(keys, id: \.self) { key in
-                    Text(key)
-                        .font(.caption.weight(.bold).monospaced())
-                        .foregroundStyle(BranchSpacePalette.ink)
-                        .frame(minWidth: 24, minHeight: 24)
-                        .background(BranchSpacePalette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(BranchSpacePalette.hairline, lineWidth: 1) }
+            Section("Cleaned only when safe") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(tierANames)
+                        .font(.callout)
+                    Text("Also cleaned, but only when your .gitignore marks them as generated:")
+                        .font(.callout)
+                    Text(tierBNames)
+                        .font(.callout)
+                        .foregroundStyle(BranchSpacePalette.muted)
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BranchSpacePalette.ink)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(BranchSpacePalette.muted)
+
+            Section("Before anything changes") {
+                Text(
+                    "You review every folder first. Files tracked by Git are never included. " +
+                    "Projects in use by a running process are skipped. Every cleanup keeps a receipt " +
+                    "in History. Items go to the Trash — disk space returns when the Trash is emptied."
+                )
+                .font(.callout)
             }
         }
+        .formStyle(.grouped)
+    }
+
+    private var tierANames: String {
+        GeneratedDataRules.builtIn
+            .filter { $0.tier == .dependenciesAndFrameworkCaches }
+            .map(\.name)
+            .joined(separator: ", ")
+    }
+
+    private var tierBNames: String {
+        GeneratedDataRules.builtIn
+            .filter { $0.tier == .buildOutputs }
+            .map(\.name)
+            .joined(separator: ", ")
     }
 }
 
-private extension ProFeature {
-    var title: String {
-        switch self {
-        case .smartRecommendations: return "Smart recommendations"
-        case .bulkHibernation: return "Bulk hibernation"
-        case .oneClickWake: return "One-click Wake"
-        case .automation: return "Scheduled scans and notifications"
-        case .menuBarCompanion: return "Menu bar companion"
-        case .agentDetection: return "AI workspace detection"
+// MARK: - About
+
+private struct AboutSettingsTab: View {
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 10) {
+                    Image(nsImage: NSApplication.shared.applicationIconImage)
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                    Text("BranchSpace")
+                        .font(.title3.weight(.semibold))
+                    Text(versionString)
+                        .font(.caption)
+                        .foregroundStyle(BranchSpacePalette.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            }
+
+            Section {
+                Text("BranchSpace Basic — free forever. Pro is coming soon.")
+                Text("Everything runs locally. No account, no telemetry.")
+                    .foregroundStyle(BranchSpacePalette.muted)
+            }
         }
+        .formStyle(.grouped)
+    }
+
+    private var versionString: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "Version \(short) (\(build))"
     }
 }
