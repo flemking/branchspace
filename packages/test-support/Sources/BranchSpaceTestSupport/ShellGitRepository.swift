@@ -15,9 +15,18 @@ public enum ShellGitRepository {
         try git(["commit", "-q", "-m", "Initial fixture"], at: url)
     }
 
-    private static func git(_ arguments: [String], at directory: URL) throws {
+    /// Runs git hermetically in `directory` and returns its standard output.
+    ///
+    /// `executableURL` selects the git binary, e.g. the one BranchSpace itself resolves. No BranchSpace hardening
+    /// is applied, so tests can use this as the "plain git" positive control for repository-config attacks.
+    @discardableResult
+    public static func git(
+        _ arguments: [String],
+        at directory: URL,
+        executableURL: URL = URL(fileURLWithPath: "/usr/bin/git")
+    ) throws -> String {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.executableURL = executableURL
         process.arguments = ["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"] + arguments
         process.currentDirectoryURL = directory
         var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }
@@ -44,6 +53,7 @@ public enum ShellGitRepository {
                 message: message.isEmpty ? String(decoding: stdout, as: UTF8.self) : message
             )
         }
+        return String(decoding: stdout, as: UTF8.self)
     }
 }
 

@@ -64,8 +64,71 @@ public struct GitCommandRunner: Sendable {
         case .git:
             guard let git = GitExecutable.resolved else { throw GitEngineError.gitUnavailable }
             let command = (["git"] + arguments).joined(separator: " ")
-            return try launch(git, arguments, at: directory, timeout: timeout, command: command)
+            var hardened = Self.hardeningArguments
+            if arguments.first == "status" {
+                // `status` is the only command BranchSpace runs that can invoke filter drivers or recurse into
+                // submodules, so it also neutralizes the repository's own drivers and ignores submodules.
+                let drivers = try repositoryFilterDrivers(git: git, at: directory, timeout: timeout, command: command)
+                hardened += drivers.flatMap(Self.neutralizingArguments(forFilter:))
+                hardened += arguments + ["--ignore-submodules=all"]
+            } else {
+                hardened += arguments
+            }
+            return try launch(git, hardened, at: directory, timeout: timeout, command: command)
         }
+    }
+
+    /// Prefixed to every Git invocation so repository configuration cannot run commands or take locks:
+    /// no fsmonitor command, no hooks, no implicitly discovered bare repositories, no optional index writes.
+    static let hardeningArguments = [
+        "-c", "core.fsmonitor=false",
+        "-c", "core.hooksPath=/dev/null",
+        "-c", "safe.bareRepository=explicit",
+        "--no-optional-locks"
+    ]
+
+    static func neutralizingArguments(forFilter name: String) -> [String] {
+        [
+            "-c", "filter.\(name).clean=",
+            "-c", "filter.\(name).smudge=",
+            "-c", "filter.\(name).process=",
+            "-c", "filter.\(name).required=false"
+        ]
+    }
+
+    /// Names of filter drivers defined in the repository's own configuration (local, its includes, and
+    /// per-worktree). Global and system drivers such as Git LFS are left alone.
+    private func repositoryFilterDrivers(git: URL, at directory: URL, timeout: TimeInterval, command: String) throws -> [String] {
+        func query(_ scope: String) -> [String] {
+            Self.hardeningArguments + ["config", scope, "--includes", "-z", "--name-only", "--get-regexp", "^filter\\."]
+        }
+        let local = try launch(git, query("--local"), at: directory, timeout: timeout, command: command)
+        // `git config --get-regexp` exits 1 when nothing matches; anything else means the drivers are unknown,
+        // and running `status` without neutralizing them would not be safe.
+        guard local.status == 0 || local.status == 1 else {
+            let message = local.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw GitEngineError.commandFailed(message.isEmpty ? "Git couldn’t read this repository’s configuration." : message)
+        }
+        var keys = Self.nulSeparated(local.stdout)
+        // Fails when per-worktree configuration isn't enabled for a repository with several worktrees; Git then
+        // ignores worktree configuration too, so there is nothing more to neutralize.
+        if let worktree = try? launch(git, query("--worktree"), at: directory, timeout: timeout, command: command),
+           worktree.status == 0 {
+            keys += Self.nulSeparated(worktree.stdout)
+        }
+        var names: [String] = []
+        for key in keys where key.hasPrefix("filter.") {
+            // `filter.<name>.<variable>`; the name itself may contain dots.
+            let subsectionAndVariable = key.dropFirst("filter.".count)
+            guard let lastDot = subsectionAndVariable.lastIndex(of: ".") else { continue }
+            let name = String(subsectionAndVariable[..<lastDot])
+            if !name.isEmpty, !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+
+    private static func nulSeparated(_ output: String) -> [String] {
+        output.split(separator: "\0").map(String.init)
     }
 
     /// Runs Git and returns its standard output, throwing `.commandFailed` when Git exits with a non-zero status.
