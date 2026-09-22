@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 import BranchSpaceModels
@@ -159,6 +160,9 @@ final class AppModel {
             cleanupSheet = nil
             toast = CleanupToast.moved(results.movedReceipts)
             statusMessage = outcome.receipts.isEmpty ? "Nothing needed cleaning." : "Cleanup recorded in History."
+            if !results.movedReceipts.isEmpty {
+                AccessibilityNotification.Announcement("Moved \(branchSpaceFormatBytes(results.movedBytes)) to the Trash.").post()
+            }
         }
     }
 
@@ -293,12 +297,17 @@ final class AppModel {
             errorMessage = nil
             isScanningBroadRoot = false
             statusMessage = "Scanning \(root.lastPathComponent)…"
+            AccessibilityNotification.Announcement("Scanning \(root.lastPathComponent).").post()
         case .broadRoot:
             isScanningBroadRoot = true
             statusMessage = Self.broadRootStatus
         case .progressed(let progress):
             statusMessage = statusMessage(for: progress)
         case .completed(let result, let root):
+            let reclaimable = result.projects.reduce(UInt64(0)) { $0 + $1.reclaimableBytes }
+            AccessibilityNotification.Announcement(
+                "Scan finished. \(result.projects.count) projects, \(branchSpaceFormatBytes(reclaimable)) reclaimable."
+            ).post()
             let snapshot = ScanSnapshot(
                 root: result.root,
                 scannedAt: result.scannedAt,
