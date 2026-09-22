@@ -2,7 +2,7 @@ import Foundation
 
 /// The Git facts SafetyEngine needs to judge generated items, without running Git itself.
 ///
-/// GitEngine provides the implementation. Each requirement throws when Git cannot answer; callers must
+/// ScannerCore's `GitCLITrackingProvider` implements it with GitEngine's runner. Each requirement throws when Git cannot answer; callers must
 /// treat that as unverified and exclude the affected items rather than assume they are safe.
 public protocol GitTrackingProviding: Sendable {
     /// True when `directory` is the top level of a Git working tree (not merely inside one).
