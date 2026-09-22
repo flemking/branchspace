@@ -263,7 +263,6 @@ public struct ProjectScanner: Sendable {
         gitState: GitWorkingState,
         isCancelled: @Sendable () -> Bool
     ) throws -> ProjectRecord {
-        let isDirty = gitState.hasUncommittedChanges
         let files = try FileManager.default.contentsOfDirectory(at: path, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [])
         let filenames = files.map(\.lastPathComponent)
         let packageManager = PackageManager.infer(from: filenames)
@@ -285,9 +284,7 @@ public struct ProjectScanner: Sendable {
         ) ?? Date.distantPast
         let age = Date().timeIntervalSince(lastActivity)
         let state: ProjectState
-        if isDirty && age < 7 * 24 * 60 * 60 {
-            state = .active
-        } else if age < 7 * 24 * 60 * 60 {
+        if age < 7 * 24 * 60 * 60 {
             state = .active
         } else if age < 30 * 24 * 60 * 60 {
             state = .recent
