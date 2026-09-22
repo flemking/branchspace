@@ -164,12 +164,16 @@ public struct GeneratedDataClassifier: Sendable {
             return matches.map { $0.rule.tier == .buildOutputs ? notInGit : nil }
 
         case .insideWorkingTree:
+            let insideLargerRepository = GeneratedItemExclusion(
+                code: .notIgnoredByGit,
+                message: "Inside a larger Git repository, so BranchSpace can't confirm this folder is generated."
+            )
             // A subfolder of some repository (say `apps/web`, or a GitHub Action that commits `node_modules`):
             // its ignore rules aren't checked, so Tier B stays excluded, but tracked content must still be found.
             let trackedCounts = try gitProvider.trackedFileCounts(in: projectRoot, entryNames: matches.map(\.name))
             return try matches.map { match in
                 if let tracked = try Self.trackedExclusion(trackedCounts[match.name]) { return tracked }
-                return match.rule.tier == .buildOutputs ? notInGit : nil
+                return match.rule.tier == .buildOutputs ? insideLargerRepository : nil
             }
 
         case .topLevel:

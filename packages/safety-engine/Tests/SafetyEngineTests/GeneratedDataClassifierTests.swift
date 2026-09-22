@@ -87,7 +87,10 @@ extension GeneratedDataClassifierTests {
 
         #expect(byName["node_modules"]?.exclusion == GeneratedItemExclusion(code: .trackedByGit, message: "Contains 2 files tracked by Git."))
         #expect(byName[".next"]?.isEligible == true)
-        #expect(byName["dist"]?.exclusion?.code == .notIgnoredByGit)
+        #expect(byName["dist"]?.exclusion == GeneratedItemExclusion(
+            code: .notIgnoredByGit,
+            message: "Inside a larger Git repository, so BranchSpace can't confirm this folder is generated."
+        ))
 
         let failing = try GeneratedDataClassifier(
             projectRoot: project.root,

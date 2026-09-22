@@ -140,7 +140,7 @@ struct GeneratedDataScanTests {
 
         let dist = try #require(project.generatedItems.first { $0.relativePath == "dist" })
         #expect(dist.exclusion?.code == .notIgnoredByGit)
-        #expect(dist.exclusion?.message == "Not in a Git repository, so BranchSpace can't confirm this folder is generated.")
+        #expect(dist.exclusion?.message == "Inside a larger Git repository, so BranchSpace can't confirm this folder is generated.")
         let nodeModules = try #require(project.generatedItems.first { $0.relativePath == "node_modules" })
         #expect(nodeModules.isEligible)
         #expect(project.generatedPaths.map(\.lastPathComponent) == ["node_modules"])
@@ -192,6 +192,28 @@ struct GeneratedDataScanTests {
 
             let scanned = try #require(try ProjectScanner().scan(root: project).projects.first)
             #expect(scanned.generatedPaths.isEmpty == tracksDependencies)
+        }
+    }
+
+    @Test("a folder below a broken repository link is unverified, never non-Git")
+    func brokenParentRepositoryLinkFailsClosed() throws {
+        for insideOuterRepository in [false, true] {
+            let root = try canonicalTemporaryDirectory("branchspace-broken-parent")
+            defer { try? FileManager.default.removeItem(at: root) }
+            if insideOuterRepository { try ShellGitRepository.create(at: root) }
+            let parent = root.appendingPathComponent("parent", isDirectory: true)
+            // A linked worktree whose main repository was moved away: its `.git` file points nowhere.
+            try ShellGitRepository.write(".git", text: "gitdir: \(root.path)/moved-away/.git/worktrees/parent\n", in: parent)
+            let project = parent.appendingPathComponent("sub", isDirectory: true)
+            try ShellGitRepository.write("node_modules/pkg/index.js", in: project)
+
+            #expect(throws: (any Error).self) {
+                _ = try GitCLITrackingProvider().workingTreeLocation(of: project)
+            }
+            let items = GeneratedDataClassifier(projectRoot: project, gitProvider: GitCLITrackingProvider())
+                .classify(entries: [project.appendingPathComponent("node_modules")], allocatedBytesByName: [:], nestedRepositoryNames: [], unreadableEntryNames: [])
+            #expect(items.count == 1)
+            #expect(items.first?.exclusion?.code == .unverified, "inside outer repository: \(insideOuterRepository)")
         }
     }
 

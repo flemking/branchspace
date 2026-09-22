@@ -15,11 +15,14 @@ public struct GitCLITrackingProvider: GitTrackingProviding {
 
     public func workingTreeLocation(of directory: URL) throws -> WorkingTreeLocation {
         let result = try runner.execute(["rev-parse", "--show-toplevel"], at: directory)
-        if result.status == 128, result.stderr.contains("not a git repository") {
-            // A folder with its own `.git` that Git rejects (a broken worktree link, say) may still hold tracked
-            // files, so only a folder without one is known not to be under Git.
-            guard !Self.hasGitEntry(directory) else {
-                throw Self.failure(result, fallback: "Git couldn't read this folder's repository.")
+        // Only Git's "searched and found nothing" answer ("not a git repository (or any of the parent directories)"
+        // or "… (or any parent up to mount point …)") means the folder isn't under Git. Other exit-128 messages,
+        // such as "not a git repository: (null)" for a `.git` file pointing at a missing repository, throw.
+        if result.status == 128, result.stderr.contains("not a git repository (or any") {
+            // A `.git` in the folder or any ancestor that Git couldn't use (a linked worktree whose main repository
+            // moved, or sits on an unmounted drive) may still govern tracked files, so it can't count as non-Git.
+            if let gitEntry = Self.gitEntryInFolderOrAncestors(of: directory) {
+                throw GitEngineError.commandFailed("Git couldn't read the repository at \(gitEntry.path).")
             }
             return .notInRepository
         }
@@ -146,9 +149,22 @@ public struct GitCLITrackingProvider: GitTrackingProviding {
         return .commandFailed(message.isEmpty ? fallback : message)
     }
 
-    private static func hasGitEntry(_ directory: URL) -> Bool {
-        var status = stat()
-        return lstat(directory.appendingPathComponent(".git").path, &status) == 0
+    /// The first `.git` file or folder (any case) found in `directory` or one of its ancestors up to `/`.
+    static func gitEntryInFolderOrAncestors(of directory: URL) -> URL? {
+        var folder = URL(fileURLWithPath: canonicalPath(directory.path) ?? directory.standardizedFileURL.path, isDirectory: true)
+        while true {
+            // `lstat` finds `.git` in any case on a case-insensitive volume; the listing covers case-sensitive ones.
+            var status = stat()
+            let exact = folder.appendingPathComponent(".git")
+            if lstat(exact.path, &status) == 0 { return exact }
+            if let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path),
+               let name = names.first(where: { $0.lowercased() == ".git" }) {
+                return folder.appendingPathComponent(name)
+            }
+            let parent = folder.deletingLastPathComponent()
+            if parent.path == folder.path { return nil }
+            folder = parent
+        }
     }
 
     private static func canonicalPath(_ path: String) -> String? {

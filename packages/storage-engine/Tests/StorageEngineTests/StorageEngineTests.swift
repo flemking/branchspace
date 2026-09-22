@@ -94,4 +94,18 @@ struct StorageGeneratedFolderTests {
         #expect(!StorageMeasurer.isGitMetadataName(".github"))
         #expect(!StorageMeasurer.isGitMetadataName("git"))
     }
+
+    @Test("a nested repository is detected even when its metadata folder is uppercase")
+    func detectsUppercaseNestedRepository() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-uppercase-git-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("dist/vendor/.GIT"), withIntermediateDirectories: true)
+        try Data("ref: refs/heads/main\n".utf8).write(to: root.appendingPathComponent("dist/vendor/.GIT/HEAD"))
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("out"), withIntermediateDirectories: true)
+
+        let measurement = try StorageMeasurer().measure(root: root)
+
+        #expect(measurement.nestedRepositoryNames == ["dist"])
+    }
 }
