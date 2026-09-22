@@ -53,18 +53,49 @@ struct LibprocProcessSource: ProcessSource {
     private func listUserProcesses() -> [Int32]? {
         let type = UInt32(PROC_UID_ONLY)
         let uid = UInt32(getuid())
-        let neededBytes = proc_listpids(type, uid, nil, 0)
+        return Self.listPIDs { buffer in
+            guard let buffer else { return proc_listpids(type, uid, nil, 0) }
+            return proc_listpids(type, uid, buffer.baseAddress, Int32(buffer.count))
+        }
+    }
+
+    /// The sizing/retry logic behind `listUserProcesses`, factored out so it can be exercised with a fake
+    /// `proc_listpids`-like closure in tests.
+    ///
+    /// `list(nil)` is a sizing call: it returns the bytes needed to hold every matching pid. `list(buffer)` fills
+    /// `buffer` with pids and returns the bytes actually written, capped at `buffer.count` by the kernel.
+    ///
+    /// `proc_listpids` caps its return at the buffer size and gives no truncation signal: if more pids exist than
+    /// fit, the buffer fills to exactly its capacity and the tail of the real list is silently dropped. That exact-fill
+    /// is treated as a strong signal of possible truncation, so this retries with a doubled buffer, up to
+    /// `maxAttempts` fill attempts. If the buffer is still exactly full after every retry, this returns nil — the
+    /// same signal already used for "listing failed" — rather than silently hand back a truncated list. Fail closed:
+    /// any doubt here must not look like a clean listing to `ProcessUsageDetector`.
+    static func listPIDs(maxAttempts: Int = 3, list: (UnsafeMutableRawBufferPointer?) -> Int32) -> [pid_t]? {
+        let neededBytes = list(nil)
         guard neededBytes > 0 else { return nil }
 
-        // Leave room for processes started between the two calls.
-        let capacity = Int(neededBytes) / MemoryLayout<pid_t>.stride + 64
-        var pids = [pid_t](repeating: 0, count: capacity)
-        let filledBytes = pids.withUnsafeMutableBytes { buffer in
-            proc_listpids(type, uid, buffer.baseAddress, Int32(buffer.count))
+        // Leave room for processes started between the sizing call and the first fill call.
+        var capacity = Int(neededBytes) / MemoryLayout<pid_t>.stride + 64
+
+        for attempt in 0..<max(maxAttempts, 1) {
+            var pids = [pid_t](repeating: 0, count: capacity)
+            let filledBytes = pids.withUnsafeMutableBytes { buffer in list(buffer) }
+            guard filledBytes > 0 else { return nil }
+
+            let filledToCapacity = Int(filledBytes) >= capacity * MemoryLayout<pid_t>.stride
+            if filledToCapacity {
+                if attempt < maxAttempts - 1 {
+                    capacity *= 2
+                    continue
+                }
+                // Still exactly full after every retry: can't rule out truncation. Fail closed.
+                return nil
+            }
+            let count = min(Int(filledBytes) / MemoryLayout<pid_t>.stride, capacity)
+            return Array(pids.prefix(count).filter { $0 > 0 })
         }
-        guard filledBytes > 0 else { return nil }
-        let count = min(Int(filledBytes) / MemoryLayout<pid_t>.stride, capacity)
-        return pids.prefix(count).filter { $0 > 0 }
+        return nil
     }
 
     private enum WorkingDirectoryResult {
