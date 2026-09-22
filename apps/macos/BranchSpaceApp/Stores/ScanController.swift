@@ -81,6 +81,9 @@ final class ScanController {
     /// or nil when nothing is showing.
     @ObservationIgnored private var resultsRoot: URL?
     @ObservationIgnored private var activeScan: ActiveScan?
+    /// Bumped every `publish(_:)`, so a `refreshProjectUsage` sweep started before a root switch (or any other
+    /// republish) never merges its now-stale results back in afterwards.
+    @ObservationIgnored private var usageSweepGeneration = 0
 
     init(
         rootStore: ProjectRootStore = ProjectRootStore(),
@@ -204,16 +207,19 @@ final class ScanController {
     /// (a cleanup review, say) never hides badges for the rest of the list.
     ///
     /// The sweep itself — `ProcessUsageDetector`'s synchronous libproc and filesystem work — always runs off
-    /// the main actor, on a detached task; only the merge back into `projectUsage` touches this actor.
+    /// the main actor, on a detached task; only the merge back into `projectUsage` touches this actor. A sweep
+    /// that finishes after `publish(_:)` ran again (a root switch, say) is discarded rather than merged: its
+    /// stale results could otherwise repopulate ids `publish` had already pruned.
     func refreshProjectUsage(for projects: [ProjectRecord]) {
         guard !projects.isEmpty else { return }
         let idsByRoot = Dictionary(projects.map { ($0.path, $0.id) }, uniquingKeysWith: { first, _ in first })
         let roots = Array(idsByRoot.keys)
+        let generation = usageSweepGeneration
         Task { @MainActor [weak self] in
             let usage = await Task.detached(priority: .utility) {
                 ProcessUsageDetector().usage(for: roots)
             }.value
-            guard let self else { return }
+            guard let self, self.usageSweepGeneration == generation else { return }
             for (root, value) in usage {
                 guard let id = idsByRoot[root] else { continue }
                 self.projectUsage[id] = value
@@ -347,6 +353,9 @@ final class ScanController {
         scanIssues = results.issues
         recommendations = results.recommendations
         lastScannedAt = results.lastScannedAt
+        // Retire any in-flight `refreshProjectUsage` sweep started before this republish: its results would
+        // otherwise be merged in after the prune below and could repopulate ids that no longer belong here.
+        usageSweepGeneration &+= 1
         // Drop usage for anything no longer shown (another folder's rows, a folder that was cleared) without
         // discarding what is still current — `refreshProjectUsage` merges the rest back in shortly after.
         let shownIDs = Set(results.projects.map(\.id))

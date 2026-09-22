@@ -127,13 +127,15 @@ final class AppModel {
         scanner.cancelScan()
     }
 
+    // Deliberately not calling `scanner.refreshProjectUsage(for:)` here: `cleanup.buildPlan(s)` already runs its
+    // own `ProcessUsageDetector` sweep over these exact projects (`CleanupPlanBuildResult.make`, needed for its
+    // own block-vs-allow decision), and that result isn't threaded back to `ScanController` — sweeping again
+    // from here would just duplicate the same libproc/filesystem work for no benefit row badges rely on.
     func buildPlan(for project: ProjectRecord, mode: CleanupMode = .trash) {
-        scanner.refreshProjectUsage(for: [project])
         cleanup.buildPlan(for: project, mode: mode)
     }
 
     func buildPlans(for projects: [ProjectRecord], mode: CleanupMode = .trash) {
-        scanner.refreshProjectUsage(for: projects)
         cleanup.buildPlans(for: projects, mode: mode)
     }
 
