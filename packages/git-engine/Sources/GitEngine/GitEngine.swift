@@ -1,11 +1,14 @@
 import Foundation
 import BranchSpaceModels
 
-public enum GitEngineError: Error, LocalizedError, Sendable {
+public enum GitEngineError: Error, LocalizedError, Sendable, Equatable {
     case executableUnavailable
     case commandFailed(String)
     case invalidRepository(URL)
     case unreadableRoot(URL)
+    case gitUnavailable
+    case timedOut(command: String)
+    case undecodableOutput(command: String)
 
     public var errorDescription: String? {
         switch self {
@@ -13,34 +16,90 @@ public enum GitEngineError: Error, LocalizedError, Sendable {
         case .commandFailed(let message): return message
         case .invalidRepository(let url): return "Not a Git repository: \(url.path)"
         case .unreadableRoot(let url): return "BranchSpace could not read the selected folder: \(url.path)"
+        case .gitUnavailable:
+            return "Git wasn’t found on this Mac. Install the Xcode Command Line Tools with `xcode-select --install`, then scan again."
+        case .timedOut(let command):
+            return "Git took too long to answer (`\(command)`), so BranchSpace stopped it."
+        case .undecodableOutput(let command):
+            return "Git returned output BranchSpace couldn’t read as text (`\(command)`)."
         }
     }
 }
 
-public struct GitCommandRunner: Sendable {
-    public init() {}
+/// The outcome of one Git invocation. A non-zero `status` is an answer, not an error.
+public struct GitResult: Sendable {
+    public let status: Int32
+    public let stdout: String
+    public let stderr: String
+}
 
+public struct GitCommandRunner: Sendable {
+    private enum Program: Sendable {
+        case git
+        /// Test seam: runs this program with the arguments verbatim, through the same launch machinery.
+        case custom(URL)
+    }
+
+    private let program: Program
+
+    public init() {
+        program = .git
+    }
+
+    /// Runs `executableURL` instead of Git, with the arguments exactly as given. Tests use it to exercise the
+    /// pipe-draining and timeout machinery with a program such as `/bin/sleep`.
+    init(executableURL: URL) {
+        program = .custom(executableURL)
+    }
+
+    /// Runs Git and returns its exit status and output.
+    ///
+    /// Throws only when Git cannot answer at all: it is not installed, cannot be launched, exceeds `timeout`,
+    /// or prints output that is not UTF-8. A non-zero exit status is returned for the caller to interpret.
+    public func execute(_ arguments: [String], at directory: URL, timeout: TimeInterval = 20) throws -> GitResult {
+        switch program {
+        case .custom(let executableURL):
+            let command = ([executableURL.lastPathComponent] + arguments).joined(separator: " ")
+            return try launch(executableURL, arguments, at: directory, timeout: timeout, command: command)
+        case .git:
+            guard let git = GitExecutable.resolved else { throw GitEngineError.gitUnavailable }
+            let command = (["git"] + arguments).joined(separator: " ")
+            return try launch(git, arguments, at: directory, timeout: timeout, command: command)
+        }
+    }
+
+    /// Runs Git and returns its standard output, throwing `.commandFailed` when Git exits with a non-zero status.
     public func run(arguments: [String], at directory: URL) throws -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = arguments
-        process.currentDirectoryURL = directory
-        let output = Pipe()
-        let error = Pipe()
-        process.standardOutput = output
-        process.standardError = error
+        let result = try execute(arguments, at: directory)
+        guard result.status == 0 else {
+            let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw GitEngineError.commandFailed(message.isEmpty ? result.stdout : message)
+        }
+        return result.stdout
+    }
+
+    private func launch(_ executableURL: URL, _ arguments: [String], at directory: URL, timeout: TimeInterval, command: String) throws -> GitResult {
+        let output: ProcessLauncher.Output
         do {
-            try process.run()
-        } catch {
+            output = try ProcessLauncher.run(
+                executableURL: executableURL,
+                arguments: arguments,
+                directory: directory,
+                environment: GitEnvironment.make(),
+                timeout: timeout
+            )
+        } catch .launchFailed {
             throw GitEngineError.executableUnavailable
+        } catch .timedOut {
+            throw GitEngineError.timedOut(command: command)
+        } catch .readFailed(let message) {
+            throw GitEngineError.commandFailed("BranchSpace couldn’t read Git’s output (`\(command)`): \(message)")
         }
-        process.waitUntilExit()
-        let stdout = String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        let stderr = String(data: error.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        guard process.terminationStatus == 0 else {
-            throw GitEngineError.commandFailed(stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? stdout : stderr)
-        }
-        return stdout
+        guard
+            let stdout = String(data: output.stdout, encoding: .utf8),
+            let stderr = String(data: output.stderr, encoding: .utf8)
+        else { throw GitEngineError.undecodableOutput(command: command) }
+        return GitResult(status: output.status, stdout: stdout, stderr: stderr)
     }
 }
 
