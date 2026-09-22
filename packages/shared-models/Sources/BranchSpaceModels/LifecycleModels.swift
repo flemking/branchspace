@@ -29,6 +29,8 @@ public struct GeneratedItemExclusion: Codable, Equatable, Sendable {
         case symbolicLink
         case outsideProject
         case protectedName
+        /// Git couldn't answer (unavailable, timed out or failed), so nothing about the item could be verified.
+        case unverified
     }
 
     public let code: Code

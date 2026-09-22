@@ -80,52 +80,54 @@ public struct CleanupPlan: Codable, Equatable, Sendable, Identifiable {
 public struct SafetyPolicy: Sendable {
     public let projectRoot: URL
     public let customGeneratedNames: Set<String>
-
-    public static let builtInGeneratedNames: Set<String> = [
-        "node_modules", ".next", ".nuxt", ".svelte-kit", ".turbo", ".cache", ".parcel-cache",
-        ".vite", ".angular", "dist", "build", "out", "coverage", "storybook-static", "tmp"
-    ]
+    private let boundary: ProjectBoundary
 
     public init(projectRoot: URL, customGeneratedNames: Set<String> = []) {
-        self.projectRoot = projectRoot.resolvingSymlinksInPath().standardizedFileURL
+        self.boundary = ProjectBoundary(projectRoot: projectRoot)
+        self.projectRoot = boundary.root
         self.customGeneratedNames = Set(customGeneratedNames.map { $0.lowercased() })
     }
 
+    /// Builds a cleanup plan without running Git.
+    ///
+    /// A discovered path becomes a candidate only when it still passes the local checks (a real top-level
+    /// directory inside the project, not protected, matching a generated-data rule) and the project's
+    /// `generatedItems` — produced by `GeneratedDataClassifier` — lists it as eligible. Every other discovered
+    /// path, and every excluded generated item, is reported in `protectedReasons` with the reason it is left out.
     public func makePlan(
         project: ProjectRecord,
         discoveredPaths: [URL],
         mode: CleanupMode
     ) throws -> CleanupPlan {
-        let candidates = discoveredPaths.compactMap { path -> CleanupCandidate? in
-            let standardPath = path.standardizedFileURL
-            let resolvedPath = path.resolvingSymlinksInPath().standardizedFileURL
-            guard standardPath == resolvedPath else { return nil }
-            guard isWithinProject(resolvedPath) else { return nil }
-            if isProtected(resolvedPath) { return nil }
-            guard isGenerated(resolvedPath) else { return nil }
-            return CleanupCandidate(
-                path: resolvedPath,
-                reason: "Rebuildable generated data identified by BranchSpace's safe rule set.",
-                estimatedBytes: allocatedSize(of: resolvedPath)
-            )
+        var itemsByName: [String: GeneratedItem] = [:]
+        for item in project.generatedItems where itemsByName[item.relativePath] == nil {
+            itemsByName[item.relativePath] = item
         }
 
-        let protectedReasons = discoveredPaths.compactMap { path -> ProtectedPathReason? in
-            let standardPath = path.standardizedFileURL
-            let resolvedPath = path.resolvingSymlinksInPath().standardizedFileURL
-            if !isWithinProject(resolvedPath) {
-                return ProtectedPathReason(path: standardPath, reason: "Outside the selected project boundary.")
+        var candidates: [CleanupCandidate] = []
+        var protectedReasons: [ProtectedPathReason] = []
+        var reportedPaths = Set<String>()
+        func report(_ path: URL, _ reason: String) {
+            let reason = ProtectedPathReason(path: path, reason: reason)
+            if reportedPaths.insert(reason.id).inserted { protectedReasons.append(reason) }
+        }
+
+        for path in discoveredPaths {
+            switch evaluate(path, itemsByName: itemsByName) {
+            case .candidate(let url):
+                guard !candidates.contains(where: { $0.path == url }) else { continue }
+                candidates.append(CleanupCandidate(
+                    path: url,
+                    reason: "Rebuildable generated data identified by BranchSpace's safe rule set.",
+                    estimatedBytes: allocatedSize(of: url)
+                ))
+            case .protected(let url, let reason):
+                report(url, reason)
             }
-            if standardPath != resolvedPath {
-                return ProtectedPathReason(path: protectionBoundary(for: standardPath), reason: "Symlink boundaries are never crossed during cleanup.")
-            }
-            if isProtected(resolvedPath) {
-                return ProtectedPathReason(path: protectionBoundary(for: resolvedPath), reason: protectionReason(for: resolvedPath))
-            }
-            if !isGenerated(resolvedPath) {
-                return ProtectedPathReason(path: protectionBoundary(for: resolvedPath), reason: "Source code and project configuration are never modified.")
-            }
-            return nil
+        }
+        for item in project.generatedItems {
+            guard let exclusion = item.exclusion else { continue }
+            report(boundary.root.appendingPathComponent(item.relativePath), exclusion.message)
         }
 
         let fingerprint = Fingerprint.make(for: project, paths: candidates.map(\.path))
@@ -142,41 +144,46 @@ public struct SafetyPolicy: Sendable {
         Fingerprint.make(for: project, paths: plan.candidates.map(\.path)) == plan.fingerprint
     }
 
-    private func isWithinProject(_ url: URL) -> Bool {
-        let rootComponents = projectRoot.pathComponents
-        let pathComponents = url.pathComponents
-        return pathComponents.count > rootComponents.count
-            && Array(pathComponents.prefix(rootComponents.count)) == rootComponents
+    private enum Evaluation {
+        case candidate(URL)
+        case protected(URL, String)
     }
 
-    private func isGenerated(_ url: URL) -> Bool {
-        let name = url.lastPathComponent.lowercased()
-        return Self.builtInGeneratedNames.contains(name) || customGeneratedNames.contains(name)
-    }
-
-    private func isProtected(_ url: URL) -> Bool {
-        let components = url.pathComponents.map { $0.lowercased() }
-        let name = url.lastPathComponent.lowercased()
-        if components.contains(".git") { return true }
-        if name == ".env" || name.hasPrefix(".env.") { return true }
-        if name.hasSuffix(".lock") || name == "package-lock.json" || name == "pnpm-lock.yaml" || name == "yarn.lock" || name.hasPrefix("bun.lock") { return true }
-        if name == "project.yml" || name == "project.pbxproj" || name == "branchspace.json" { return true }
-        return false
-    }
-
-    private func protectionReason(for url: URL) -> String {
-        let components = url.pathComponents.map { $0.lowercased() }
-        let name = url.lastPathComponent.lowercased()
-        if components.contains(".git") { return "Git history and worktree metadata are never modified." }
-        if name == ".env" || name.hasPrefix(".env.") { return "Environment files are never modified." }
-        if name.hasSuffix(".lock") || name == "package-lock.json" || name == "pnpm-lock.yaml" || name == "yarn.lock" || name.hasPrefix("bun.lock") { return "Lockfiles are required to restore dependencies." }
-        return "Source code and project configuration are never modified."
-    }
-
-    private func protectionBoundary(for url: URL) -> URL {
-        let relative = url.pathComponents.dropFirst(projectRoot.pathComponents.count)
-        guard let first = relative.first else { return projectRoot }
-        return projectRoot.appendingPathComponent(first)
+    private func evaluate(_ path: URL, itemsByName: [String: GeneratedItem]) -> Evaluation {
+        let standardPath = path.standardizedFileURL
+        let resolvedPath = path.resolvingSymlinksInPath().standardizedFileURL
+        if !boundary.contains(resolvedPath) {
+            return .protected(standardPath, ProjectBoundary.outsideReason)
+        }
+        if standardPath != resolvedPath {
+            return .protected(boundary.topLevelEntry(containing: standardPath), "Symlink boundaries are never crossed during cleanup.")
+        }
+        if boundary.isProtected(resolvedPath) {
+            return .protected(boundary.topLevelEntry(containing: resolvedPath), boundary.protectionReason(for: resolvedPath))
+        }
+        let name = resolvedPath.lastPathComponent
+        guard boundary.isTopLevelEntry(resolvedPath),
+              GeneratedDataRules.rule(forEntryName: name, customNames: customGeneratedNames) != nil
+        else {
+            return .protected(boundary.topLevelEntry(containing: resolvedPath), "Source code and project configuration are never modified.")
+        }
+        switch EntryType(of: resolvedPath) {
+        case .directory:
+            break
+        case .symbolicLink:
+            return .protected(resolvedPath, "Symbolic links are never followed during cleanup.")
+        case .other:
+            return .protected(resolvedPath, "Is a file, not a folder — only generated folders are cleaned.")
+        case .missing:
+            return .protected(resolvedPath, "This folder no longer exists.")
+        }
+        guard let item = itemsByName[name] else {
+            return .protected(resolvedPath, "BranchSpace hasn't verified this folder yet. Scan again to include it.")
+        }
+        if let exclusion = item.exclusion {
+            return .protected(resolvedPath, exclusion.message)
+        }
+        return .candidate(resolvedPath)
     }
 
     private func allocatedSize(of url: URL) -> UInt64 {

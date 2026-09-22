@@ -82,10 +82,16 @@ public enum ScannerError: Error, LocalizedError, Sendable {
 public struct ProjectScanner: Sendable {
     private let gitDiscoverer: GitRepositoryDiscoverer
     private let storageMeasurer: StorageMeasurer
+    private let gitTracking: any GitTrackingProviding
 
-    public init(gitDiscoverer: GitRepositoryDiscoverer = GitRepositoryDiscoverer(), storageMeasurer: StorageMeasurer = StorageMeasurer()) {
+    public init(
+        gitDiscoverer: GitRepositoryDiscoverer = GitRepositoryDiscoverer(),
+        storageMeasurer: StorageMeasurer = StorageMeasurer(),
+        gitTracking: any GitTrackingProviding = GitCLITrackingProvider()
+    ) {
         self.gitDiscoverer = gitDiscoverer
         self.storageMeasurer = storageMeasurer
+        self.gitTracking = gitTracking
     }
 
     public func scan(root: URL, progress: (@Sendable (ScanProgress) -> Void)? = nil) throws -> ScanResult {
@@ -225,16 +231,18 @@ public struct ProjectScanner: Sendable {
         let files = try FileManager.default.contentsOfDirectory(at: path, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [])
         let filenames = files.map(\.lastPathComponent)
         let packageManager = PackageManager.infer(from: filenames)
-        let generatedPaths = files.filter { SafetyPolicy.builtInGeneratedNames.contains($0.lastPathComponent.lowercased()) }
         let measurement = try storageMeasurer.measure(root: path)
-        let generatedBytes = generatedPaths.reduce(UInt64(0)) { total, generated in
-            total + (measurement.generatedAllocatedBytes[generated.lastPathComponent.lowercased()] ?? 0)
-        }
+        let generatedItems = GeneratedDataClassifier(projectRoot: path, gitProvider: gitTracking)
+            .classify(entries: files, measurement: measurement)
+        let eligibleItems = generatedItems.filter(\.isEligible)
+        let generatedPaths = eligibleItems.map { path.appendingPathComponent($0.relativePath, isDirectory: true) }
+        let generatedBytes = eligibleItems.reduce(UInt64(0)) { $0 + $1.bytes }
         var storageUncertainty: [StorageUncertainty] = measurement.allocatedSizeWasUnavailable ? [.allocatedSizeUnavailable] : []
         if packageManager == .pnpm && measurement.hardLinkCount > 0 {
             storageUncertainty.append(.sharedPackageStore)
         }
-        let lastActivity = latestSourceActivity(in: path, excluding: Set(generatedPaths.map { $0.lastPathComponent.lowercased() })) ?? Date.distantPast
+        // Only eligible items are skipped, so tracked or unverifiable folders still count as source activity.
+        let lastActivity = latestSourceActivity(in: path, excluding: Set(eligibleItems.map { $0.relativePath.lowercased() })) ?? Date.distantPast
         let age = Date().timeIntervalSince(lastActivity)
         let state: ProjectState
         if isDirty && age < 7 * 24 * 60 * 60 {
@@ -263,7 +271,7 @@ public struct ProjectScanner: Sendable {
             allocatedBytes: measurement.uniqueAllocatedBytes,
             storageUncertainty: storageUncertainty,
             gitState: gitState,
-            generatedItems: []
+            generatedItems: generatedItems
         )
     }
 
