@@ -96,6 +96,10 @@ private struct ScanStatusPill: View {
                     .foregroundStyle(BranchSpacePalette.muted)
                     .lineLimit(1)
             }
+            Button("Cancel") { model.cancelScan() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Stop scanning and show the previous results")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)

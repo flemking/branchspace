@@ -30,6 +30,7 @@ final class AppSettings {
 
     static let defaultTerminalBundleID = "com.apple.Terminal"
     private static let terminalBundleIDKey = "BranchSpace.terminalBundleID"
+    private static let scanOnLaunchKey = "BranchSpace.scanOnLaunch"
 
     private let defaults: UserDefaults
     private let workspace: NSWorkspace
@@ -42,10 +43,19 @@ final class AppSettings {
         }
     }
 
+    /// Whether a relaunch refreshes the cached results with a new scan of the saved folder. On by default.
+    var scanOnLaunch: Bool {
+        didSet {
+            guard scanOnLaunch != oldValue else { return }
+            defaults.set(scanOnLaunch, forKey: Self.scanOnLaunchKey)
+        }
+    }
+
     init(defaults: UserDefaults = .standard, workspace: NSWorkspace = .shared) {
         self.defaults = defaults
         self.workspace = workspace
         terminalBundleID = defaults.string(forKey: Self.terminalBundleIDKey) ?? Self.defaultTerminalBundleID
+        scanOnLaunch = defaults.object(forKey: Self.scanOnLaunchKey) as? Bool ?? true
     }
 
     /// The supported terminals that are actually installed on this Mac, for a picker to list.

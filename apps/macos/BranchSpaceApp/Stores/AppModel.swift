@@ -33,12 +33,24 @@ final class AppModel {
         cleanup = CleanupController(history: history)
         settings = AppSettings()
         scanner.onEvent = { [weak self] event in self?.handle(event) }
+        scanner.canStartScan = { [weak self] in !(self?.cleanup.isExecuting ?? false) }
         cleanup.onEvent = { [weak self] event in self?.handle(event) }
         if let root = scanner.root {
             statusMessage = "Ready to scan \(root.lastPathComponent)."
             Task { @MainActor [weak self] in
-                self?.scan()
+                await self?.showCachedResultsThenRefresh(root: root)
             }
+        }
+    }
+
+    /// Relaunch: publish the saved results for `root` at once, then refresh them with a scan when the user wants that.
+    private func showCachedResultsThenRefresh(root: URL) async {
+        if let cached = await history.cachedScan(root: root), scanner.root == root {
+            scanner.showCachedResults(cached.result, savedAt: cached.savedAt)
+            if let status = cachedResultsStatus() { statusMessage = status }
+        }
+        if settings.scanOnLaunch, !scanner.isScanning {
+            scan()
         }
     }
 
@@ -51,6 +63,7 @@ final class AppModel {
     var recommendations: [Recommendation] { scanner.recommendations }
     var isScanning: Bool { scanner.isScanning }
     var scanProgress: ScanProgress? { scanner.scanProgress }
+    var lastScannedAt: Date? { scanner.lastScannedAt }
     var suggestedLocations: [SuggestedLocation] { scanner.suggestedLocations }
     var volumeStorage: VolumeStorage? { scanner.volumeStorage }
     var receipts: [CleanupReceipt] { history.receipts }
@@ -84,6 +97,10 @@ final class AppModel {
 
     func scan() {
         scanner.scan()
+    }
+
+    func cancelScan() {
+        scanner.cancelScan()
     }
 
     func buildPlan(for project: ProjectRecord, mode: CleanupMode = .trash) {
@@ -140,15 +157,36 @@ final class AppModel {
 
     // MARK: - Controller events
 
+    /// Whether the running scan covers `/` or the home folder; its discovery status then keeps the broad-root advice.
+    private var isScanningBroadRoot = false
+
+    /// The project to keep selected after a scan: the current one while it still exists, otherwise the first.
+    static func preservedSelection(_ current: String?, in projects: [ProjectRecord]) -> String? {
+        if let current, projects.contains(where: { $0.id == current }) { return current }
+        return projects.first?.id
+    }
+
+    /// "Showing results from <relative time>." while idle with results, or nil when nothing has been scanned.
+    private func cachedResultsStatus() -> String? {
+        guard !scanner.isScanning, !projects.isEmpty, let lastScannedAt = scanner.lastScannedAt else { return nil }
+        return "Showing results from \(lastScannedAt.formatted(.relative(presentation: .named)))."
+    }
+
     private func handle(_ event: ScanController.Event) {
         switch event {
         case .rootAccessNotSaved:
             errorMessage = "BranchSpace could not save access to this folder. Choose it again from the folder picker and try once more."
         case .rootSelected:
             selection = .overview
+        case .blockedByCleanup:
+            statusMessage = "Finish the current cleanup before scanning again."
         case .started(let root):
             errorMessage = nil
+            isScanningBroadRoot = false
             statusMessage = "Scanning \(root.lastPathComponent)…"
+        case .broadRoot:
+            isScanningBroadRoot = true
+            statusMessage = Self.broadRootStatus
         case .progressed(let progress):
             statusMessage = statusMessage(for: progress)
         case .completed(let result, let root):
@@ -160,8 +198,10 @@ final class AppModel {
             )
             Task { [weak self] in
                 try? await self?.history.save(scan: snapshot)
+                try? await self?.history.saveScanCache(result, savedAt: result.scannedAt)
             }
-            selectedProjectID = result.projects.first?.id
+            isScanningBroadRoot = false
+            selectedProjectID = Self.preservedSelection(selectedProjectID, in: result.projects)
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
                     ? "No projects found in \(root.lastPathComponent). Choose a focused repository folder to scan."
@@ -171,15 +211,22 @@ final class AppModel {
             } else {
                 statusMessage = "Scanned \(result.projects.count) projects. \(result.issues.count) path\(result.issues.count == 1 ? " needs" : "s need") attention."
             }
+        case .cancelled:
+            isScanningBroadRoot = false
+            statusMessage = "Scan canceled. Showing the previous results."
         case .failed(let error):
+            isScanningBroadRoot = false
             errorMessage = error.localizedDescription
             statusMessage = "Scan needs attention."
         }
     }
 
+    private static let broadRootStatus = "Scanning a very broad folder can take a long time — choose your projects folder for faster, focused results."
+
     private func statusMessage(for progress: ScanProgress) -> String {
         switch progress.phase {
         case .discovering:
+            if isScanningBroadRoot { return Self.broadRootStatus }
             return "Looking for Git repositories in \(root?.lastPathComponent ?? "selected folder")…"
         case .measuring:
             if progress.totalRepositories == 0 {

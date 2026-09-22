@@ -24,6 +24,9 @@ struct BranchSpaceApp: App {
             CommandGroup(after: .newItem) {
                 Button("Scan Projects") { model.scan() }
                     .keyboardShortcut("r", modifiers: [.command])
+                Button("Cancel Scan") { model.cancelScan() }
+                    .keyboardShortcut(".", modifiers: [.command])
+                    .disabled(!model.isScanning)
             }
         }
 

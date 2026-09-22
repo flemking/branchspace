@@ -118,6 +118,11 @@ let package = Package(
             path: "apps/macos/BranchSpaceApp",
             exclude: ["Info.plist", "BranchSpaceApp.entitlements", "Resources"]
         ),
+        .testTarget(
+            name: "BranchSpaceAppTests",
+            dependencies: ["BranchSpaceApp", "BranchSpaceModels", "ScannerCore", "BranchSpacePersistence", "ProServices"],
+            path: "apps/macos/BranchSpaceAppTests"
+        ),
         .executableTarget(
             name: "BranchSpaceMenuBar",
             dependencies: ["BranchSpacePersistence"],

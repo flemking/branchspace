@@ -71,6 +71,8 @@ final class CleanupController {
     private(set) var isBuildingCleanupReview = false
     /// Set while a review executes; nil otherwise.
     private(set) var executionProgress: CleanupProgress?
+    /// True while `executeCurrentReview()` runs. Scans are refused meanwhile, so files never change under a scan.
+    private(set) var isExecuting = false
 
     /// Receives every event on the main actor. `AppModel` installs it.
     @ObservationIgnored var onEvent: (Event) -> Void = { _ in }
@@ -130,7 +132,9 @@ final class CleanupController {
     /// Returns nil without a review, and also nil (after reporting `.historyUnavailable`) when history can't be
     /// opened: a cleanup must never change files without a place to keep its receipt.
     func executeCurrentReview() async -> CleanupReviewOutcome? {
-        guard let currentReview else { return nil }
+        guard let currentReview, !isExecuting else { return nil }
+        isExecuting = true
+        defer { isExecuting = false }
 
         if let reason = await history.openFailureReason() {
             onEvent(.historyUnavailable(reason: reason))

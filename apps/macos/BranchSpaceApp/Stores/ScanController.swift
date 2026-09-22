@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import os
 import BranchSpaceModels
 import GitEngine
 import ProServices
@@ -10,6 +11,10 @@ import ScannerCore
 ///
 /// It never changes app-level state itself. It reports each step through `onEvent` at the moment it
 /// happens, and `AppModel` turns those events into status text, alerts, navigation and history records.
+///
+/// Every scan gets a new generation. Only the current generation may publish progress, results or the end of
+/// scanning, so a scan that was replaced or cancelled can never overwrite what came after it. The engine work
+/// (discovery, measurement and recommendations) runs detached and stops cooperatively through `isCancelled`.
 @MainActor
 @Observable
 final class ScanController {
@@ -18,15 +23,35 @@ final class ScanController {
         case rootAccessNotSaved
         /// A new root was selected; a scan of it starts right after this event.
         case rootSelected
+        /// A scan (or a root change) was refused because a cleanup is running.
+        case blockedByCleanup
         /// A scan of `root` started, and the scan state has been reset for it.
         case started(root: URL)
+        /// The scan that just started covers `/` or the whole home folder, which can take a long time. It proceeds.
+        case broadRoot
         /// The scanner reported progress, already applied to this controller's state.
         case progressed(ScanProgress)
         /// The scan of `root` finished and its results are already published here.
         case completed(ScanResult, root: URL)
+        /// The scan of `root` was cancelled; the results showing before it started are already restored.
+        case cancelled(root: URL)
         /// The scan threw before producing a result.
         case failed(any Error)
     }
+
+    /// What a scan's detached work produces: the scan itself and the recommendations computed from it.
+    struct ScanOutput: Sendable {
+        let result: ScanResult
+        let recommendations: [Recommendation]
+    }
+
+    /// The detached scan work. It must check `isCancelled` regularly and throw `CancellationError` once it is true,
+    /// and report progress synchronously, in order, through `progress`.
+    typealias ScanWork = @Sendable (
+        _ root: URL,
+        _ isCancelled: @escaping @Sendable () -> Bool,
+        _ progress: @escaping @Sendable (ScanProgress) -> Void
+    ) throws -> ScanOutput
 
     private(set) var root: URL?
     private(set) var repositories: [RepositoryRecord] = []
@@ -35,14 +60,29 @@ final class ScanController {
     private(set) var recommendations: [Recommendation] = []
     private(set) var isScanning = false
     private(set) var scanProgress: ScanProgress?
+    /// When the results showing were produced: the last completed scan, or the cache they were loaded from.
+    private(set) var lastScannedAt: Date?
 
     /// Receives every event on the main actor. `AppModel` installs it.
     @ObservationIgnored var onEvent: (Event) -> Void = { _ in }
+    /// Asked before every scan and root change; `AppModel` answers false while a cleanup runs.
+    @ObservationIgnored var canStartScan: () -> Bool = { true }
 
-    private let rootStore = ProjectRootStore()
-    private var scanTask: Task<Void, Never>?
+    private let rootStore: ProjectRootStore
+    private let work: ScanWork
+    private let homeDirectory: URL
+    /// The root the published results belong to, or nil when nothing is showing.
+    @ObservationIgnored private var resultsRoot: URL?
+    @ObservationIgnored private var activeScan: ActiveScan?
 
-    init() {
+    init(
+        rootStore: ProjectRootStore = ProjectRootStore(),
+        work: @escaping ScanWork = ScanController.liveScan,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) {
+        self.rootStore = rootStore
+        self.work = work
+        self.homeDirectory = homeDirectory
         root = rootStore.resolve()
     }
 
@@ -119,6 +159,10 @@ final class ScanController {
     }
 
     func selectRoot(_ url: URL) {
+        guard canStartScan() else {
+            onEvent(.blockedByCleanup)
+            return
+        }
         do {
             try rootStore.save(root: url)
         } catch {
@@ -130,9 +174,36 @@ final class ScanController {
         scan()
     }
 
+    /// Publishes a cached result for the current root, as long as no scan has started and the cache is for this root.
+    func showCachedResults(_ result: ScanResult, savedAt: Date) {
+        guard !isScanning, let root, Self.samePath(result.root, root) else { return }
+        publish(DisplayedResults(
+            root: root,
+            repositories: result.repositories,
+            projects: result.projects,
+            issues: result.issues,
+            recommendations: [],
+            lastScannedAt: savedAt
+        ))
+    }
+
     func scan() {
         guard let root else { return }
-        scanTask?.cancel()
+        guard canStartScan() else {
+            onEvent(.blockedByCleanup)
+            return
+        }
+
+        // Cancel restores what showed before the first of any back-to-back scans, and never another folder's rows.
+        var previous = activeScan?.previous ?? displayedResults
+        stopActiveScan()
+        if !previous.belongs(to: root) { previous = .empty }
+        if let resultsRoot, !Self.samePath(resultsRoot, root) { publish(.empty) }
+
+        let generation = UUID()
+        let cancellation = ScanCancellationFlag()
+        let accumulator = ScanProgressAccumulator()
+        let work = self.work
         isScanning = true
         scanIssues = []
         scanProgress = ScanProgress(
@@ -144,58 +215,189 @@ final class ScanController {
             currentLocation: root
         )
         onEvent(.started(root: root))
-        let progressStore = ScanProgressStore()
-        scanTask = Task { @MainActor [weak self] in
-            let monitor = Task { @MainActor [weak self] in
+        if Self.isBroadRoot(root, home: homeDirectory) { onEvent(.broadRoot) }
+
+        let engine = Task.detached(priority: .userInitiated) {
+            try work(root, { cancellation.isCancelled || Task.isCancelled }, { accumulator.record($0) })
+        }
+        let publisher = Task { @MainActor [weak self] in
+            let drainer = Task { @MainActor [weak self] in
+                var appliedSequence = 0
                 while !Task.isCancelled {
-                    if let progress = await progressStore.latest() {
-                        self?.scanProgress = progress
-                        if !progress.repositories.isEmpty {
-                            self?.repositories = progress.repositories
-                        }
-                        if let latestProject = progress.latestProject {
-                            if let index = self?.projects.firstIndex(where: { $0.id == latestProject.id }) {
-                                self?.projects[index] = latestProject
-                            } else {
-                                self?.projects.append(latestProject)
-                            }
-                        }
-                        self?.onEvent(.progressed(progress))
-                    }
-                    try? await Task.sleep(nanoseconds: 150_000_000)
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard !Task.isCancelled, let self else { return }
+                    appliedSequence = self.apply(accumulator.drain(after: appliedSequence), generation: generation) ?? appliedSequence
                 }
             }
-            defer {
-                monitor.cancel()
-                self?.isScanning = false
-            }
-            do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try ProjectScanner().scan(root: root, progress: { progress in
-                        Task { await progressStore.record(progress) }
-                    })
-                }.value
-                self?.repositories = result.repositories
-                self?.projects = result.projects
-                self?.scanIssues = result.issues
-                let context = self?.recommendationContext(for: result) ?? RecommendationContext()
-                self?.recommendations = RecommendationEngine().recommend(for: result.projects, context: context)
-                self?.onEvent(.completed(result, root: root))
-            } catch {
-                self?.onEvent(.failed(error))
-            }
+            let outcome = await engine.result
+            drainer.cancel()
+            guard let self, self.activeScan?.generation == generation else { return }
+            self.finish(outcome, root: root, previous: previous)
+        }
+        activeScan = ActiveScan(
+            generation: generation,
+            cancellation: cancellation,
+            engine: engine,
+            publisher: publisher,
+            previous: previous
+        )
+    }
+
+    /// Stops the running scan and restores the results that were showing before it started.
+    func cancelScan() {
+        guard let scan = activeScan, let root else { return }
+        stopActiveScan()
+        publish(scan.previous)
+        isScanning = false
+        scanProgress = nil
+        onEvent(.cancelled(root: root))
+    }
+
+    /// `/` and the home folder itself: scanning either walks a great deal that isn't projects.
+    nonisolated static func isBroadRoot(_ url: URL, home: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        return path == "/" || path == home.standardizedFileURL.path
+    }
+
+    // MARK: - Session
+
+    private struct DisplayedResults {
+        var root: URL?
+        var repositories: [RepositoryRecord] = []
+        var projects: [ProjectRecord] = []
+        var issues: [ScanIssue] = []
+        var recommendations: [Recommendation] = []
+        var lastScannedAt: Date?
+
+        static let empty = DisplayedResults(root: nil)
+
+        func belongs(to root: URL) -> Bool {
+            self.root.map { ScanController.samePath($0, root) } ?? false
         }
     }
 
-    private func recommendationContext(for result: ScanResult) -> RecommendationContext {
+    private struct ActiveScan {
+        let generation: UUID
+        let cancellation: ScanCancellationFlag
+        let engine: Task<ScanOutput, any Error>
+        let publisher: Task<Void, Never>
+        let previous: DisplayedResults
+    }
+
+    private var displayedResults: DisplayedResults {
+        DisplayedResults(
+            root: resultsRoot,
+            repositories: repositories,
+            projects: projects,
+            issues: scanIssues,
+            recommendations: recommendations,
+            lastScannedAt: lastScannedAt
+        )
+    }
+
+    private func publish(_ results: DisplayedResults) {
+        resultsRoot = results.root
+        repositories = results.repositories
+        projects = results.projects
+        scanIssues = results.issues
+        recommendations = results.recommendations
+        lastScannedAt = results.lastScannedAt
+    }
+
+    /// Flips the engine's cancellation flag and retires the generation, so nothing it produces is published.
+    private func stopActiveScan() {
+        guard let scan = activeScan else { return }
+        scan.cancellation.cancel()
+        scan.engine.cancel()
+        scan.publisher.cancel()
+        activeScan = nil
+    }
+
+    /// Applies one drain of progress when `generation` is still current; returns the sequence it applied, or nil.
+    private func apply(_ drain: ScanProgressAccumulator.Drain, generation: UUID) -> Int? {
+        guard activeScan?.generation == generation else { return nil }
+        if !drain.projects.isEmpty {
+            var indexByID = Dictionary(projects.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for project in drain.projects {
+                if let index = indexByID[project.id] {
+                    projects[index] = project
+                } else {
+                    indexByID[project.id] = projects.count
+                    projects.append(project)
+                }
+            }
+        }
+        if let progress = drain.progress {
+            scanProgress = progress
+            if !progress.repositories.isEmpty {
+                repositories = progress.repositories
+            }
+            onEvent(.progressed(progress))
+        }
+        return drain.sequence
+    }
+
+    private func finish(_ outcome: Result<ScanOutput, any Error>, root: URL, previous: DisplayedResults) {
+        activeScan = nil
+        switch outcome {
+        case .success(let output):
+            publish(DisplayedResults(
+                root: root,
+                repositories: output.result.repositories,
+                projects: output.result.projects,
+                issues: output.result.issues,
+                recommendations: output.recommendations,
+                lastScannedAt: output.result.scannedAt
+            ))
+            isScanning = false
+            onEvent(.completed(output.result, root: root))
+        case .failure(is CancellationError):
+            // Only `cancelScan()` and a newer scan cancel, and both retire the generation first; treat a stray
+            // cancellation the same way as a user cancel.
+            publish(previous)
+            isScanning = false
+            scanProgress = nil
+            onEvent(.cancelled(root: root))
+        case .failure(let error):
+            isScanning = false
+            onEvent(.failed(error))
+        }
+    }
+
+    nonisolated private static func samePath(_ lhs: URL, _ rhs: URL) -> Bool {
+        lhs.standardizedFileURL.resolvingSymlinksInPath().path == rhs.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    // MARK: - Live scan work
+
+    /// The production scan: the engines, then recommendations — all on the detached task, never the main actor.
+    nonisolated static func liveScan(
+        root: URL,
+        isCancelled: @escaping @Sendable () -> Bool,
+        progress: @escaping @Sendable (ScanProgress) -> Void
+    ) throws -> ScanOutput {
+        let result = try ProjectScanner().scan(root: root, isCancelled: isCancelled, progress: progress)
+        let context = try recommendationContext(for: result, isCancelled: isCancelled)
+        let recommendations = RecommendationEngine().recommend(for: result.projects, context: context)
+        return ScanOutput(result: result, recommendations: recommendations)
+    }
+
+    nonisolated private static func recommendationContext(
+        for result: ScanResult,
+        isCancelled: () -> Bool
+    ) throws -> RecommendationContext {
         var agentWorkspaceProjectIDs = Set<String>()
         var mergedBranchProjectIDs = Set<String>()
 
-        for project in result.projects where !AgentDetector().detect(in: project.path).isEmpty {
-            agentWorkspaceProjectIDs.insert(project.id)
+        for project in result.projects {
+            if isCancelled() { throw CancellationError() }
+            if !AgentDetector().detect(in: project.path).isEmpty {
+                agentWorkspaceProjectIDs.insert(project.id)
+            }
         }
 
         for repository in result.repositories {
+            if isCancelled() { throw CancellationError() }
             guard let mergedBranches = try? GitRepositoryDiscoverer().mergedBranchNames(at: repository.root) else { continue }
             for project in result.projects where project.repositoryName == repository.repositoryName && mergedBranches.contains(project.branchName) {
                 mergedBranchProjectIDs.insert(project.id)
@@ -209,14 +411,13 @@ final class ScanController {
     }
 }
 
-private actor ScanProgressStore {
-    private var progress: ScanProgress?
+/// The flag a scan's `isCancelled` reads from the engine's thread; `cancelScan()` flips it on the main actor.
+private final class ScanCancellationFlag: Sendable {
+    private let flag = OSAllocatedUnfairLock(initialState: false)
 
-    func record(_ progress: ScanProgress) {
-        self.progress = progress
-    }
+    var isCancelled: Bool { flag.withLock { $0 } }
 
-    func latest() -> ScanProgress? {
-        progress
+    func cancel() {
+        flag.withLock { $0 = true }
     }
 }

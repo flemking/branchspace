@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import BranchSpaceModels
 import BranchSpacePersistence
+import ScannerCore
 
 /// The app's handle on the local history database: it owns the loaded receipts and every save.
 ///
@@ -33,6 +34,20 @@ final class HistoryStore {
 
     func save(receipt: CleanupReceipt) async throws {
         try await database.save(receipt: receipt)
+    }
+
+    // MARK: - Scan cache
+    //
+    // Encoding and decoding happen on the database actor too, so a large result never costs the main actor.
+
+    /// Saves `result` as the cached scan for its root, replacing the previous one.
+    func saveScanCache(_ result: ScanResult, savedAt: Date) async throws {
+        try await database.saveScanCache(result, savedAt: savedAt)
+    }
+
+    /// The cached scan for `root`, or nil when there is none, it can't be read, or it has another format version.
+    func cachedScan(root: URL) async -> CachedScan? {
+        await database.cachedScan(root: root)
     }
 
     func save(manifest: CleanupManifest) async throws {
@@ -132,6 +147,16 @@ private actor HistoryDatabase {
 
     func save(manifest: CleanupManifest) throws {
         try requireStore().save(manifest: manifest)
+    }
+
+    func saveScanCache(_ result: ScanResult, savedAt: Date) throws {
+        let payload = try ScanCacheCodec.encode(result)
+        try requireStore().saveScanCache(root: result.root, version: ScanCacheCodec.version, savedAt: savedAt, payload: payload)
+    }
+
+    func cachedScan(root: URL) -> CachedScan? {
+        guard let record = try? requireStore().scanCache(root: root) else { return nil }
+        return ScanCacheCodec.decode(record)
     }
 
     func insertPlannedReceipt(_ receipt: CleanupReceipt) throws {
