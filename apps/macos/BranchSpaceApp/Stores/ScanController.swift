@@ -39,11 +39,11 @@ final class ScanController {
     /// Receives every event on the main actor. `AppModel` installs it.
     @ObservationIgnored var onEvent: (Event) -> Void = { _ in }
 
-    private let bookmarkStore = SecurityScopedBookmarkStore()
+    private let rootStore = ProjectRootStore()
     private var scanTask: Task<Void, Never>?
 
     init() {
-        root = bookmarkStore.resolve()
+        root = rootStore.resolve()
     }
 
     var suggestedLocations: [SuggestedLocation] {
@@ -84,7 +84,7 @@ final class ScanController {
 
     func selectRoot(_ url: URL) {
         do {
-            try bookmarkStore.save(root: url)
+            try rootStore.save(root: url)
         } catch {
             onEvent(.rootAccessNotSaved)
             return
@@ -108,7 +108,6 @@ final class ScanController {
             currentLocation: root
         )
         onEvent(.started(root: root))
-        let hasSecurityScope = root.startAccessingSecurityScopedResource()
         let progressStore = ScanProgressStore()
         scanTask = Task { @MainActor [weak self] in
             let monitor = Task { @MainActor [weak self] in
@@ -132,7 +131,6 @@ final class ScanController {
             }
             defer {
                 monitor.cancel()
-                if hasSecurityScope { root.stopAccessingSecurityScopedResource() }
                 self?.isScanning = false
             }
             do {
