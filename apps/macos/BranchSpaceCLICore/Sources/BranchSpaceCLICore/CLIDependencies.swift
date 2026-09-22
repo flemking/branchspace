@@ -36,8 +36,9 @@ public struct CLIDependencies: Sendable {
     public var trash: @Sendable (URL) throws -> TrashedItem
     /// Permanently removes an item. Defaults to `FileManager`; tests must override this.
     public var remove: @Sendable (URL) throws -> Void
-    /// Opens the history store. Defaults to the app's real database; tests must override this with a temp path.
-    public var historyStore: @Sendable () throws -> SQLiteStore
+    /// Opens the history store. Defaults to the app's real database; tests must override this with a temp path,
+    /// or with a fake `CLIHistoryStoring` to make one of its calls fail hermetically.
+    public var historyStore: @Sendable () throws -> any CLIHistoryStoring
     /// Where command output goes.
     public var io: CLIIO
 
@@ -48,7 +49,7 @@ public struct CLIDependencies: Sendable {
         gitProvider: any GitTrackingProviding,
         trash: @escaping @Sendable (URL) throws -> TrashedItem,
         remove: @escaping @Sendable (URL) throws -> Void,
-        historyStore: @escaping @Sendable () throws -> SQLiteStore,
+        historyStore: @escaping @Sendable () throws -> any CLIHistoryStoring,
         io: CLIIO = CLIIO()
     ) {
         self.now = now

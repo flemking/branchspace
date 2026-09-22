@@ -99,17 +99,17 @@ let package = Package(
         ),
         .target(
             name: "BranchSpaceCLICore",
-            dependencies: ["ScannerCore", "GitEngine", "StorageEngine", "SafetyEngine", "BranchSpacePersistence"],
+            dependencies: ["BranchSpaceModels", "ScannerCore", "SafetyEngine", "BranchSpacePersistence"],
             path: "apps/macos/BranchSpaceCLICore/Sources/BranchSpaceCLICore"
         ),
         .testTarget(
             name: "BranchSpaceCLICoreTests",
-            dependencies: ["BranchSpaceCLICore", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "BranchSpaceTestSupport"],
+            dependencies: ["BranchSpaceCLICore", "BranchSpaceModels", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "BranchSpaceTestSupport"],
             path: "apps/macos/BranchSpaceCLICore/Tests/BranchSpaceCLICoreTests"
         ),
         .executableTarget(
             name: "BranchSpaceCLI",
-            dependencies: ["BranchSpaceCLICore", "ScannerCore", "GitEngine", "StorageEngine", "SafetyEngine", "BranchSpacePersistence"],
+            dependencies: ["BranchSpaceCLICore"],
             path: "apps/macos/BranchSpaceCLI"
         ),
         .executableTarget(

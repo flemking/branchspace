@@ -79,6 +79,32 @@ struct CLIApplyTests {
         #expect(output.stderrLines.isEmpty)
     }
 
+    @Test("a finalize failure is reported as a dedicated warning, not folded into an error line, and counts as an issue")
+    func finalizeFailureIsReportedAsWarning() async throws {
+        let fixture = try TwoProjectFixture()
+        defer { fixture.remove() }
+        let trash = TrashCalls()
+        var deps = fixture.dependencies(trash: trash)
+        deps.usage = { _ in [fixture.oneRoot: .free, fixture.twoRoot: .free] }
+        let dbURL = fixture.root.appendingPathComponent("history.sqlite")
+        deps.historyStore = { try FailingFinalizeStore(inner: SQLiteStore(url: dbURL)) }
+        let output = CapturedOutput()
+        deps.io = output.io
+
+        let code = await BranchSpaceCLICore.run(arguments: ["apply", "--confirm", fixture.root.path], dependencies: deps)
+
+        #expect(code == 2)
+        let receipts = try output.decodeReceipts()
+        #expect(receipts.count == 2)
+        #expect(receipts.allSatisfy { $0.status == .completed })
+        #expect(trash.trashed.count == 2)
+        for project in [fixture.oneProject, fixture.twoProject] {
+            let expectedWarning = "warning: \(fixture.label(for: project)): couldn't finalize the receipt (database is locked). The receipt stays open in History."
+            #expect(output.stderrLines.contains(expectedWarning))
+        }
+        #expect(output.stderrLines.allSatisfy { !$0.hasPrefix("error ") })
+    }
+
     @Test("--hibernate is refused, exit code 1, nothing changed")
     func hibernateRefused() async throws {
         let fixture = try TwoProjectFixture()
@@ -194,6 +220,31 @@ private final class TrashCalls: @unchecked Sendable {
         lock.withLock { _trashed.append(url) }
         return TrashedItem(url: URL(fileURLWithPath: "/fake-trash").appendingPathComponent(url.lastPathComponent), device: 1, inode: 2)
     }
+}
+
+/// Wraps a real, hermetic `SQLiteStore` but makes `finalizeReceipt` always fail — so a test can exercise the
+/// CLI's finalize-failure reporting without reaching into SQLite internals. Every other call is forwarded to the
+/// real store, so `insertPlannedReceipt`/`appendResult` still behave normally.
+private final class FailingFinalizeStore: CLIHistoryStoring, @unchecked Sendable {
+    struct FinalizeFailure: Error, LocalizedError {
+        var errorDescription: String? { "database is locked" }
+    }
+
+    private let inner: SQLiteStore
+
+    init(inner: SQLiteStore) {
+        self.inner = inner
+    }
+
+    func save(scan: ScanSnapshot) throws { try inner.save(scan: scan) }
+    func insertPlannedReceipt(_ receipt: CleanupReceipt) throws { try inner.insertPlannedReceipt(receipt) }
+    func appendResult(receiptID: String, ordinal: Int, result: CandidateResult) throws {
+        try inner.appendResult(receiptID: receiptID, ordinal: ordinal, result: result)
+    }
+    func finalizeReceipt(id: String, status: CleanupStatus, paths: [String], estimatedBytes: UInt64) throws {
+        throw FinalizeFailure()
+    }
+    func save(manifest: CleanupManifest) throws { try inner.save(manifest: manifest) }
 }
 
 /// Two hermetic Git projects, each with an eligible `node_modules` folder, under one scan root.

@@ -96,7 +96,7 @@ public enum BranchSpaceCLICore {
         }
 
         let result: ScanResult
-        let store: SQLiteStore
+        let store: any CLIHistoryStoring
         do {
             result = try deps.scan(parsed.path, nil)
             store = try deps.historyStore()
@@ -131,15 +131,12 @@ public enum BranchSpaceCLICore {
                 continue
             }
 
-            let (receipt, errorMessage) = await applyOne(plan, to: project, policy: policy, store: store, deps: deps)
+            let (receipt, hadIssue) = await applyOne(plan, to: project, policy: policy, store: store, deps: deps)
             if let receipt {
                 receipts.append(receipt)
                 if receipt.status != .completed { sawIssue = true }
             }
-            if let errorMessage {
-                deps.io.stderr("error \(label): \(errorMessage)")
-                sawIssue = true
-            }
+            if hadIssue { sawIssue = true }
         }
 
         do {
@@ -155,15 +152,18 @@ public enum BranchSpaceCLICore {
     /// receipt. The planned receipt is written by `begin`, after every pre-flight check passed and before the
     /// first file operation, so a refused plan leaves no receipt behind.
     ///
-    /// Returns the receipt produced (nil when nothing was ever recorded) and a message to report on stderr, or
-    /// nil when nothing needs reporting.
+    /// Every problem is reported on stderr as it's found — an `error <repo> / <branch>: …` line for something
+    /// that stopped the cleanup itself, or a dedicated `warning: <repo> / <branch>: …` line when the cleanup ran
+    /// but its receipt couldn't be finalized. Returns the receipt produced (nil when nothing was ever recorded)
+    /// and whether anything was reported, so the caller can fold it into the run's exit code.
     private static func applyOne(
         _ plan: CleanupPlan,
         to project: ProjectRecord,
         policy: SafetyPolicy,
-        store: SQLiteStore,
+        store: any CLIHistoryStoring,
         deps: CLIDependencies
-    ) async -> (receipt: CleanupReceipt?, errorMessage: String?) {
+    ) async -> (receipt: CleanupReceipt?, hadIssue: Bool) {
+        let label = Self.label(for: project)
         let receiptID = UUID().uuidString
         let createdAt = deps.now()
         let planned = CleanupExecutor.plannedReceipt(for: plan, project: project, id: receiptID, createdAt: createdAt)
@@ -203,7 +203,8 @@ public enum BranchSpaceCLICore {
         } catch {
             // Refused before `begin` succeeded: no receipt exists and nothing changed.
             guard await recorded.began else {
-                return (nil, error.localizedDescription)
+                deps.io.stderr("error \(label): \(error.localizedDescription)")
+                return (nil, true)
             }
             // Close the receipt with what actually happened, including a result that was carried out but
             // couldn't be recorded (say, a folder already moved to the Trash).
@@ -212,11 +213,11 @@ public enum BranchSpaceCLICore {
                 results.append(unrecorded)
             }
             let totals = CleanupTotals(results: results, plan: plan)
-            var message = error.localizedDescription
+            deps.io.stderr("error \(label): \(error.localizedDescription)")
             do {
                 try store.finalizeReceipt(id: receiptID, status: totals.status, paths: totals.paths, estimatedBytes: totals.estimatedBytes)
             } catch {
-                message += " \(Self.receiptStaysOpen)"
+                deps.io.stderr(Self.finalizeWarning(label: label, reason: error.localizedDescription))
             }
             let interrupted = CleanupReceipt(
                 id: receiptID,
@@ -231,13 +232,14 @@ public enum BranchSpaceCLICore {
                 branchName: project.branchName,
                 results: results
             )
-            return (interrupted, message)
+            return (interrupted, true)
         }
 
         do {
             try store.finalizeReceipt(id: receiptID, status: receipt.status, paths: receipt.paths, estimatedBytes: receipt.estimatedBytes)
         } catch {
-            return (receipt, "The cleanup ran, but BranchSpace couldn't finish its receipt: \(error.localizedDescription) \(Self.receiptStaysOpen)")
+            deps.io.stderr(Self.finalizeWarning(label: label, reason: error.localizedDescription))
+            return (receipt, true)
         }
         do {
             try store.save(manifest: CleanupManifest(
@@ -247,12 +249,17 @@ public enum BranchSpaceCLICore {
                 paths: receipt.paths
             ))
         } catch {
-            return (receipt, "The cleanup ran, but BranchSpace couldn't save its manifest: \(error.localizedDescription)")
+            deps.io.stderr("error \(label): The cleanup ran, but BranchSpace couldn't save its manifest: \(error.localizedDescription)")
+            return (receipt, true)
         }
-        return (receipt, nil)
+        return (receipt, false)
     }
 
     private static let receiptStaysOpen = "The receipt stays open in History."
+
+    private static func finalizeWarning(label: String, reason: String) -> String {
+        "warning: \(label): couldn't finalize the receipt (\(reason)). \(Self.receiptStaysOpen)"
+    }
 
     private static func label(for project: ProjectRecord) -> String {
         "\(project.repositoryName) / \(project.branchName)"
