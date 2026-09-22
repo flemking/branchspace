@@ -32,10 +32,6 @@ final class HistoryStore {
         try await database.save(scan: snapshot)
     }
 
-    func save(receipt: CleanupReceipt) async throws {
-        try await database.save(receipt: receipt)
-    }
-
     // MARK: - Scan cache
     //
     // Encoding and decoding happen on the database actor too, so a large result never costs the main actor.
@@ -144,10 +140,6 @@ private actor HistoryDatabase {
 
     func save(scan: ScanSnapshot) throws {
         try requireStore().save(scan: scan)
-    }
-
-    func save(receipt: CleanupReceipt) throws {
-        try requireStore().save(receipt: receipt)
     }
 
     func save(manifest: CleanupManifest) throws {
