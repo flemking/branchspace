@@ -12,10 +12,14 @@ import StorageEngine
 /// (the first failure is recorded):
 /// 1. it is a real directory, examined without following links;
 /// 2. it is inside the project boundary and not a protected name;
-/// 3. it contains no nested Git repository or worktree;
+/// 3. it contains no nested Git repository or worktree, and everything inside it could be read;
 /// 4. when the project root is the top level of a Git working tree: no file beneath it is tracked, and a Tier B
 ///    entry is ignored by the repository;
-/// 5. when it is not: only Tier A entries stay eligible.
+/// 5. when the project root is inside a working tree but below its top level: no file beneath it is tracked, and
+///    only Tier A entries stay eligible;
+/// 6. when Git finds no repository at all: only Tier A entries stay eligible.
+///
+/// Tracked content never qualifies, whichever case applies.
 ///
 /// When Git can't answer, every entry that reached the Git checks is excluded as unverified — an error never
 /// counts as "untracked" or "ignored".
@@ -45,7 +49,8 @@ public struct GeneratedDataClassifier: Sendable {
         classify(
             entries: entries,
             allocatedBytesByName: measurement.generatedAllocatedBytes,
-            nestedRepositoryNames: measurement.nestedRepositoryNames
+            nestedRepositoryNames: measurement.nestedRepositoryNames,
+            unreadableEntryNames: measurement.unreadableEntryNames
         )
     }
 
@@ -55,10 +60,12 @@ public struct GeneratedDataClassifier: Sendable {
     /// - Parameters:
     ///   - allocatedBytesByName: allocated bytes per top-level entry, keyed by lowercased name.
     ///   - nestedRepositoryNames: lowercased names of top-level entries that contain a `.git` file or folder.
+    ///   - unreadableEntryNames: lowercased names of top-level entries with contents the measurement couldn't read.
     public func classify(
         entries: [URL],
         allocatedBytesByName: [String: UInt64],
-        nestedRepositoryNames: Set<String>
+        nestedRepositoryNames: Set<String>,
+        unreadableEntryNames: Set<String>
     ) -> [GeneratedItem] {
         var matches: [Match] = []
         for entry in entries {
@@ -71,7 +78,12 @@ public struct GeneratedDataClassifier: Sendable {
                 rule: rule,
                 isDirectory: type == .directory,
                 bytes: allocatedBytesByName[name.lowercased()] ?? 0,
-                exclusion: localExclusion(for: entry, type: type, nestedRepositoryNames: nestedRepositoryNames)
+                exclusion: localExclusion(
+                    for: entry,
+                    type: type,
+                    nestedRepositoryNames: nestedRepositoryNames,
+                    unreadableEntryNames: unreadableEntryNames
+                )
             ))
         }
 
@@ -105,7 +117,12 @@ public struct GeneratedDataClassifier: Sendable {
     }
 
     /// Checks 1–3, which need only the file system.
-    private func localExclusion(for entry: URL, type: EntryType, nestedRepositoryNames: Set<String>) -> GeneratedItemExclusion? {
+    private func localExclusion(
+        for entry: URL,
+        type: EntryType,
+        nestedRepositoryNames: Set<String>,
+        unreadableEntryNames: Set<String>
+    ) -> GeneratedItemExclusion? {
         switch type {
         case .symbolicLink:
             return GeneratedItemExclusion(code: .symbolicLink, message: "Symbolic links are never followed during cleanup.")
@@ -126,42 +143,57 @@ public struct GeneratedDataClassifier: Sendable {
         if nestedRepositoryNames.contains(entry.lastPathComponent.lowercased()) {
             return GeneratedItemExclusion(code: .nestedRepository, message: "Contains a nested Git repository.")
         }
+        if unreadableEntryNames.contains(entry.lastPathComponent.lowercased()) {
+            // An unread folder may hide a nested repository, so nothing about the entry can be vouched for.
+            return GeneratedItemExclusion(code: .unverified, message: "Couldn't read everything inside this folder.")
+        }
         return nil
     }
 
-    /// Checks 4–5 for `matches`, in order. Throws when Git can't answer any question, so the caller can exclude all
+    /// Checks 4–6 for `matches`, in order. Throws when Git can't answer any question, so the caller can exclude all
     /// of them as unverified; a partial answer is never used.
     private func gitExclusions(for matches: [Match]) throws -> [GeneratedItemExclusion?] {
         guard let gitProvider else { throw MissingGitProvider() }
 
-        guard try gitProvider.isWorkingTreeRoot(projectRoot) else {
-            return matches.map { match in
-                match.rule.tier == .buildOutputs
-                    ? GeneratedItemExclusion(
-                        code: .notIgnoredByGit,
-                        message: "Not in a Git repository, so BranchSpace can't confirm this folder is generated."
-                    )
-                    : nil
+        let notInGit = GeneratedItemExclusion(
+            code: .notIgnoredByGit,
+            message: "Not in a Git repository, so BranchSpace can't confirm this folder is generated."
+        )
+        switch try gitProvider.workingTreeLocation(of: projectRoot) {
+        case .notInRepository:
+            return matches.map { $0.rule.tier == .buildOutputs ? notInGit : nil }
+
+        case .insideWorkingTree:
+            // A subfolder of some repository (say `apps/web`, or a GitHub Action that commits `node_modules`):
+            // its ignore rules aren't checked, so Tier B stays excluded, but tracked content must still be found.
+            let trackedCounts = try gitProvider.trackedFileCounts(in: projectRoot, entryNames: matches.map(\.name))
+            return try matches.map { match in
+                if let tracked = try Self.trackedExclusion(trackedCounts[match.name]) { return tracked }
+                return match.rule.tier == .buildOutputs ? notInGit : nil
+            }
+
+        case .topLevel:
+            let trackedCounts = try gitProvider.trackedFileCounts(in: projectRoot, entryNames: matches.map(\.name))
+            let buildOutputNames = matches.filter { $0.rule.tier == .buildOutputs }.map(\.name)
+            let ignoredNames = buildOutputNames.isEmpty
+                ? []
+                : try gitProvider.ignoredEntryNames(in: projectRoot, entryNames: buildOutputNames)
+            return try matches.map { match in
+                if let tracked = try Self.trackedExclusion(trackedCounts[match.name]) { return tracked }
+                if match.rule.tier == .buildOutputs, !ignoredNames.contains(match.name) {
+                    return GeneratedItemExclusion(code: .notIgnoredByGit, message: "Not listed in .gitignore — it may contain source files.")
+                }
+                return nil
             }
         }
+    }
 
-        let trackedCounts = try gitProvider.trackedFileCounts(in: projectRoot, entryNames: matches.map(\.name))
-        let buildOutputNames = matches.filter { $0.rule.tier == .buildOutputs }.map(\.name)
-        let ignoredNames = buildOutputNames.isEmpty
-            ? []
-            : try gitProvider.ignoredEntryNames(in: projectRoot, entryNames: buildOutputNames)
-
-        return try matches.map { match in
-            guard let trackedCount = trackedCounts[match.name] else { throw MissingGitAnswer() }
-            if trackedCount > 0 {
-                let files = trackedCount == 1 ? "file" : "files"
-                return GeneratedItemExclusion(code: .trackedByGit, message: "Contains \(trackedCount) \(files) tracked by Git.")
-            }
-            if match.rule.tier == .buildOutputs, !ignoredNames.contains(match.name) {
-                return GeneratedItemExclusion(code: .notIgnoredByGit, message: "Not listed in .gitignore — it may contain source files.")
-            }
-            return nil
-        }
+    /// `.trackedByGit` when Git tracks files beneath the entry; throws when Git gave no count for it.
+    private static func trackedExclusion(_ trackedCount: Int?) throws -> GeneratedItemExclusion? {
+        guard let trackedCount else { throw MissingGitAnswer() }
+        guard trackedCount > 0 else { return nil }
+        let files = trackedCount == 1 ? "file" : "files"
+        return GeneratedItemExclusion(code: .trackedByGit, message: "Contains \(trackedCount) \(files) tracked by Git.")
     }
 
     // MARK: - Unverified

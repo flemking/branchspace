@@ -73,6 +73,51 @@ struct GeneratedDataClassifierTests {
     }
 }
 
+extension GeneratedDataClassifierTests {
+    @Test("inside a working tree but below its top level, tracked folders are still excluded")
+    func trackedContentBelowTopLevelIsExcluded() throws {
+        let project = try TemporaryProject(directories: ["node_modules", ".next", "dist"])
+        defer { project.remove() }
+
+        let items = try GeneratedDataClassifier(
+            projectRoot: project.root,
+            gitProvider: StubGitTracking(location: .insideWorkingTree, tracked: ["node_modules": 2], ignored: ["dist"])
+        ).classifyProject()
+        let byName = Dictionary(uniqueKeysWithValues: items.map { ($0.relativePath, $0) })
+
+        #expect(byName["node_modules"]?.exclusion == GeneratedItemExclusion(code: .trackedByGit, message: "Contains 2 files tracked by Git."))
+        #expect(byName[".next"]?.isEligible == true)
+        #expect(byName["dist"]?.exclusion?.code == .notIgnoredByGit)
+
+        let failing = try GeneratedDataClassifier(
+            projectRoot: project.root,
+            gitProvider: StubGitTracking(location: .insideWorkingTree, failingAt: .trackedFiles)
+        ).classifyProject()
+        #expect(failing.count == 3)
+        #expect(failing.allSatisfy { $0.exclusion?.code == .unverified })
+    }
+
+    @Test("a generated folder with contents that can't be read is unverified")
+    func unreadableContentsAreUnverified() throws {
+        let project = try TemporaryProject(directories: ["node_modules/locked", ".turbo"])
+        let locked = project.root.appendingPathComponent("node_modules/locked")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+            project.remove()
+        }
+
+        let items = try GeneratedDataClassifier(projectRoot: project.root, gitProvider: StubGitTracking()).classifyProject()
+        let byName = Dictionary(uniqueKeysWithValues: items.map { ($0.relativePath, $0) })
+
+        #expect(byName["node_modules"]?.exclusion == GeneratedItemExclusion(
+            code: .unverified,
+            message: "Couldn't read everything inside this folder."
+        ))
+        #expect(byName[".turbo"]?.isEligible == true)
+    }
+}
+
 /// A `GitTrackingProviding` double with fixed answers, optionally failing at one stage.
 struct StubGitTracking: GitTrackingProviding {
     enum Stage: CaseIterable, Sendable {
@@ -85,21 +130,21 @@ struct StubGitTracking: GitTrackingProviding {
         var errorDescription: String? { "Git timed out." }
     }
 
-    var isRoot = true
+    var location: WorkingTreeLocation
     var tracked: [String: Int] = [:]
     var ignored: Set<String> = []
     var failingAt: Stage?
 
-    init(isRoot: Bool = true, tracked: [String: Int] = [:], ignored: Set<String> = [], failingAt: Stage? = nil) {
-        self.isRoot = isRoot
+    init(location: WorkingTreeLocation = .topLevel, tracked: [String: Int] = [:], ignored: Set<String> = [], failingAt: Stage? = nil) {
+        self.location = location
         self.tracked = tracked
         self.ignored = ignored
         self.failingAt = failingAt
     }
 
-    func isWorkingTreeRoot(_ directory: URL) throws -> Bool {
+    func workingTreeLocation(of directory: URL) throws -> WorkingTreeLocation {
         if failingAt == .workingTreeRoot { throw Failure() }
-        return isRoot
+        return location
     }
 
     func trackedFileCounts(in workingTree: URL, entryNames: [String]) throws -> [String: Int] {

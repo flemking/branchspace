@@ -3,6 +3,7 @@ import Testing
 import BranchSpaceTestSupport
 @testable import ScannerCore
 @testable import BranchSpaceModels
+import SafetyEngine
 
 @Suite("Generated data in Git projects")
 struct GeneratedDataScanTests {
@@ -164,6 +165,34 @@ struct GeneratedDataScanTests {
         #expect(item.bytes < 512 * 1_024)
         #expect(!project.generatedItems.contains { $0.relativePath.hasPrefix("packages") })
         #expect(project.generatedPaths.map(\.lastPathComponent) == ["node_modules"])
+    }
+
+    @Test("a project below a repository's top level never qualifies tracked dependencies")
+    func trackedDependenciesBelowTopLevelAreExcluded() throws {
+        for tracksDependencies in [true, false] {
+            let root = try canonicalTemporaryDirectory("branchspace-subproject")
+            defer { try? FileManager.default.removeItem(at: root) }
+            try ShellGitRepository.create(at: root)
+            let project = root.appendingPathComponent("sub", isDirectory: true)
+            try ShellGitRepository.write("package.json", text: "{}", in: project)
+            try ShellGitRepository.write("node_modules/pkg/index.js", in: project)
+            if tracksDependencies {
+                try ShellGitRepository.commit(["sub/node_modules/pkg/index.js"], at: root)
+            }
+
+            #expect(try GitCLITrackingProvider().workingTreeLocation(of: project) == .insideWorkingTree)
+            let items = GeneratedDataClassifier(projectRoot: project, gitProvider: GitCLITrackingProvider())
+                .classify(entries: [project.appendingPathComponent("node_modules")], allocatedBytesByName: [:], nestedRepositoryNames: [], unreadableEntryNames: [])
+            let nodeModules = try #require(items.first)
+            if tracksDependencies {
+                #expect(nodeModules.exclusion == GeneratedItemExclusion(code: .trackedByGit, message: "Contains 1 file tracked by Git."))
+            } else {
+                #expect(nodeModules.isEligible)
+            }
+
+            let scanned = try #require(try ProjectScanner().scan(root: project).projects.first)
+            #expect(scanned.generatedPaths.isEmpty == tracksDependencies)
+        }
     }
 
     // MARK: - Fixtures

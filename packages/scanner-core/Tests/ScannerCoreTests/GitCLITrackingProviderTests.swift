@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import BranchSpaceTestSupport
 @testable import ScannerCore
+import SafetyEngine
 
 @Suite("Git tracking provider")
 struct GitCLITrackingProviderTests {
@@ -17,6 +18,8 @@ struct GitCLITrackingProviderTests {
         let provider = GitCLITrackingProvider()
         #expect(try provider.isWorkingTreeRoot(root))
         #expect(try provider.isWorkingTreeRoot(root.appendingPathComponent("src")) == false)
+        #expect(try provider.workingTreeLocation(of: root) == .topLevel)
+        #expect(try provider.workingTreeLocation(of: root.appendingPathComponent("src")) == .insideWorkingTree)
     }
 
     @Test("a folder outside any repository is not a working-tree root")
@@ -27,6 +30,7 @@ struct GitCLITrackingProviderTests {
         defer { try? FileManager.default.removeItem(at: folder) }
 
         #expect(try GitCLITrackingProvider().isWorkingTreeRoot(folder) == false)
+        #expect(try GitCLITrackingProvider().workingTreeLocation(of: folder) == .notInRepository)
     }
 
     @Test("tracked counts and ignore rules come from one Git call each")

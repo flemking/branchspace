@@ -67,4 +67,31 @@ struct StorageGeneratedFolderTests {
         #expect((measurement.generatedAllocatedBytes["packages"] ?? 0) >= 512 * 1_024)
         #expect(measurement.nestedRepositoryNames.isEmpty)
     }
+
+    @Test("folders the walk can't read are recorded against their top-level entry")
+    func recordsUnreadableFolders() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-unreadable-\(UUID().uuidString)")
+        let locked = root.appendingPathComponent("tmp/locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("dist"), withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let measurement = try StorageMeasurer().measure(root: root)
+
+        #expect(measurement.unreadableEntryNames == ["tmp"])
+    }
+
+    @Test("repository metadata is recognized whatever its case")
+    func gitMetadataNameIsCaseInsensitive() {
+        #expect(StorageMeasurer.isGitMetadataName(".git"))
+        #expect(StorageMeasurer.isGitMetadataName(".GIT"))
+        #expect(StorageMeasurer.isGitMetadataName(".Git"))
+        #expect(!StorageMeasurer.isGitMetadataName(".github"))
+        #expect(!StorageMeasurer.isGitMetadataName("git"))
+    }
 }

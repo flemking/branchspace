@@ -13,15 +13,15 @@ public struct GitCLITrackingProvider: GitTrackingProviding {
         self.runner = runner
     }
 
-    public func isWorkingTreeRoot(_ directory: URL) throws -> Bool {
+    public func workingTreeLocation(of directory: URL) throws -> WorkingTreeLocation {
         let result = try runner.execute(["rev-parse", "--show-toplevel"], at: directory)
         if result.status == 128, result.stderr.contains("not a git repository") {
             // A folder with its own `.git` that Git rejects (a broken worktree link, say) may still hold tracked
-            // files, so only a folder without one is known not to be a working-tree root.
+            // files, so only a folder without one is known not to be under Git.
             guard !Self.hasGitEntry(directory) else {
                 throw Self.failure(result, fallback: "Git couldn't read this folder's repository.")
             }
-            return false
+            return .notInRepository
         }
         guard result.status == 0 else {
             throw Self.failure(result, fallback: "Git couldn't locate this folder's repository.")
@@ -35,15 +35,16 @@ public struct GitCLITrackingProvider: GitTrackingProviding {
         else {
             throw GitEngineError.commandFailed("Git reported a repository location BranchSpace couldn’t resolve.")
         }
-        return reportedRoot == directoryPath
+        return reportedRoot == directoryPath ? .topLevel : .insideWorkingTree
     }
 
-    public func trackedFileCounts(in workingTree: URL, entryNames: [String]) throws -> [String: Int] {
+    public func trackedFileCounts(in directory: URL, entryNames: [String]) throws -> [String: Int] {
         guard !entryNames.isEmpty else { return [:] }
+        // Pathspecs and output are relative to `directory`, which may be a subfolder of the working tree.
         // `literal` so names are never globs; `icase` so a folder whose case differs from the index (possible on
         // case-insensitive volumes) still matches its tracked files.
         let pathspecs = entryNames.map { ":(literal,icase)" + $0 }
-        let result = try runner.execute(["ls-files", "-z", "--full-name", "--"] + pathspecs, at: workingTree)
+        let result = try runner.execute(["ls-files", "-z", "--"] + pathspecs, at: directory)
         guard result.status == 0 else {
             throw Self.failure(result, fallback: "Git couldn’t list the tracked files.")
         }
@@ -64,7 +65,7 @@ public struct GitCLITrackingProvider: GitTrackingProviding {
 
     // MARK: - Parsing
 
-    /// Counts NUL-separated repository paths by their first component. Names match case-insensitively, so a
+    /// Counts NUL-separated paths (relative to the queried folder) by their first component. Names match case-insensitively, so a
     /// tracked file is never missed because of case; counting it for a same-named sibling only excludes more.
     static func trackedFileCounts(fromNULSeparatedPaths output: String, entryNames: [String]) -> [String: Int] {
         var counts: [String: Int] = [:]

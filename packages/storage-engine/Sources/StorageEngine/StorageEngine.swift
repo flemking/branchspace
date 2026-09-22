@@ -10,6 +10,9 @@ public struct StorageMeasurement: Equatable, Sendable {
     /// Lowercased names of top-level entries that contain a `.git` file or folder somewhere beneath them — a nested
     /// repository or linked worktree. The measured root's own `.git` is not counted.
     public let nestedRepositoryNames: Set<String>
+    /// Lowercased names of top-level entries with something beneath them the walk couldn't read (or that couldn't
+    /// be read themselves). What wasn't seen can't be vouched for, including a nested repository.
+    public let unreadableEntryNames: Set<String>
 
     public init(
         logicalBytes: UInt64,
@@ -17,7 +20,8 @@ public struct StorageMeasurement: Equatable, Sendable {
         hardLinkCount: Int,
         allocatedSizeWasUnavailable: Bool,
         generatedAllocatedBytes: [String: UInt64] = [:],
-        nestedRepositoryNames: Set<String> = []
+        nestedRepositoryNames: Set<String> = [],
+        unreadableEntryNames: Set<String> = []
     ) {
         self.logicalBytes = logicalBytes
         self.uniqueAllocatedBytes = uniqueAllocatedBytes
@@ -25,6 +29,7 @@ public struct StorageMeasurement: Equatable, Sendable {
         self.allocatedSizeWasUnavailable = allocatedSizeWasUnavailable
         self.generatedAllocatedBytes = generatedAllocatedBytes
         self.nestedRepositoryNames = nestedRepositoryNames
+        self.unreadableEntryNames = unreadableEntryNames
     }
 
     public var estimate: StorageEstimate {
@@ -51,7 +56,16 @@ public struct StorageMeasurer: Sendable {
             .totalFileAllocatedSizeKey,
             .fileResourceIdentifierKey
         ]
-        let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [])
+        let unreadable = UnreadableEntries()
+        let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: Array(keys),
+            options: []
+        ) { [self] url, _ in
+            // Without a handler the enumerator skips unreadable folders silently; record them and keep walking.
+            if let name = topLevelEntryName(of: url, root: root) { unreadable.names.insert(name) }
+            return true
+        }
         var logicalBytes: UInt64 = 0
         var uniqueAllocatedBytes: UInt64 = 0
         var hardLinkCount = 0
@@ -62,7 +76,7 @@ public struct StorageMeasurer: Sendable {
 
         while let item = enumerator?.nextObject() as? URL {
             let values = try item.resourceValues(forKeys: keys)
-            if item.lastPathComponent == ".git", let topLevelName = nestedRepositoryOwner(of: item, root: root) {
+            if Self.isGitMetadataName(item.lastPathComponent), let topLevelName = nestedRepositoryOwner(of: item, root: root) {
                 nestedRepositoryNames.insert(topLevelName)
             }
             if values.isDirectory == true, values.isSymbolicLink == true {
@@ -106,8 +120,23 @@ public struct StorageMeasurer: Sendable {
             hardLinkCount: hardLinkCount,
             allocatedSizeWasUnavailable: allocatedSizeWasUnavailable,
             generatedAllocatedBytes: generatedAllocatedBytes,
-            nestedRepositoryNames: nestedRepositoryNames
+            nestedRepositoryNames: nestedRepositoryNames,
+            unreadableEntryNames: unreadable.names
         )
+    }
+
+    /// True for `.git` in any case: on a case-insensitive volume `.GIT` is a working repository too.
+    static func isGitMetadataName(_ name: String) -> Bool {
+        name.lowercased() == ".git"
+    }
+
+    /// The lowercased top-level entry of `root` that contains (or is) `url`; nil for `root` itself or outside it.
+    private func topLevelEntryName(of url: URL, root: URL) -> String? {
+        let rootComponents = root.standardizedFileURL.pathComponents
+        let components = url.standardizedFileURL.pathComponents
+        guard components.count > rootComponents.count,
+              Array(components.prefix(rootComponents.count)) == rootComponents else { return nil }
+        return components[rootComponents.count].lowercased()
     }
 
     /// The lowercased top-level entry holding `gitEntry`, when it sits at least one level below that entry
@@ -127,4 +156,10 @@ public struct StorageMeasurer: Sendable {
               Array(fileComponents.prefix(rootComponents.count)) == rootComponents else { return nil }
         return fileComponents[rootComponents.count].lowercased()
     }
+}
+
+/// Top-level entries the enumerator's error handler reported. The handler runs synchronously on the walking thread
+/// during `nextObject()`, so every access happens on that one thread.
+private final class UnreadableEntries {
+    var names = Set<String>()
 }
