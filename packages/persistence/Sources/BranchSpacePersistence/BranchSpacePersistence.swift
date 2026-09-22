@@ -14,6 +14,12 @@ public enum PersistenceError: Error, LocalizedError, Sendable {
     }
 }
 
+/// Internal signal that a single-shot lock acquisition (one the busy handler doesn't cover) returned
+/// `SQLITE_BUSY`, so the caller can retry it itself. Never escapes `SQLiteStore`.
+private struct SQLiteBusyError: Error {
+    let message: String
+}
+
 public final class SQLiteStore: @unchecked Sendable {
     private var database: OpaquePointer?
 
@@ -396,15 +402,58 @@ public final class SQLiteStore: @unchecked Sendable {
 
     // MARK: - Open sequence
 
+    /// `PRAGMA journal_mode=WAL` has to acquire an exclusive lock to convert the journal, and — unlike
+    /// ordinary statement execution — that lock attempt is a single shot: it does not go through the
+    /// busy-handler retry loop that `sqlite3_busy_timeout` installs, so it can return `SQLITE_BUSY`
+    /// ("database is locked") immediately even though the timeout is already set, whenever another
+    /// connection is mid-open on the same brand-new file (the exact race a first launch of the app and the
+    /// CLI can hit). Confirmed by instrumenting every step of the open sequence and looping the concurrent-
+    /// open scenario under load: 100% of the reproduced failures were `SQLITE_BUSY` from this one PRAGMA,
+    /// never the chmod, `CREATE TABLE schema_version`, or the `BEGIN IMMEDIATE` migration transaction (all
+    /// ordinary statements, which the busy handler already covers). So this retries the PRAGMA itself with
+    /// a short bounded backoff, budgeted to roughly the same 5s window as the busy timeout.
     private func enableWriteAheadLogging() throws {
+        let deadline = Date().addingTimeInterval(5.0)
+        var attempt = 0
+        while true {
+            do {
+                try attemptEnableWriteAheadLogging()
+                return
+            } catch let busy as SQLiteBusyError {
+                guard Date() < deadline else {
+                    throw PersistenceError.openFailed("could not switch storage to WAL journal mode: \(busy.message)")
+                }
+                attempt += 1
+                // Short, capped backoff: fast enough that a handful of retries fit comfortably inside the
+                // 5s budget, with a little growth so repeated contention doesn't hammer the lock.
+                Thread.sleep(forTimeInterval: min(0.01 * Double(attempt), 0.1))
+            }
+        }
+    }
+
+    private func attemptEnableWriteAheadLogging() throws {
         var statement: OpaquePointer?
-        try prepare("PRAGMA journal_mode=WAL;", statement: &statement)
+        let prepareResult = sqlite3_prepare_v2(database, "PRAGMA journal_mode=WAL;", -1, &statement, nil)
+        guard prepareResult == SQLITE_OK else {
+            defer { sqlite3_finalize(statement) }
+            if prepareResult & 0xff == SQLITE_BUSY { throw SQLiteBusyError(message: currentErrorMessage()) }
+            throw statementError()
+        }
         defer { sqlite3_finalize(statement) }
-        guard sqlite3_step(statement) == SQLITE_ROW else { throw statementError() }
+
+        let stepResult = sqlite3_step(statement)
+        guard stepResult == SQLITE_ROW else {
+            if stepResult & 0xff == SQLITE_BUSY { throw SQLiteBusyError(message: currentErrorMessage()) }
+            throw statementError()
+        }
         let mode = string(column: 0, statement: statement)
         guard mode.lowercased() == "wal" else {
             throw PersistenceError.openFailed("could not switch storage to WAL journal mode (got \"\(mode)\")")
         }
+    }
+
+    private func currentErrorMessage() -> String {
+        database.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
     }
 
     // MARK: - Migrations

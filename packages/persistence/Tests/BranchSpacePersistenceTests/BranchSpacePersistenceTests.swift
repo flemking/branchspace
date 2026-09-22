@@ -173,28 +173,35 @@ struct BranchSpacePersistenceTests {
 
     @Test("two stores opening the same brand-new database file concurrently both succeed at version 3")
     func concurrentFreshOpensBothSucceed() throws {
-        let url = temporaryDatabaseURL()
-        defer { try? FileManager.default.removeItem(at: url) }
-        // `url` does not exist yet: both opens race to create the file and run the v1→v3 migration DDL.
+        // Looped rather than a single shot: this exercises `enableWriteAheadLogging`'s SQLITE_BUSY retry
+        // (PRAGMA journal_mode=WAL acquires its lock outside the busy handler that sqlite3_busy_timeout
+        // installs for ordinary statements, so a fresh-file race can hit SQLITE_BUSY immediately). A single
+        // iteration with 2 openers rarely reproduced the race in CI; this reliably did under load before
+        // the fix and stays fast (well under a second) after it.
+        for _ in 0..<20 {
+            let url = temporaryDatabaseURL()
+            defer { try? FileManager.default.removeItem(at: url) }
+            // `url` does not exist yet: all opens race to create the file and run the v1→v3 migration DDL.
 
-        let errorBox = ErrorBox()
-        let group = DispatchGroup()
+            let errorBox = ErrorBox()
+            let group = DispatchGroup()
 
-        for _ in 0..<2 {
-            group.enter()
-            DispatchQueue.global().async {
-                defer { group.leave() }
-                do {
-                    _ = try SQLiteStore(url: url)
-                } catch {
-                    errorBox.record(error)
+            for _ in 0..<4 {
+                group.enter()
+                DispatchQueue.global().async {
+                    defer { group.leave() }
+                    do {
+                        _ = try SQLiteStore(url: url)
+                    } catch {
+                        errorBox.record(error)
+                    }
                 }
             }
-        }
-        group.wait()
+            group.wait()
 
-        #expect(errorBox.errors.isEmpty)
-        #expect(try rawSchemaVersion(url) == 3)
+            #expect(errorBox.errors.isEmpty)
+            #expect(try rawSchemaVersion(url) == 3)
+        }
     }
 
     // MARK: - Receipt lifecycle
