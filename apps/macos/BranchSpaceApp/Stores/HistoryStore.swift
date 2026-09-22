@@ -1,4 +1,3 @@
-import Dispatch
 import Foundation
 import Observation
 import BranchSpaceModels
@@ -89,11 +88,10 @@ private actor HistoryDatabase {
     private func openIfNeeded() -> OpenOutcome {
         if let openOutcome { return openOutcome }
 
-        #if DEBUG
         // Canary for the main-actor bug this type fixes: `openIfNeeded()` only ever runs here, reached by
-        // `await`ing an actor-isolated method, so it must never run on the main thread/queue.
-        dispatchPrecondition(condition: .notOnQueue(.main))
-        #endif
+        // `await`ing an actor-isolated method, so it must never run on the main thread/queue. The app turns this
+        // check on at launch in DEBUG builds; release builds skip it.
+        ThreadDiagnostics.assertOffMain("HistoryDatabase.openIfNeeded")
 
         let outcome: OpenOutcome
         do {

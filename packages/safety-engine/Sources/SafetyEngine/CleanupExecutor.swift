@@ -188,6 +188,7 @@ public struct CleanupExecutor: Sendable {
 
         var results: [CandidateResult] = []
         for (ordinal, candidate) in plan.candidates.enumerated() {
+            ThreadDiagnostics.assertOffMain("CleanupExecutor.execute file operation")
             let result = CandidateResult(
                 path: candidate.path.path,
                 outcome: await outcome(for: candidate, mode: plan.mode, policy: policy, hooks: hooks)

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import BranchSpaceModels
 
 /// A running process whose working directory lies inside a project.
 public struct ProcessUsage: Sendable, Equatable {
@@ -51,6 +52,7 @@ public struct ProcessUsageDetector: Sendable {
     ///
     /// The result holds an entry for every root, keyed by the URL exactly as passed in.
     public func usage(for projectRoots: [URL]) -> [URL: ProjectUsage] {
+        ThreadDiagnostics.assertOffMain("ProcessUsageDetector.usage(for:)")
         guard !projectRoots.isEmpty else { return [:] }
         let excluded = ProcessAncestry.selfAndAncestors(of: ownPID) { source.parentPID(of: $0) }
 

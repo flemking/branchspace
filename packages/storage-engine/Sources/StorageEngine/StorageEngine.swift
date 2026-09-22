@@ -50,6 +50,7 @@ public struct StorageMeasurer: Sendable {
     /// Walks `root` and totals its storage. `isCancelled` is checked for every entry; once it returns true the walk
     /// throws `CancellationError`. System and personal folders on the `ScanSkipList` are never walked.
     public func measure(root: URL, isCancelled: @Sendable () -> Bool = { false }) throws -> StorageMeasurement {
+        ThreadDiagnostics.assertOffMain("StorageMeasurer.measure")
         let keys: Set<URLResourceKey> = [
             .isDirectoryKey,
             .isSymbolicLinkKey,

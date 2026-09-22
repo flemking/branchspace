@@ -47,10 +47,12 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func save(receipt: CleanupReceipt) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.save")
         try writeReceipt(receipt, allowReplacingExisting: true)
     }
 
     public func receipts() throws -> [CleanupReceipt] {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.receipts")
         var statement: OpaquePointer?
         try prepare("""
         SELECT id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name
@@ -98,12 +100,14 @@ public final class SQLiteStore: @unchecked Sendable {
     /// as given by the caller (normally `.planned`). Fails if a receipt with this id already exists,
     /// rather than silently replacing it.
     public func insertPlannedReceipt(_ receipt: CleanupReceipt) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.insertPlannedReceipt")
         try writeReceipt(receipt, allowReplacingExisting: false)
     }
 
     /// Records the outcome of one candidate. Idempotent per `(receiptID, ordinal)`: appending the same
     /// ordinal again replaces that row. Fails if `receiptID` doesn't name an existing receipt.
     public func appendResult(receiptID: String, ordinal: Int, result: CandidateResult) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.appendResult")
         try inTransaction {
             guard try receiptExists(receiptID) else {
                 throw PersistenceError.statementFailed("cannot append a result for unknown receipt \(receiptID)")
@@ -116,6 +120,7 @@ public final class SQLiteStore: @unchecked Sendable {
     /// partially, or not at all). Leaves names and recorded results untouched. Fails if `id` doesn't name
     /// an existing receipt.
     public func finalizeReceipt(id: String, status: CleanupStatus, paths: [String], estimatedBytes: UInt64) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.finalizeReceipt")
         let sql = """
         UPDATE cleanup_receipts
         SET status = ?, paths_json = ?, estimated_bytes = ?
@@ -138,6 +143,7 @@ public final class SQLiteStore: @unchecked Sendable {
 
     /// Saves (or replaces) the cached scan payload for a root, keyed by its standardized path.
     public func saveScanCache(root: URL, version: Int, savedAt: Date, payload: Data) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.saveScanCache")
         let sql = "INSERT OR REPLACE INTO scan_cache (root, version, saved_at, payload) VALUES (?, ?, ?, ?)"
         var statement: OpaquePointer?
         try prepare(sql, statement: &statement)
@@ -161,6 +167,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func scanCache(root: URL) throws -> ScanCacheRecord? {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.scanCache")
         var statement: OpaquePointer?
         try prepare("SELECT root, version, saved_at, payload FROM scan_cache WHERE root = ?", statement: &statement)
         defer { sqlite3_finalize(statement) }
@@ -181,6 +188,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func save(scan: ScanSnapshot) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.save")
         let sql = """
         INSERT OR REPLACE INTO scans
         (id, root, scanned_at, project_count, repository_count, payload)
@@ -203,6 +211,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func scans() throws -> [ScanSnapshot] {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.scans")
         var statement: OpaquePointer?
         try prepare("SELECT id, root, scanned_at, project_count, repository_count, payload FROM scans ORDER BY scanned_at DESC", statement: &statement)
         defer { sqlite3_finalize(statement) }
@@ -225,6 +234,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func save(manifest: CleanupManifest) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.save")
         let sql = """
         INSERT OR REPLACE INTO cleanup_manifests
         (id, receipt_id, project_id, created_at, paths_json)
@@ -242,6 +252,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func manifests() throws -> [CleanupManifest] {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.manifests")
         var statement: OpaquePointer?
         try prepare("SELECT id, receipt_id, project_id, created_at, paths_json FROM cleanup_manifests ORDER BY created_at DESC", statement: &statement)
         defer { sqlite3_finalize(statement) }
@@ -261,6 +272,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func save(rule: SafetyRuleRecord) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.save")
         let sql = """
         INSERT OR REPLACE INTO safety_rules
         (id, name, generated_names_json, created_at, enabled)
@@ -278,6 +290,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func rules() throws -> [SafetyRuleRecord] {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.rules")
         var statement: OpaquePointer?
         try prepare("SELECT id, name, generated_names_json, created_at, enabled FROM safety_rules ORDER BY created_at DESC", statement: &statement)
         defer { sqlite3_finalize(statement) }
@@ -296,6 +309,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func save(schedule: ScanScheduleRecord) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.save")
         let sql = """
         INSERT OR REPLACE INTO scan_schedules
         (id, root, interval_seconds, enabled, created_at)
@@ -313,6 +327,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func schedules() throws -> [ScanScheduleRecord] {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.schedules")
         var statement: OpaquePointer?
         try prepare("SELECT id, root, interval_seconds, enabled, created_at FROM scan_schedules ORDER BY created_at DESC", statement: &statement)
         defer { sqlite3_finalize(statement) }
@@ -331,6 +346,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func save(entitlement: OfflineEntitlementRecord) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.save")
         let sql = """
         INSERT OR REPLACE INTO offline_entitlements
         (id, payload, verified_at)
@@ -346,6 +362,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func entitlements() throws -> [OfflineEntitlementRecord] {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.entitlements")
         var statement: OpaquePointer?
         try prepare("SELECT id, payload, verified_at FROM offline_entitlements ORDER BY verified_at DESC", statement: &statement)
         defer { sqlite3_finalize(statement) }

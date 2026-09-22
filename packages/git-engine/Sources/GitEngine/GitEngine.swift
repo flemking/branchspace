@@ -1,4 +1,5 @@
 import Foundation
+import BranchSpaceModels
 
 public enum GitEngineError: Error, LocalizedError, Sendable, Equatable {
     case executableUnavailable
@@ -59,6 +60,7 @@ public struct GitCommandRunner: Sendable {
     /// Throws only when Git cannot answer at all: it is not installed, cannot be launched, exceeds `timeout`,
     /// or prints output that is not UTF-8. A non-zero exit status is returned for the caller to interpret.
     public func execute(_ arguments: [String], at directory: URL, timeout: TimeInterval = 20) throws -> GitResult {
+        ThreadDiagnostics.assertOffMain("GitCommandRunner.execute")
         switch program {
         case .custom(let executableURL):
             let command = ([executableURL.lastPathComponent] + arguments).joined(separator: " ")

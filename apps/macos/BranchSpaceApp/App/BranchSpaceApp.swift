@@ -1,8 +1,18 @@
 import SwiftUI
+import BranchSpaceModels
 
 @main
 struct BranchSpaceApp: App {
     @State private var model = AppModel()
+
+    init() {
+        #if DEBUG
+        // The engines must never run on the main thread in the app. The CLI runs them on its main thread, so the
+        // check stays off there; only the app turns it on.
+        ThreadDiagnostics.isOffMainCheckEnabled = true
+        MainThreadWatchdog.shared.start()
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup("BranchSpace", id: "main") {
