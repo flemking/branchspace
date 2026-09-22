@@ -36,7 +36,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ScannerCoreTests",
-            dependencies: ["ScannerCore", "BranchSpaceModels", "GitEngine", "BranchSpaceTestSupport"],
+            dependencies: ["ScannerCore", "BranchSpaceModels", "GitEngine", "StorageEngine", "SafetyEngine", "BranchSpaceTestSupport"],
             path: "packages/scanner-core/Tests/ScannerCoreTests"
         ),
         .target(
@@ -114,13 +114,13 @@ let package = Package(
         ),
         .executableTarget(
             name: "BranchSpaceApp",
-            dependencies: ["ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices"],
+            dependencies: ["BranchSpaceModels", "GitEngine", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices"],
             path: "apps/macos/BranchSpaceApp",
             exclude: ["Info.plist", "BranchSpaceApp.entitlements", "Resources"]
         ),
         .testTarget(
             name: "BranchSpaceAppTests",
-            dependencies: ["BranchSpaceApp", "BranchSpaceModels", "ScannerCore", "BranchSpacePersistence", "ProServices"],
+            dependencies: ["BranchSpaceApp", "BranchSpaceModels", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices"],
             path: "apps/macos/BranchSpaceAppTests"
         ),
         .executableTarget(
