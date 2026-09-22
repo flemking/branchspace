@@ -78,7 +78,7 @@ struct WorktreesView: View {
                 .padding(.bottom, presentation == .compact ? 16 : 26)
             }
         }
-        .navigationTitle("")
+        .navigationTitle("Worktrees")
         .searchable(text: $query, placement: .toolbar, prompt: "Search repositories and branches")
         .onChange(of: model.projects) { _, projects in
             let availableIDs = Set(projects.map(\.id))
@@ -176,15 +176,10 @@ struct WorktreesView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if visibleProjects.isEmpty {
-                BranchSpaceEmptyState(
-                    title: query.isEmpty ? "No projects found" : "No matching worktrees",
-                    detail: query.isEmpty
-                        ? "Choose a focused folder containing Git repositories or JavaScript projects."
-                        : "Try a repository name, branch, or folder path.",
-                    systemImage: query.isEmpty ? "folder.badge.questionmark" : "magnifyingglass",
-                    actionTitle: query.isEmpty ? "Choose another folder" : "Clear search",
-                    action: query.isEmpty ? { model.chooseRoot() } : { query = "" }
-                )
+                emptyState(for: WorktreesEmptyState.resolve(
+                    queryIsEmpty: query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    filter: filter
+                ))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 projectList(presentation: presentation)
@@ -192,6 +187,36 @@ struct WorktreesView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.regularMaterial)
+    }
+
+    @ViewBuilder
+    private func emptyState(for state: WorktreesEmptyState) -> some View {
+        switch state {
+        case .trulyEmpty:
+            BranchSpaceEmptyState(
+                title: "No projects found",
+                detail: "Choose a focused folder containing Git repositories or JavaScript projects.",
+                systemImage: "folder.badge.questionmark",
+                actionTitle: "Choose another folder",
+                action: { model.chooseRoot() }
+            )
+        case .searchEmpty:
+            BranchSpaceEmptyState(
+                title: "No matching worktrees",
+                detail: "Try a repository name, branch, or folder path.",
+                systemImage: "magnifyingglass",
+                actionTitle: "Clear search",
+                action: { query = "" }
+            )
+        case .filteredEmpty(let hiddenFilter):
+            BranchSpaceEmptyState(
+                title: "No \(hiddenFilter.rawValue) worktrees",
+                detail: "Try a different filter.",
+                systemImage: "line.3.horizontal.decrease.circle",
+                actionTitle: "Show All",
+                action: { filter = .all }
+            )
+        }
     }
 
     private func projectList(presentation: WorktreesPresentation) -> some View {
@@ -550,7 +575,9 @@ private struct WorktreeListToolbar: View {
     }
 }
 
-private enum WorktreeFilter: String, CaseIterable, Identifiable {
+/// Not `private`: `WorktreesEmptyState` carries one as an associated value, and both are exercised directly by
+/// `BranchSpaceAppTests`.
+enum WorktreeFilter: String, CaseIterable, Identifiable {
     case all
     case active
     case recent
@@ -577,6 +604,20 @@ private enum WorktreeFilter: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which empty state Worktrees shows when nothing is visible. A pure decision, kept separate from the view so
+/// it can be tested directly: search explains itself and always wins; otherwise the `all` filter means there is
+/// truly nothing to show, and any other filter means the filter itself is hiding every project.
+enum WorktreesEmptyState: Equatable {
+    case trulyEmpty
+    case searchEmpty
+    case filteredEmpty(WorktreeFilter)
+
+    static func resolve(queryIsEmpty: Bool, filter: WorktreeFilter) -> Self {
+        guard queryIsEmpty else { return .searchEmpty }
+        return filter == .all ? .trulyEmpty : .filteredEmpty(filter)
+    }
+}
+
 private struct ProjectRow: View {
     let project: ProjectRecord
     let isSelected: Bool
@@ -585,6 +626,12 @@ private struct ProjectRow: View {
     let onClean: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
+
+    /// Branch, repository, state, and reclaimable size, combined into one VoiceOver announcement instead of
+    /// several separate `Text` fragments.
+    private var combinedLabel: String {
+        "\(project.branchName), \(project.repositoryName), \(project.state.displayName), \(branchSpaceFormatBytes(project.reclaimableBytes)) reclaimable"
+    }
 
     var body: some View {
         HStack(spacing: 9) {
@@ -599,30 +646,45 @@ private struct ProjectRow: View {
             .accessibilityLabel(isSelected ? "Deselect \(project.branchName)" : "Select \(project.branchName)")
             .help(isSelected ? "Deselect this worktree" : "Select this worktree")
 
-            Image(systemName: project.isGitWorktree ? "arrow.triangle.branch" : "folder")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(project.state == .dormant ? BranchSpacePalette.purple : BranchSpacePalette.blue)
-                .frame(width: 28, height: 28)
-                .background(BranchSpacePalette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            // The row's main area: a plain-style button, not a bare tap gesture, so it is reachable by Tab
+            // and activatable with Return, and never nests inside the checkbox or Clean buttons beside it.
+            Button(action: onSelect) {
+                HStack(spacing: 9) {
+                    Image(systemName: project.isGitWorktree ? "arrow.triangle.branch" : "folder")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(project.state == .dormant ? BranchSpacePalette.purple : BranchSpacePalette.blue)
+                        .frame(width: 28, height: 28)
+                        .background(BranchSpacePalette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(project.branchName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BranchSpacePalette.ink)
-                    .lineLimit(1)
-                HStack(spacing: 5) {
-                    Text(project.state.rawValue.capitalized)
-                    Text("·")
-                    Text(branchSpaceFormatBytes(project.reclaimableBytes))
-                    Text("·")
-                    Text(branchSpaceActivity(project.lastSourceActivity))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(project.branchName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BranchSpacePalette.ink)
+                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            Text(project.state.displayName)
+                            Text("·")
+                            Text(branchSpaceFormatBytes(project.reclaimableBytes))
+                            Text("·")
+                            Text(branchSpaceActivity(project.lastSourceActivity))
+                        }
+                        .font(.caption)
+                        .foregroundStyle(BranchSpacePalette.muted)
+                        .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 5)
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BranchSpacePalette.muted.opacity(isHovering ? 0.95 : 0.35))
+                        .offset(x: isHovering && !reduceMotion ? 2 : 0)
                 }
-                .font(.caption)
-                .foregroundStyle(BranchSpacePalette.muted)
-                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-
-            Spacer(minLength: 5)
+            .buttonStyle(.plain)
+            .accessibilityLabel(combinedLabel)
 
             ViewThatFits(in: .horizontal) {
                 Button(action: onClean) {
@@ -642,11 +704,6 @@ private struct ProjectRow: View {
             }
             .accessibilityLabel("Review cleanup for \(project.branchName)")
             .help("Review cleanup for this worktree")
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(BranchSpacePalette.muted.opacity(isHovering ? 0.95 : 0.35))
-                .offset(x: isHovering && !reduceMotion ? 2 : 0)
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 4)
@@ -654,8 +711,6 @@ private struct ProjectRow: View {
             isSelected ? BranchSpacePalette.purple.opacity(0.10) : .clear,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
         .onHover { hovering in
             withAnimation(reduceMotion ? nil : BranchSpaceMotion.hover) {
                 isHovering = hovering

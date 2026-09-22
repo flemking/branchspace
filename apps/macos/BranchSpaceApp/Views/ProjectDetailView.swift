@@ -367,9 +367,9 @@ private struct StateBadge: View {
 
     var body: some View {
         BranchSpaceStatusPill(
-            state.rawValue.capitalized,
-            tint: state == .dormant ? BranchSpacePalette.purple : BranchSpacePalette.teal,
-            systemImage: state == .dormant ? "moon.zzz.fill" : "bolt.fill"
+            state.displayName,
+            tint: state.badge.tint,
+            systemImage: state.badge.systemImage
         )
     }
 }

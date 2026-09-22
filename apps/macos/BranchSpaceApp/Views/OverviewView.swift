@@ -54,7 +54,7 @@ struct OverviewView: View {
             }
             .scrollIndicators(.hidden)
         }
-        .navigationTitle("")
+        .navigationTitle("Overview")
         .onAppear {
             if reduceMotion {
                 isVisible = true
@@ -548,12 +548,12 @@ private struct WorktreeTableRow: View {
                 .frame(width: 160, alignment: .leading)
                 .foregroundStyle(BranchSpacePalette.ink.opacity(0.76))
 
-                Text(project.state.rawValue.capitalized)
+                Text(project.state.displayName)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(project.state == .dormant ? BranchSpacePalette.purple : BranchSpacePalette.teal)
+                    .foregroundStyle(project.state.badge.tint)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
-                    .background((project.state == .dormant ? BranchSpacePalette.purple : BranchSpacePalette.teal).opacity(0.11), in: Capsule())
+                    .background(project.state.badge.tint.opacity(0.11), in: Capsule())
                     .frame(width: 92, alignment: .leading)
 
                 Text(activity)
