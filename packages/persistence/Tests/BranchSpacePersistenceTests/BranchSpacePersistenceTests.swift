@@ -171,6 +171,32 @@ struct BranchSpacePersistenceTests {
         #expect(errorBox.errors.isEmpty)
     }
 
+    @Test("two stores opening the same brand-new database file concurrently both succeed at version 3")
+    func concurrentFreshOpensBothSucceed() throws {
+        let url = temporaryDatabaseURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        // `url` does not exist yet: both opens race to create the file and run the v1→v3 migration DDL.
+
+        let errorBox = ErrorBox()
+        let group = DispatchGroup()
+
+        for _ in 0..<2 {
+            group.enter()
+            DispatchQueue.global().async {
+                defer { group.leave() }
+                do {
+                    _ = try SQLiteStore(url: url)
+                } catch {
+                    errorBox.record(error)
+                }
+            }
+        }
+        group.wait()
+
+        #expect(errorBox.errors.isEmpty)
+        #expect(try rawSchemaVersion(url) == 3)
+    }
+
     // MARK: - Receipt lifecycle
 
     @Test("receipt lifecycle: planned insert, appended results, and partial finalize round trip in order")
@@ -209,8 +235,23 @@ struct BranchSpacePersistenceTests {
                 outcome: .failed(message: "permission denied")
             )
         )
+        try store.appendResult(
+            receiptID: "receipt-lifecycle",
+            ordinal: 2,
+            result: CandidateResult(path: "/Projects/BranchSpace/build", outcome: .removed)
+        )
+        try store.appendResult(
+            receiptID: "receipt-lifecycle",
+            ordinal: 3,
+            result: CandidateResult(path: "/Projects/BranchSpace/.turbo", outcome: .skipped(reason: "A process is using this project."))
+        )
 
-        try store.finalizeReceipt(id: "receipt-lifecycle", status: .partial, paths: ["/Projects/BranchSpace/node_modules", "/Projects/BranchSpace/dist"], estimatedBytes: 2_048)
+        let finalPaths = [
+            "/Projects/BranchSpace/node_modules",
+            "/Projects/BranchSpace/dist",
+            "/Projects/BranchSpace/build"
+        ]
+        try store.finalizeReceipt(id: "receipt-lifecycle", status: .partial, paths: finalPaths, estimatedBytes: 4_096)
 
         let receipts = try store.receipts()
         #expect(receipts.count == 1)
@@ -218,7 +259,9 @@ struct BranchSpacePersistenceTests {
         #expect(receipt.status == .partial)
         #expect(receipt.repositoryName == "BranchSpace")
         #expect(receipt.branchName == "feature/x")
-        #expect(receipt.results.count == 2)
+        #expect(receipt.paths == finalPaths)
+        #expect(receipt.estimatedBytes == 4_096)
+        #expect(receipt.results.count == 4)
 
         #expect(receipt.results[0].path == "/Projects/BranchSpace/node_modules")
         guard case .trashed(let trashPath, let device, let inode) = receipt.results[0].outcome else {
@@ -235,6 +278,88 @@ struct BranchSpacePersistenceTests {
             return
         }
         #expect(message == "permission denied")
+
+        #expect(receipt.results[2].path == "/Projects/BranchSpace/build")
+        guard case .removed = receipt.results[2].outcome else {
+            Issue.record("expected removed outcome")
+            return
+        }
+
+        #expect(receipt.results[3].path == "/Projects/BranchSpace/.turbo")
+        guard case .skipped(let reason) = receipt.results[3].outcome else {
+            Issue.record("expected skipped outcome")
+            return
+        }
+        #expect(reason == "A process is using this project.")
+    }
+
+    @Test("finalizeReceipt and appendResult throw for an unknown receipt id")
+    func lifecycleThrowsForUnknownReceipt() throws {
+        let url = temporaryDatabaseURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = try SQLiteStore(url: url)
+
+        #expect(throws: (any Error).self) {
+            try store.finalizeReceipt(id: "no-such-receipt", status: .completed, paths: [], estimatedBytes: 0)
+        }
+        #expect(throws: (any Error).self) {
+            try store.appendResult(
+                receiptID: "no-such-receipt",
+                ordinal: 0,
+                result: CandidateResult(path: "/x", outcome: .removed)
+            )
+        }
+        #expect(try store.receipts().isEmpty)
+    }
+
+    @Test("insertPlannedReceipt never silently replaces an existing receipt, and a mid-sequence failure rolls back completely")
+    func insertPlannedReceiptRollsBackOnConflict() throws {
+        let url = temporaryDatabaseURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = try SQLiteStore(url: url)
+        let original = CleanupReceipt(
+            id: "dup-receipt",
+            projectID: "project-1",
+            mode: .trash,
+            createdAt: Date(timeIntervalSince1970: 400),
+            paths: ["/Projects/BranchSpace/node_modules"],
+            estimatedBytes: 512,
+            status: .planned,
+            wakeCommand: nil,
+            results: [CandidateResult(path: "/Projects/BranchSpace/node_modules", outcome: .removed)]
+        )
+        try store.insertPlannedReceipt(original)
+
+        // The row write (a plain INSERT, which fails on conflict) happens after the results replace inside
+        // the same transaction, so this exercises a genuine mid-sequence failure: the results table is
+        // already mutated (old row deleted, new rows inserted) when the later statement fails, and the
+        // whole transaction — including that earlier mutation — must roll back.
+        let conflicting = CleanupReceipt(
+            id: "dup-receipt",
+            projectID: "project-1",
+            mode: .trash,
+            createdAt: Date(timeIntervalSince1970: 401),
+            paths: ["/Projects/BranchSpace/dist"],
+            estimatedBytes: 999,
+            status: .planned,
+            wakeCommand: nil,
+            results: [
+                CandidateResult(path: "/Projects/BranchSpace/dist", outcome: .removed),
+                CandidateResult(path: "/Projects/BranchSpace/build", outcome: .removed)
+            ]
+        )
+        #expect(throws: (any Error).self) {
+            try store.insertPlannedReceipt(conflicting)
+        }
+
+        let receipts = try store.receipts()
+        #expect(receipts.count == 1)
+        let receipt = try #require(receipts.first)
+        #expect(receipt.estimatedBytes == 512)
+        #expect(receipt.paths == ["/Projects/BranchSpace/node_modules"])
+        #expect(receipt.results.map(\.path) == ["/Projects/BranchSpace/node_modules"])
     }
 
     // MARK: - Scan cache
@@ -258,6 +383,20 @@ struct BranchSpacePersistenceTests {
         #expect(second?.payload == Data("second".utf8))
 
         #expect(try rawRowCount(url, table: "scan_cache") == 1)
+    }
+
+    @Test("scan cache round-trips an empty payload without violating its NOT NULL column")
+    func scanCacheRoundTripsEmptyPayload() throws {
+        let url = temporaryDatabaseURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = try SQLiteStore(url: url)
+        let root = URL(fileURLWithPath: "/Projects/Empty")
+
+        try store.saveScanCache(root: root, version: 1, savedAt: Date(timeIntervalSince1970: 500), payload: Data())
+        let loaded = try store.scanCache(root: root)
+        #expect(loaded?.payload == Data())
+        #expect(loaded?.version == 1)
     }
 
     // MARK: - Test helpers

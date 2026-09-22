@@ -47,8 +47,7 @@ public final class SQLiteStore: @unchecked Sendable {
     }
 
     public func save(receipt: CleanupReceipt) throws {
-        try saveReceiptRow(receipt)
-        try replaceResults(receiptID: receipt.id, results: receipt.results)
+        try writeReceipt(receipt, allowReplacingExisting: true)
     }
 
     public func receipts() throws -> [CleanupReceipt] {
@@ -60,7 +59,8 @@ public final class SQLiteStore: @unchecked Sendable {
         defer { sqlite3_finalize(statement) }
 
         var values: [CleanupReceipt] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+        var stepResult = sqlite3_step(statement)
+        while stepResult == SQLITE_ROW {
             let id = string(column: 0, statement: statement)
             let projectID = string(column: 1, statement: statement)
             let mode = CleanupMode(rawValue: string(column: 2, statement: statement)) ?? .trash
@@ -86,27 +86,35 @@ public final class SQLiteStore: @unchecked Sendable {
                 branchName: branchName,
                 results: results
             ))
+            stepResult = sqlite3_step(statement)
         }
+        guard stepResult == SQLITE_DONE else { throw statementError() }
         return values
     }
 
     // MARK: - Receipt lifecycle
 
     /// Records a receipt before anything is trashed: names and results as given (normally empty), status
-    /// as given by the caller (normally `.planned`).
+    /// as given by the caller (normally `.planned`). Fails if a receipt with this id already exists,
+    /// rather than silently replacing it.
     public func insertPlannedReceipt(_ receipt: CleanupReceipt) throws {
-        try saveReceiptRow(receipt)
-        try replaceResults(receiptID: receipt.id, results: receipt.results)
+        try writeReceipt(receipt, allowReplacingExisting: false)
     }
 
     /// Records the outcome of one candidate. Idempotent per `(receiptID, ordinal)`: appending the same
-    /// ordinal again replaces that row.
+    /// ordinal again replaces that row. Fails if `receiptID` doesn't name an existing receipt.
     public func appendResult(receiptID: String, ordinal: Int, result: CandidateResult) throws {
-        try insertResultRow(receiptID: receiptID, ordinal: ordinal, result: result)
+        try inTransaction {
+            guard try receiptExists(receiptID) else {
+                throw PersistenceError.statementFailed("cannot append a result for unknown receipt \(receiptID)")
+            }
+            try insertResultRow(receiptID: receiptID, ordinal: ordinal, result: result)
+        }
     }
 
     /// Updates a receipt's final status, paths, and estimated bytes once execution has finished (fully,
-    /// partially, or not at all). Leaves names and recorded results untouched.
+    /// partially, or not at all). Leaves names and recorded results untouched. Fails if `id` doesn't name
+    /// an existing receipt.
     public func finalizeReceipt(id: String, status: CleanupStatus, paths: [String], estimatedBytes: UInt64) throws {
         let sql = """
         UPDATE cleanup_receipts
@@ -117,10 +125,13 @@ public final class SQLiteStore: @unchecked Sendable {
         try prepare(sql, statement: &statement)
         defer { sqlite3_finalize(statement) }
         bind(text: status.rawValue, at: 1, statement: statement)
-        bind(text: jsonEncoded(paths), at: 2, statement: statement)
+        bind(text: try encoded(paths), at: 2, statement: statement)
         sqlite3_bind_int64(statement, 3, sqlite3_int64(estimatedBytes))
         bind(text: id, at: 4, statement: statement)
         guard sqlite3_step(statement) == SQLITE_DONE else { throw statementError() }
+        guard sqlite3_changes(database) > 0 else {
+            throw PersistenceError.statementFailed("cannot finalize unknown receipt \(id)")
+        }
     }
 
     // MARK: - Scan cache
@@ -132,11 +143,20 @@ public final class SQLiteStore: @unchecked Sendable {
         try prepare(sql, statement: &statement)
         defer { sqlite3_finalize(statement) }
         bind(text: standardizedPath(root), at: 1, statement: statement)
-        sqlite3_bind_int(statement, 2, Int32(version))
+        sqlite3_bind_int64(statement, 2, Int64(version))
         sqlite3_bind_double(statement, 3, savedAt.timeIntervalSince1970)
-        _ = payload.withUnsafeBytes { buffer in
-            sqlite3_bind_blob(statement, 4, buffer.baseAddress, Int32(buffer.count), SQLITE_TRANSIENT)
+        // An empty `Data`'s `withUnsafeBytes` buffer has a nil `baseAddress`, and `sqlite3_bind_blob` with
+        // a nil pointer binds SQL NULL regardless of length — which would violate `payload`'s NOT NULL.
+        // `sqlite3_bind_zeroblob` reliably binds a real zero-length BLOB instead.
+        let bindResult: Int32
+        if payload.isEmpty {
+            bindResult = sqlite3_bind_zeroblob(statement, 4, 0)
+        } else {
+            bindResult = payload.withUnsafeBytes { buffer in
+                sqlite3_bind_blob(statement, 4, buffer.baseAddress, Int32(buffer.count), SQLITE_TRANSIENT)
+            }
         }
+        guard bindResult == SQLITE_OK else { throw statementError() }
         guard sqlite3_step(statement) == SQLITE_DONE else { throw statementError() }
     }
 
@@ -148,7 +168,7 @@ public final class SQLiteStore: @unchecked Sendable {
         guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
 
         let rootPath = string(column: 0, statement: statement)
-        let version = Int(sqlite3_column_int(statement, 1))
+        let version = Int(sqlite3_column_int64(statement, 1))
         let savedAt = Date(timeIntervalSince1970: sqlite3_column_double(statement, 2))
         let byteCount = Int(sqlite3_column_bytes(statement, 3))
         let payload: Data
@@ -363,16 +383,11 @@ public final class SQLiteStore: @unchecked Sendable {
     private func migrate() throws {
         try execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);")
 
-        try execute("BEGIN IMMEDIATE;")
-        do {
+        try inTransaction {
             let version = try currentSchemaVersionOrZero()
             if version < 1 { try migrateToV1() }
             if version < 2 { try migrateToV2() }
             if version < 3 { try migrateToV3() }
-            try execute("COMMIT;")
-        } catch {
-            try? execute("ROLLBACK;")
-            throw error
         }
     }
 
@@ -382,7 +397,7 @@ public final class SQLiteStore: @unchecked Sendable {
         try prepare("SELECT version FROM schema_version LIMIT 1", statement: &statement)
         defer { sqlite3_finalize(statement) }
         guard sqlite3_step(statement) == SQLITE_ROW else { return 0 }
-        return Int(sqlite3_column_int(statement, 0))
+        return Int(sqlite3_column_int64(statement, 0))
     }
 
     private func setSchemaVersion(_ version: Int) throws {
@@ -390,7 +405,7 @@ public final class SQLiteStore: @unchecked Sendable {
         var statement: OpaquePointer?
         try prepare("INSERT INTO schema_version (version) VALUES (?)", statement: &statement)
         defer { sqlite3_finalize(statement) }
-        sqlite3_bind_int(statement, 1, Int32(version))
+        sqlite3_bind_int64(statement, 1, Int64(version))
         guard sqlite3_step(statement) == SQLITE_DONE else { throw statementError() }
     }
 
@@ -489,12 +504,40 @@ public final class SQLiteStore: @unchecked Sendable {
 
     // MARK: - Receipt row helpers
 
-    private func saveReceiptRow(_ receipt: CleanupReceipt) throws {
-        let sql = """
+    /// Writes a receipt's row and replaces its `cleanup_results` rows as one atomic unit: either both
+    /// changes land, or (on any error, e.g. `insertReceiptRow` hitting an existing id) neither does.
+    /// Shared by `save(receipt:)` (upsert) and `insertPlannedReceipt` (insert-only, never silently
+    /// replaces an existing receipt).
+    private func writeReceipt(_ receipt: CleanupReceipt, allowReplacingExisting: Bool) throws {
+        try inTransaction {
+            try replaceResults(receiptID: receipt.id, results: receipt.results)
+            if allowReplacingExisting {
+                try upsertReceiptRow(receipt)
+            } else {
+                try insertReceiptRow(receipt)
+            }
+        }
+    }
+
+    private func upsertReceiptRow(_ receipt: CleanupReceipt) throws {
+        try writeReceiptRow(receipt, sql: """
         INSERT OR REPLACE INTO cleanup_receipts
         (id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
+        """)
+    }
+
+    /// Plain `INSERT`: fails with a constraint error (via `statementError()`) if `receipt.id` already
+    /// exists, rather than silently replacing it.
+    private func insertReceiptRow(_ receipt: CleanupReceipt) throws {
+        try writeReceiptRow(receipt, sql: """
+        INSERT INTO cleanup_receipts
+        (id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """)
+    }
+
+    private func writeReceiptRow(_ receipt: CleanupReceipt, sql: String) throws {
         var statement: OpaquePointer?
         try prepare(sql, statement: &statement)
         defer { sqlite3_finalize(statement) }
@@ -502,13 +545,21 @@ public final class SQLiteStore: @unchecked Sendable {
         bind(text: receipt.projectID, at: 2, statement: statement)
         bind(text: receipt.mode.rawValue, at: 3, statement: statement)
         sqlite3_bind_double(statement, 4, receipt.createdAt.timeIntervalSince1970)
-        bind(text: jsonEncoded(receipt.paths), at: 5, statement: statement)
+        bind(text: try encoded(receipt.paths), at: 5, statement: statement)
         sqlite3_bind_int64(statement, 6, sqlite3_int64(receipt.estimatedBytes))
         bind(text: receipt.status.rawValue, at: 7, statement: statement)
         if let wakeCommand = receipt.wakeCommand { bind(text: wakeCommand, at: 8, statement: statement) } else { sqlite3_bind_null(statement, 8) }
         if let repositoryName = receipt.repositoryName { bind(text: repositoryName, at: 9, statement: statement) } else { sqlite3_bind_null(statement, 9) }
         if let branchName = receipt.branchName { bind(text: branchName, at: 10, statement: statement) } else { sqlite3_bind_null(statement, 10) }
         guard sqlite3_step(statement) == SQLITE_DONE else { throw statementError() }
+    }
+
+    private func receiptExists(_ id: String) throws -> Bool {
+        var statement: OpaquePointer?
+        try prepare("SELECT 1 FROM cleanup_receipts WHERE id = ? LIMIT 1", statement: &statement)
+        defer { sqlite3_finalize(statement) }
+        bind(text: id, at: 1, statement: statement)
+        return sqlite3_step(statement) == SQLITE_ROW
     }
 
     private func replaceResults(receiptID: String, results: [CandidateResult]) throws {
@@ -536,7 +587,7 @@ public final class SQLiteStore: @unchecked Sendable {
         try prepare(sql, statement: &statement)
         defer { sqlite3_finalize(statement) }
         bind(text: receiptID, at: 1, statement: statement)
-        sqlite3_bind_int(statement, 2, Int32(ordinal))
+        sqlite3_bind_int64(statement, 2, Int64(ordinal))
         bind(text: result.path, at: 3, statement: statement)
 
         switch result.outcome {
@@ -578,7 +629,8 @@ public final class SQLiteStore: @unchecked Sendable {
         bind(text: receiptID, at: 1, statement: statement)
 
         var values: [CandidateResult] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+        var stepResult = sqlite3_step(statement)
+        while stepResult == SQLITE_ROW {
             let path = string(column: 0, statement: statement)
             let outcomeText = string(column: 1, statement: statement)
             let trashPath = optionalString(column: 2, statement: statement)
@@ -603,11 +655,29 @@ public final class SQLiteStore: @unchecked Sendable {
                 throw PersistenceError.statementFailed("cleanup_results row for receipt \(receiptID) path \(path) has unknown outcome \"\(outcomeText)\"")
             }
             values.append(CandidateResult(path: path, outcome: outcome))
+            stepResult = sqlite3_step(statement)
         }
+        guard stepResult == SQLITE_DONE else { throw statementError() }
         return values
     }
 
     // MARK: - Low-level helpers
+
+    /// Runs `body` inside `BEGIN IMMEDIATE … COMMIT`, rolling back on any error (via `try?`, so a failed
+    /// `ROLLBACK` — e.g. no transaction was actually open — never masks the original error) and rethrowing
+    /// it. Used for every multi-statement write, so a partial failure never leaves torn state on disk or
+    /// visible to another connection.
+    private func inTransaction<T>(_ body: () throws -> T) throws -> T {
+        try execute("BEGIN IMMEDIATE;")
+        do {
+            let result = try body()
+            try execute("COMMIT;")
+            return result
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
 
     private func standardizedPath(_ url: URL) -> String {
         url.standardizedFileURL.path
@@ -645,13 +715,6 @@ public final class SQLiteStore: @unchecked Sendable {
 
     private func encoded<T: Encodable>(_ value: T) throws -> String {
         String(data: try JSONEncoder().encode(value), encoding: .utf8) ?? "null"
-    }
-
-    private func jsonEncoded<T: Encodable>(_ value: T) -> String {
-        guard let data = try? JSONEncoder().encode(value), let json = String(data: data, encoding: .utf8) else {
-            return "[]"
-        }
-        return json
     }
 
     private func decoded<T: Decodable>(_ type: T.Type, from value: String) -> T? {

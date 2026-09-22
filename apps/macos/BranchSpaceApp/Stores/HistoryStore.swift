@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import Observation
 import BranchSpaceModels
@@ -24,8 +25,7 @@ final class HistoryStore {
     /// Any attempt to build or run a cleanup must check this first and refuse if it is non-nil: a
     /// cleanup must never change files without a place to keep its receipt.
     func openFailureReason() async -> String? {
-        // `openFailureReason` is a `let` on the actor, so Swift exposes it without an isolation hop.
-        database.openFailureReason
+        await database.openFailureReason()
     }
 
     func save(scan snapshot: ScanSnapshot) async throws {
@@ -66,11 +66,36 @@ final class HistoryStore {
 }
 
 /// Owns the `SQLiteStore` and runs every SQLite call on its own executor, off the main actor.
+///
+/// The store is opened lazily, from an actor-isolated method rather than from `init`: a plain (non-`async`)
+/// actor initializer runs synchronously on whatever executor constructs it — for `HistoryStore`, that is
+/// the main actor, since `private let database = HistoryDatabase()` runs as part of `HistoryStore`'s own
+/// `@MainActor` initialization. Opening the database there would put `sqlite3_open_v2`, the permissions
+/// chmod, the WAL switch, and the `BEGIN IMMEDIATE` migration transaction (which can block for up to the
+/// 5s busy timeout behind a concurrent writer, e.g. the CLI) on the main thread. Deferring all of that
+/// into `openIfNeeded()`, only ever reached by `await`ing an actor-isolated method, guarantees it runs on
+/// `HistoryDatabase`'s own executor instead.
 private actor HistoryDatabase {
-    private var store: SQLiteStore?
-    let openFailureReason: String?
+    private enum OpenOutcome {
+        case store(SQLiteStore)
+        case failure(String)
+    }
 
-    init() {
+    private var openOutcome: OpenOutcome?
+
+    /// Opens the store on first use and caches the outcome. Since nothing in here suspends (no `await`),
+    /// this method runs to completion atomically with respect to other calls on this actor: two callers
+    /// racing to open the database can't interleave and open it twice.
+    private func openIfNeeded() -> OpenOutcome {
+        if let openOutcome { return openOutcome }
+
+        #if DEBUG
+        // Canary for the main-actor bug this type fixes: `openIfNeeded()` only ever runs here, reached by
+        // `await`ing an actor-isolated method, so it must never run on the main thread/queue.
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        #endif
+
+        let outcome: OpenOutcome
         do {
             let supportDirectory = try FileManager.default.url(
                 for: .applicationSupportDirectory,
@@ -79,11 +104,19 @@ private actor HistoryDatabase {
                 create: true
             ).appendingPathComponent("BranchSpace", isDirectory: true)
             try FileManager.default.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
-            store = try SQLiteStore(url: supportDirectory.appendingPathComponent("history.sqlite"))
-            openFailureReason = nil
+            let store = try SQLiteStore(url: supportDirectory.appendingPathComponent("history.sqlite"))
+            outcome = .store(store)
         } catch {
-            store = nil
-            openFailureReason = error.localizedDescription
+            outcome = .failure(error.localizedDescription)
+        }
+        openOutcome = outcome
+        return outcome
+    }
+
+    func openFailureReason() -> String? {
+        switch openIfNeeded() {
+        case .store: return nil
+        case .failure(let reason): return reason
         }
     }
 
@@ -116,9 +149,9 @@ private actor HistoryDatabase {
     }
 
     private func requireStore() throws -> SQLiteStore {
-        guard let store else {
-            throw PersistenceError.openFailed(openFailureReason ?? "unknown reason")
+        switch openIfNeeded() {
+        case .store(let store): return store
+        case .failure(let reason): throw PersistenceError.openFailed(reason)
         }
-        return store
     }
 }
