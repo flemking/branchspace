@@ -65,16 +65,31 @@ struct DisplayNameTests {
 
     @Test("GitWorkingState.rowBadge is nil when clean, and carries the brief's tint/symbol/detail otherwise")
     func gitWorkingStateRowBadge() throws {
-        #expect(GitWorkingState.clean.rowBadge == nil)
+        #expect(GitWorkingState.clean.rowBadge(isGitWorktree: true) == nil)
 
-        let dirty = try #require(GitWorkingState.dirty.rowBadge)
+        let dirty = try #require(GitWorkingState.dirty.rowBadge(isGitWorktree: true))
         #expect(dirty.title == "Uncommitted changes")
         #expect(dirty.systemImage == "pencil.circle")
 
-        let unknown = try #require(GitWorkingState.unknown(reason: "git timed out").rowBadge)
+        let unknown = try #require(GitWorkingState.unknown(reason: "git timed out").rowBadge(isGitWorktree: true))
         #expect(unknown.title == "Git status unknown")
         #expect(unknown.systemImage == "questionmark.circle")
         #expect(unknown.detail == "Couldn't read Git status: git timed out")
+    }
+
+    @Test("a standalone, non-Git project never shows a 'Git status unknown' row badge")
+    func gitWorkingStateRowBadgeIsNilForNonGitProjects() {
+        // The exact sentinel ScannerCore gives every non-Git "standalone" project (see
+        // ScannerCore.notAGitWorkingTree): BranchSpace never tried and failed to read Git status here, the
+        // folder just isn't a Git repository, so it must show no badge at all — not "Git status unknown".
+        let sentinel = GitWorkingState.unknown(reason: "Not a Git working tree")
+        #expect(sentinel.rowBadge(isGitWorktree: false) == nil)
+
+        // Even a state that would otherwise badge (dirty, or a genuine unreadable-status reason) must still
+        // show nothing once `isGitWorktree` is false — the row badge exists to report Git state, and a
+        // non-Git project has none to report.
+        #expect(GitWorkingState.dirty.rowBadge(isGitWorktree: false) == nil)
+        #expect(GitWorkingState.clean.rowBadge(isGitWorktree: false) == nil)
     }
 
     @Test("ProjectUsage.rowBadge shows nothing for .free or .unknown, and 'In use' for .inUse")

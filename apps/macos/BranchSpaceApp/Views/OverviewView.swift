@@ -518,7 +518,7 @@ private struct WorktreeTableRow: View {
     /// The compact badges shown after the state label: uncommitted/unreadable Git state, then whether a
     /// process is using the folder. `.free` and `.unknown` usage show nothing here.
     private var badges: [SafetyBadge] {
-        [project.gitState.rowBadge, model.projectUsage[project.id]?.rowBadge].compactMap { $0 }
+        [project.gitState.rowBadge(isGitWorktree: project.isGitWorktree), model.projectUsage[project.id]?.rowBadge].compactMap { $0 }
     }
 
     var body: some View {

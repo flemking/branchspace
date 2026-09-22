@@ -12,8 +12,14 @@ struct SafetyBadge: Equatable {
 }
 
 extension GitWorkingState {
-    /// The compact row badge for this Git state, or nil when the worktree is clean and needs no callout.
-    var rowBadge: SafetyBadge? {
+    /// The compact row badge for this Git state, or nil when there is nothing to call out.
+    ///
+    /// `isGitWorktree` mirrors `SafetyEvidence.git(isGitWorktree:state:)`: a standalone, non-Git project is
+    /// always scanned with a placeholder `.unknown` state (see `ScannerCore.notAGitWorkingTree`), not a real
+    /// failed read, so it must never surface a "Git status unknown" badge — BranchSpace never tried and failed,
+    /// the folder just isn't a Git repository.
+    func rowBadge(isGitWorktree: Bool) -> SafetyBadge? {
+        guard isGitWorktree else { return nil }
         switch self {
         case .clean:
             return nil

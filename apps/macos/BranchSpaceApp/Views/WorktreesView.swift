@@ -635,7 +635,7 @@ private struct ProjectRow: View {
     /// process is using the folder. `.free` and `.unknown` usage show nothing here — an unresolved usage is
     /// surfaced in the project detail's Safety section instead.
     private var badges: [SafetyBadge] {
-        [project.gitState.rowBadge, usage?.rowBadge].compactMap { $0 }
+        [project.gitState.rowBadge(isGitWorktree: project.isGitWorktree), usage?.rowBadge].compactMap { $0 }
     }
 
     /// Branch, repository, state, badges, and reclaimable size, combined into one VoiceOver announcement
