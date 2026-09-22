@@ -297,7 +297,7 @@ final class CleanupController {
         }.first
         let detail = firstProblem.map { " " + $0 } ?? ""
         switch receipt.status {
-        case .completed, .planned:
+        case .completed, .planned, .reverted:
             return nil
         case .partial:
             let cleaned = receipt.results.filter(CleanupTotals.succeeded).count

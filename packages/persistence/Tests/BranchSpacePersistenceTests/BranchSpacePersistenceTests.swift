@@ -293,6 +293,45 @@ struct BranchSpacePersistenceTests {
         #expect(reason == "A process is using this project.")
     }
 
+    @Test("a receipt's status update round-trips (.reverted) and keeps everything else")
+    func receiptStatusUpdateRoundTrips() throws {
+        let url = temporaryDatabaseURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = try SQLiteStore(url: url)
+        let trashed = CandidateResult(path: "/Projects/BranchSpace/node_modules", outcome: .trashed(
+            trashPath: "/Users/jb/.Trash/node_modules",
+            device: 1,
+            inode: 2
+        ))
+        try store.insertPlannedReceipt(CleanupReceipt(
+            id: "receipt-revert",
+            projectID: "project-1",
+            mode: .trash,
+            createdAt: Date(timeIntervalSince1970: 500),
+            paths: [],
+            estimatedBytes: 0,
+            status: .planned,
+            wakeCommand: nil,
+            repositoryName: "BranchSpace",
+            branchName: "main"
+        ))
+        try store.appendResult(receiptID: "receipt-revert", ordinal: 0, result: trashed)
+        try store.finalizeReceipt(id: "receipt-revert", status: .completed, paths: [trashed.path], estimatedBytes: 2_048)
+
+        try store.updateReceiptStatus(id: "receipt-revert", status: .reverted)
+
+        let receipt = try #require(try store.receipts().first)
+        #expect(receipt.status == .reverted)
+        #expect(receipt.paths == [trashed.path])
+        #expect(receipt.estimatedBytes == 2_048)
+        #expect(receipt.results == [trashed])
+        #expect(receipt.repositoryName == "BranchSpace")
+        #expect(throws: (any Error).self) {
+            try store.updateReceiptStatus(id: "no-such-receipt", status: .reverted)
+        }
+    }
+
     @Test("finalizeReceipt and appendResult throw for an unknown receipt id")
     func lifecycleThrowsForUnknownReceipt() throws {
         let url = temporaryDatabaseURL()

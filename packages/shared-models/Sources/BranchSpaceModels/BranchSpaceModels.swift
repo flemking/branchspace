@@ -38,6 +38,20 @@ public enum CleanupStatus: String, Codable, Sendable {
     case partial
     case failed
     case canceled
+    /// Every trashed item of the receipt was put back where it was.
+    case reverted
+
+    /// The status as the app shows it.
+    public var displayName: String {
+        switch self {
+        case .planned: return "Planned"
+        case .completed: return "Completed"
+        case .partial: return "Partial"
+        case .failed: return "Failed"
+        case .canceled: return "Canceled"
+        case .reverted: return "Put back"
+        }
+    }
 }
 
 public enum StorageUncertainty: String, Codable, CaseIterable, Sendable {

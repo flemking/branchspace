@@ -139,6 +139,21 @@ public final class SQLiteStore: @unchecked Sendable {
         }
     }
 
+    /// Changes only a receipt's status — for example to `.reverted` once its trashed items were put back. Fails if
+    /// `id` doesn't name an existing receipt.
+    public func updateReceiptStatus(id: String, status: CleanupStatus) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.updateReceiptStatus")
+        var statement: OpaquePointer?
+        try prepare("UPDATE cleanup_receipts SET status = ? WHERE id = ?", statement: &statement)
+        defer { sqlite3_finalize(statement) }
+        bind(text: status.rawValue, at: 1, statement: statement)
+        bind(text: id, at: 2, statement: statement)
+        guard sqlite3_step(statement) == SQLITE_DONE else { throw statementError() }
+        guard sqlite3_changes(database) > 0 else {
+            throw PersistenceError.statementFailed("cannot update the status of unknown receipt \(id)")
+        }
+    }
+
     // MARK: - Scan cache
 
     /// Saves (or replaces) the cached scan payload for a root, keyed by its standardized path.

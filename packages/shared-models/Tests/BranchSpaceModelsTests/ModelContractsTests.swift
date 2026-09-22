@@ -231,6 +231,18 @@ struct ModelContractsTests {
         #expect(decoded.isDirty == false)
     }
 
+    @Test("a put-back receipt is .reverted, stored as \"reverted\" and shown as \"Put back\"")
+    func revertedStatus() throws {
+        #expect(CleanupStatus.reverted.rawValue == "reverted")
+        #expect(CleanupStatus.reverted.displayName == "Put back")
+        #expect(CleanupStatus.completed.displayName == "Completed")
+        #expect(CleanupStatus.partial.displayName == "Partial")
+        #expect(CleanupStatus.failed.displayName == "Failed")
+        #expect(CleanupStatus.canceled.displayName == "Canceled")
+        #expect(CleanupStatus.planned.displayName == "Planned")
+        #expect(try roundTrip([CleanupStatus.reverted]) == [.reverted])
+    }
+
     private func roundTrip<Value: Codable>(_ value: Value) throws -> Value {
         try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(value))
     }
