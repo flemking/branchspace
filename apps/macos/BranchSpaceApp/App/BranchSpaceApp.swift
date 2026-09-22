@@ -16,18 +16,31 @@ struct BranchSpaceApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("BranchSpace", id: "main") {
+        // A single window, not a duplicable group: ⌘N can never open a second one that mirrors the same
+        // selection, and the Window menu never lists a blank duplicate.
+        Window("BranchSpace", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 860, minHeight: 640)
         }
         .commands {
             CommandGroup(after: .newItem) {
+                Button("Choose Folder…") { model.chooseRoot() }
+                    .keyboardShortcut("o", modifiers: [.command])
+                Divider()
                 Button("Scan Projects") { model.scan() }
                     .keyboardShortcut("r", modifiers: [.command])
                 Button("Cancel Scan") { model.cancelScan() }
                     .keyboardShortcut(".", modifiers: [.command])
                     .disabled(!model.isScanning)
+            }
+            CommandGroup(after: .toolbar) {
+                Button("Overview") { model.selection = .overview }
+                    .keyboardShortcut("1", modifiers: [.command])
+                Button("Worktrees") { model.selection = .worktrees }
+                    .keyboardShortcut("2", modifiers: [.command])
+                Button("Activity") { model.selection = .activity }
+                    .keyboardShortcut("3", modifiers: [.command])
             }
         }
 

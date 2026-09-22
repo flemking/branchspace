@@ -6,23 +6,30 @@ struct SidebarView: View {
     @Binding var selection: NavigationItem
     let projectCount: Int
 
+    /// `List(selection:)` needs an optional binding; `selection` itself never goes nil, since deselecting
+    /// a sidebar row isn't a state the rest of the app understands.
+    private var selectionBinding: Binding<NavigationItem?> {
+        Binding(
+            get: { selection },
+            set: { newValue in
+                if let newValue { selection = newValue }
+            }
+        )
+    }
+
     var body: some View {
-        List {
+        List(selection: selectionBinding) {
             ForEach(NavigationItem.allCases) { item in
-                SidebarNavigationRow(
-                    item: item,
-                    isSelected: item == selection,
-                    projectCount: item == .worktrees ? projectCount : 0
-                ) {
-                    selection = item
-                }
+                Label(item.title, systemImage: item.systemImage)
+                    .tag(item)
+                    .badge(item == .worktrees ? projectCount : 0)
+                    .accessibilityIdentifier("sidebar-\(item.rawValue)")
             }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .background(.ultraThinMaterial)
         .tint(BranchSpacePalette.purple)
-        .navigationTitle("")
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 11) {
                 BranchSpaceMark()
@@ -91,74 +98,6 @@ struct SidebarView: View {
             .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 14)
-        }
-    }
-}
-
-private struct SidebarNavigationRow: View {
-    let item: NavigationItem
-    let isSelected: Bool
-    let projectCount: Int
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Label {
-                    Text(item.title)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                } icon: {
-                    Image(systemName: item.systemImage)
-                        .font(.system(size: 14, weight: .medium))
-                        .symbolRenderingMode(.hierarchical)
-                }
-                Spacer(minLength: 6)
-                if projectCount > 0 {
-                    Text("\(projectCount)")
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(BranchSpacePalette.muted)
-                }
-                if isHovering && !isSelected {
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(BranchSpacePalette.muted.opacity(0.72))
-                        .transition(.opacity.combined(with: .move(edge: .leading)))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? BranchSpacePalette.purple.opacity(0.13)
-                            : isHovering
-                            ? Color.primary.opacity(0.055)
-                            : .clear
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(
-                                isSelected ? BranchSpacePalette.purple.opacity(0.18) : .clear,
-                                lineWidth: 1
-                            )
-                    }
-            }
-            .scaleEffect(isHovering && !isSelected && !reduceMotion ? 1.012 : 1)
-        }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
-        .accessibilityIdentifier("sidebar-\(item.rawValue)")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .animation(reduceMotion ? nil : BranchSpaceMotion.hover, value: isHovering)
-        .onHover { hovering in
-            isHovering = hovering
         }
     }
 }
