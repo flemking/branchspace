@@ -31,7 +31,7 @@ struct HistoryView: View {
                         HStack(alignment: .firstTextBaseline) {
                             BranchSpaceSectionHeader(
                                 eyebrow: "Local record",
-                                title: "History",
+                                title: "Activity",
                                 subtitle: "A transparent record of what BranchSpace changed and what can be restored.",
                                 systemImage: "clock.arrow.circlepath"
                             )
@@ -95,7 +95,7 @@ struct HistoryView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
                             BranchSpaceSectionHeader(
-                                title: "Activity",
+                                title: "Receipts",
                                 subtitle: "Select an entry to inspect paths, status, and restore information.",
                                 systemImage: "list.bullet.rectangle"
                             )
@@ -122,7 +122,7 @@ struct HistoryView: View {
             }
             .scrollIndicators(.hidden)
         }
-        .navigationTitle("")
+        .navigationTitle("Activity")
     }
 }
 
@@ -130,6 +130,7 @@ private struct HistoryReceiptCard: View {
     @Environment(AppModel.self) private var model
     let receipt: CleanupReceipt
     @Binding var isExpanded: Bool
+    @State private var copiedWakeCommand = false
 
     private var project: ProjectRecord? {
         model.projects.first { $0.id == receipt.projectID }
@@ -177,10 +178,28 @@ private struct HistoryReceiptCard: View {
                         }
                     }
                     if let command = receipt.wakeCommand {
-                        Text("Wake: \(command)")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(BranchSpacePalette.ink.opacity(0.75))
-                            .textSelection(.enabled)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Scripts are disabled by default. Review this command before running it.")
+                                .font(.caption2)
+                                .foregroundStyle(BranchSpacePalette.muted)
+                            HStack(alignment: .top, spacing: 10) {
+                                Text(command)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .foregroundStyle(BranchSpacePalette.ink)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Button {
+                                    model.copyWakeCommand(for: receipt)
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                                        copiedWakeCommand = true
+                                    }
+                                } label: {
+                                    Label(copiedWakeCommand ? "Copied" : "Copy", systemImage: copiedWakeCommand ? "checkmark" : "doc.on.doc")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
                     }
                     if canPutBack {
                         HStack(spacing: 8) {
@@ -201,6 +220,16 @@ private struct HistoryReceiptCard: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .padding(.top, 2)
+                    }
+                    if let project {
+                        Button {
+                            model.openProject(project)
+                        } label: {
+                            Label("Open project folder", systemImage: "folder")
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(BranchSpacePalette.blue)
+                        .padding(.top, canPutBack ? 0 : 2)
                     }
                 }
                 .padding(.top, 10)

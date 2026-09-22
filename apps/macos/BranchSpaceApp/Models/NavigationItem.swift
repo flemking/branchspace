@@ -3,8 +3,8 @@ import Foundation
 enum NavigationItem: String, CaseIterable, Identifiable {
     case overview
     case worktrees
-    case restore
-    case history
+    /// History and the former Restore Center, merged into one section.
+    case activity
 
     var id: String { rawValue }
 
@@ -12,8 +12,7 @@ enum NavigationItem: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "Overview"
         case .worktrees: return "Worktrees"
-        case .restore: return "Restore Center"
-        case .history: return "History"
+        case .activity: return "Activity"
         }
     }
 
@@ -21,8 +20,7 @@ enum NavigationItem: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "sparkles"
         case .worktrees: return "arrow.triangle.branch"
-        case .restore: return "arrow.clockwise"
-        case .history: return "clock.arrow.circlepath"
+        case .activity: return "clock.arrow.circlepath"
         }
     }
 }

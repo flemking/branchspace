@@ -88,8 +88,7 @@ struct ContentView: View {
         switch model.selection {
         case .overview: OverviewView()
         case .worktrees: WorktreesView()
-        case .restore: RestoreCenterView()
-        case .history: HistoryView()
+        case .activity: HistoryView()
         }
     }
 
