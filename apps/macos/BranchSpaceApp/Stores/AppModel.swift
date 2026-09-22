@@ -45,8 +45,10 @@ final class AppModel {
 
     /// Relaunch: publish the saved results for `root` at once, then refresh them with a scan when the user wants that.
     private func showCachedResultsThenRefresh(root: URL) async {
-        if let cached = await history.cachedScan(root: root), scanner.root == root {
-            scanner.showCachedResults(cached.result, savedAt: cached.savedAt)
+        // The controller refuses the cache if a scan started or finished while it loaded, so it never replaces newer rows.
+        if let cached = await history.cachedScan(root: root), scanner.root == root,
+           scanner.showCachedResults(cached.result, savedAt: cached.savedAt) {
+            selectedProjectID = Self.preservedSelection(selectedProjectID, in: scanner.projects)
             if let status = cachedResultsStatus() { statusMessage = status }
         }
         if settings.scanOnLaunch, !scanner.isScanning {
@@ -211,9 +213,9 @@ final class AppModel {
             } else {
                 statusMessage = "Scanned \(result.projects.count) projects. \(result.issues.count) path\(result.issues.count == 1 ? " needs" : "s need") attention."
             }
-        case .cancelled:
+        case .cancelled(_, let restoredPrevious):
             isScanningBroadRoot = false
-            statusMessage = "Scan canceled. Showing the previous results."
+            statusMessage = restoredPrevious ? "Scan canceled. Showing the previous results." : "Scan canceled."
         case .failed(let error):
             isScanningBroadRoot = false
             errorMessage = error.localizedDescription

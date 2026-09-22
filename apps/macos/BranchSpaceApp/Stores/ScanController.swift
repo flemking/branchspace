@@ -33,8 +33,9 @@ final class ScanController {
         case progressed(ScanProgress)
         /// The scan of `root` finished and its results are already published here.
         case completed(ScanResult, root: URL)
-        /// The scan of `root` was cancelled; the results showing before it started are already restored.
-        case cancelled(root: URL)
+        /// The scan of `root` was cancelled. When `restoredPrevious` is true the results showing before it started
+        /// are already restored; when false there were none for this folder, so nothing is showing.
+        case cancelled(root: URL, restoredPrevious: Bool)
         /// The scan threw before producing a result.
         case failed(any Error)
     }
@@ -51,7 +52,7 @@ final class ScanController {
         _ root: URL,
         _ isCancelled: @escaping @Sendable () -> Bool,
         _ progress: @escaping @Sendable (ScanProgress) -> Void
-    ) throws -> ScanOutput
+    ) async throws -> ScanOutput
 
     private(set) var root: URL?
     private(set) var repositories: [RepositoryRecord] = []
@@ -71,7 +72,8 @@ final class ScanController {
     private let rootStore: ProjectRootStore
     private let work: ScanWork
     private let homeDirectory: URL
-    /// The root the published results belong to, or nil when nothing is showing.
+    /// The root every displayed row belongs to — published results, cached results, or a running scan's live rows —
+    /// or nil when nothing is showing.
     @ObservationIgnored private var resultsRoot: URL?
     @ObservationIgnored private var activeScan: ActiveScan?
 
@@ -174,9 +176,12 @@ final class ScanController {
         scan()
     }
 
-    /// Publishes a cached result for the current root, as long as no scan has started and the cache is for this root.
-    func showCachedResults(_ result: ScanResult, savedAt: Date) {
-        guard !isScanning, let root, Self.samePath(result.root, root) else { return }
+    /// Publishes a cached result for the current root. Returns false, changing nothing, when the cache is for another
+    /// root, a scan is running, or results newer than any cache (a completed scan, or a cache already shown) are
+    /// showing.
+    @discardableResult
+    func showCachedResults(_ result: ScanResult, savedAt: Date) -> Bool {
+        guard !isScanning, lastScannedAt == nil, let root, Self.samePath(result.root, root) else { return false }
         publish(DisplayedResults(
             root: root,
             repositories: result.repositories,
@@ -185,6 +190,7 @@ final class ScanController {
             recommendations: [],
             lastScannedAt: savedAt
         ))
+        return true
     }
 
     func scan() {
@@ -198,7 +204,10 @@ final class ScanController {
         var previous = activeScan?.previous ?? displayedResults
         stopActiveScan()
         if !previous.belongs(to: root) { previous = .empty }
-        if let resultsRoot, !Self.samePath(resultsRoot, root) { publish(.empty) }
+        // Rows that aren't known to belong to this root — another folder's results or its scan's live rows — go now.
+        if resultsRoot.map({ !Self.samePath($0, root) }) ?? true { publish(.empty) }
+        // From here on every row shown, including live progress, belongs to this root.
+        resultsRoot = root
 
         let generation = UUID()
         let cancellation = ScanCancellationFlag()
@@ -218,7 +227,7 @@ final class ScanController {
         if Self.isBroadRoot(root, home: homeDirectory) { onEvent(.broadRoot) }
 
         let engine = Task.detached(priority: .userInitiated) {
-            try work(root, { cancellation.isCancelled || Task.isCancelled }, { accumulator.record($0) })
+            try await work(root, { cancellation.isCancelled || Task.isCancelled }, { accumulator.record($0) })
         }
         let publisher = Task { @MainActor [weak self] in
             let drainer = Task { @MainActor [weak self] in
@@ -247,10 +256,8 @@ final class ScanController {
     func cancelScan() {
         guard let scan = activeScan, let root else { return }
         stopActiveScan()
-        publish(scan.previous)
-        isScanning = false
-        scanProgress = nil
-        onEvent(.cancelled(root: root))
+        restore(scan.previous)
+        onEvent(.cancelled(root: root, restoredPrevious: scan.previous.hasResults))
     }
 
     /// `/` and the home folder itself: scanning either walks a great deal that isn't projects.
@@ -270,6 +277,9 @@ final class ScanController {
         var lastScannedAt: Date?
 
         static let empty = DisplayedResults(root: nil)
+
+        /// Whether these are real results (a completed or cached scan), not just an empty placeholder.
+        var hasResults: Bool { lastScannedAt != nil || !projects.isEmpty }
 
         func belongs(to root: URL) -> Bool {
             self.root.map { ScanController.samePath($0, root) } ?? false
@@ -293,6 +303,13 @@ final class ScanController {
             recommendations: recommendations,
             lastScannedAt: lastScannedAt
         )
+    }
+
+    /// Ends scanning and shows `previous` again — the results for this root from before the scan, or nothing.
+    private func restore(_ previous: DisplayedResults) {
+        publish(previous)
+        isScanning = false
+        scanProgress = nil
     }
 
     private func publish(_ results: DisplayedResults) {
@@ -354,12 +371,11 @@ final class ScanController {
         case .failure(is CancellationError):
             // Only `cancelScan()` and a newer scan cancel, and both retire the generation first; treat a stray
             // cancellation the same way as a user cancel.
-            publish(previous)
-            isScanning = false
-            scanProgress = nil
-            onEvent(.cancelled(root: root))
+            restore(previous)
+            onEvent(.cancelled(root: root, restoredPrevious: previous.hasResults))
         case .failure(let error):
-            isScanning = false
+            // A failed scan leaves no partial rows: this root's previous results come back, or nothing.
+            restore(previous)
             onEvent(.failed(error))
         }
     }
