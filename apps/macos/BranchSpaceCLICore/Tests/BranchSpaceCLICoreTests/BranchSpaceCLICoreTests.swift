@@ -56,6 +56,35 @@ struct CLIApplyTests {
         #expect(output.stderrLines.contains(expectedSkip))
     }
 
+    @Test("a project that starts running after the initial sweep is still caught by the per-project re-check")
+    func reSweepsBeforeEachProjectsOwnCleanup() async throws {
+        let fixture = try TwoProjectFixture()
+        defer { fixture.remove() }
+        let trash = TrashCalls()
+        var deps = fixture.dependencies(trash: trash)
+        let processes = [ProcessUsage(pid: 812, name: "node", workingDirectory: fixture.twoRoot.path)]
+        deps.usage = { roots in
+            // The upfront sweep (covering every project at once) still sees both as free; only the fresh
+            // sweep `applyOne` takes right before project two's own cleanup sees the process that started
+            // in between.
+            if roots == [fixture.twoRoot] { return [fixture.twoRoot: .inUse(processes)] }
+            return [fixture.oneRoot: .free, fixture.twoRoot: .free]
+        }
+        let output = CapturedOutput()
+        deps.io = output.io
+
+        let code = await BranchSpaceCLICore.run(arguments: ["apply", "--confirm", fixture.root.path], dependencies: deps)
+
+        #expect(code == 2)
+        let receipts = try output.decodeReceipts()
+        #expect(receipts.count == 1)
+        #expect(receipts[0].projectID == fixture.oneProject.id)
+        #expect(receipts[0].status == .completed)
+        #expect(trash.trashed == [fixture.candidatePath(fixture.oneRoot, "node_modules")])
+        let expectedError = "error \(fixture.label(for: fixture.twoProject)): \(SafetyEngineError.projectInUse(processes).localizedDescription)"
+        #expect(output.stderrLines.contains(expectedError))
+    }
+
     @Test("every project completed ⇒ exit code 0")
     func everyProjectCompleted() async throws {
         let fixture = try TwoProjectFixture()

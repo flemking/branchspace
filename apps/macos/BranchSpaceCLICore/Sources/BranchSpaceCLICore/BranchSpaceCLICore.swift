@@ -105,7 +105,10 @@ public enum BranchSpaceCLICore {
             return 1
         }
 
-        // One sweep covers every scanned project; execution below never sweeps again.
+        // An upfront sweep across every scanned project, used only to skip obviously-busy projects early with a
+        // clear message before any plan is built for them. `applyOne` re-sweeps each project's usage on its own,
+        // right before that project's cleanup runs, so a project that started running a build after this sweep
+        // (or during a long run over many projects) is still caught.
         let usageByRoot = deps.usage(result.projects.map(\.path))
 
         var receipts: [CleanupReceipt] = []
@@ -173,10 +176,16 @@ public enum BranchSpaceCLICore {
             customGeneratedNames: policy.customGeneratedNames,
             gitProvider: deps.gitProvider
         )
+        let root = project.path
         let hooks = CleanupExecutionHooks(
             revalidate: { candidate in classifier.revalidate(entry: candidate.path) },
-            // Already known free from the one sweep taken before any project was touched.
-            projectUsage: { .free },
+            // A fresh sweep of just this project, taken right before its cleanup runs — not the one sweep
+            // taken across every project at the top of the loop, which could be stale by the time a later
+            // project in a long run is reached.
+            projectUsage: {
+                deps.usage([root])[root]
+                    ?? .unknown(reason: "BranchSpace couldn't check this project for running processes.")
+            },
             trash: deps.trash,
             remove: deps.remove,
             begin: {
