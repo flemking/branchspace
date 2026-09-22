@@ -20,6 +20,8 @@ final class AppModel {
     var errorMessage: String?
     var statusMessage = "Select a project folder to begin."
 
+    let settings: AppSettings
+
     private let scanner: ScanController
     private let history: HistoryStore
     private let cleanup: CleanupController
@@ -29,6 +31,7 @@ final class AppModel {
         scanner = ScanController()
         history = HistoryStore()
         cleanup = CleanupController(history: history)
+        settings = AppSettings()
         scanner.onEvent = { [weak self] event in self?.handle(event) }
         cleanup.onEvent = { [weak self] event in self?.handle(event) }
         if let root = scanner.root {
@@ -118,7 +121,16 @@ final class AppModel {
     }
 
     func openTerminal(_ project: ProjectRecord) {
-        workspace.openTerminal(project)
+        guard let terminal = settings.resolvedTerminal() else {
+            errorMessage = "BranchSpace couldn't find a terminal app installed on this Mac."
+            return
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            if let failure = await self.workspace.openTerminal(project, terminalURL: terminal.url, terminalName: terminal.displayName) {
+                self.errorMessage = failure
+            }
+        }
     }
 
     // MARK: - Controller events

@@ -9,10 +9,20 @@ struct WorkspaceActions {
         NSWorkspace.shared.open(project.path)
     }
 
-    func openTerminal(_ project: ProjectRecord) {
-        let escapedPath = project.path.path.replacingOccurrences(of: "'", with: "'\\''")
-        let script = "tell application \"Terminal\" to do script \"cd '\(escapedPath)'\""
-        NSAppleScript(source: script)?.executeAndReturnError(nil)
+    /// Opens the project's folder in the given terminal app. The hardened runtime blocks Apple Events
+    /// without the automation entitlement, so this launches the app directly rather than driving it
+    /// with AppleScript. Returns a plain-language failure message, or `nil` on success.
+    func openTerminal(_ project: ProjectRecord, terminalURL: URL, terminalName: String) async -> String? {
+        do {
+            _ = try await NSWorkspace.shared.open(
+                [project.path],
+                withApplicationAt: terminalURL,
+                configuration: NSWorkspace.OpenConfiguration()
+            )
+            return nil
+        } catch {
+            return "Couldn't open \(terminalName): \(error.localizedDescription)"
+        }
     }
 
     /// Copies the receipt's Wake command to the pasteboard. Returns false when the receipt has none.
