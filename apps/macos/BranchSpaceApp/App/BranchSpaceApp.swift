@@ -3,6 +3,7 @@ import BranchSpaceModels
 
 @main
 struct BranchSpaceApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
     init() {
