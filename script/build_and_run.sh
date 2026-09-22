@@ -30,6 +30,26 @@ cp "$ICON_PNG" "$APP_RESOURCES/BranchSpaceIcon.png"
 iconutil -c icns "$ICONSET_DIR" -o "$APP_RESOURCES/BranchSpaceIcon.icns"
 chmod +x "$APP_BINARY"
 
+# Sign with the hardened runtime so this bundle matches what ships, and with a stable identity so
+# macOS privacy grants (folder access) survive rebuilds instead of resetting every time.
+SIGN_IDENTITY="${BRANCHSPACE_SIGN_IDENTITY:-}"
+if [ -z "$SIGN_IDENTITY" ]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/ { print $2; exit }')"
+fi
+if [ -z "$SIGN_IDENTITY" ]; then
+  SIGN_IDENTITY="-"
+  echo "warning: no Apple Development signing identity found (set BRANCHSPACE_SIGN_IDENTITY to override); signing ad-hoc, so macOS privacy grants will not persist across rebuilds." >&2
+fi
+
+if ! codesign --force --options runtime \
+  --entitlements "$ROOT_DIR/apps/macos/BranchSpaceApp/BranchSpaceApp.entitlements" \
+  --identifier "$BUNDLE_ID" \
+  --sign "$SIGN_IDENTITY" \
+  "$APP_BUNDLE"; then
+  echo "error: codesign failed" >&2
+  exit 1
+fi
+
 open_app() {
   /usr/bin/open -n "$APP_BUNDLE"
 }
