@@ -5,6 +5,7 @@ import os
 import BranchSpaceModels
 import GitEngine
 import ProServices
+import SafetyEngine
 import ScannerCore
 
 /// Owns the selected root and everything a scan produces, and runs scans off the main actor.
@@ -63,6 +64,10 @@ final class ScanController {
     private(set) var scanProgress: ScanProgress?
     /// When the results showing were produced: the last completed scan, or the cache they were loaded from.
     private(set) var lastScannedAt: Date?
+    /// The last process sweep for each displayed project, keyed by project id. Populated off the main actor
+    /// after a scan completes or a cached result is shown, and merged in whenever `refreshProjectUsage(for:)`
+    /// is asked to sweep a subset (a cleanup review, say) without disturbing the rest.
+    private(set) var projectUsage: [String: ProjectUsage] = [:]
 
     /// Receives every event on the main actor. `AppModel` installs it.
     @ObservationIgnored var onEvent: (Event) -> Void = { _ in }
@@ -190,7 +195,30 @@ final class ScanController {
             recommendations: [],
             lastScannedAt: savedAt
         ))
+        refreshProjectUsage(for: result.projects)
         return true
+    }
+
+    /// Sweeps for processes working inside `projects` and merges the result into `projectUsage`, keyed by
+    /// project id. Entries for projects not included in this sweep are left untouched, so asking for a subset
+    /// (a cleanup review, say) never hides badges for the rest of the list.
+    ///
+    /// The sweep itself — `ProcessUsageDetector`'s synchronous libproc and filesystem work — always runs off
+    /// the main actor, on a detached task; only the merge back into `projectUsage` touches this actor.
+    func refreshProjectUsage(for projects: [ProjectRecord]) {
+        guard !projects.isEmpty else { return }
+        let idsByRoot = Dictionary(projects.map { ($0.path, $0.id) }, uniquingKeysWith: { first, _ in first })
+        let roots = Array(idsByRoot.keys)
+        Task { @MainActor [weak self] in
+            let usage = await Task.detached(priority: .utility) {
+                ProcessUsageDetector().usage(for: roots)
+            }.value
+            guard let self else { return }
+            for (root, value) in usage {
+                guard let id = idsByRoot[root] else { continue }
+                self.projectUsage[id] = value
+            }
+        }
     }
 
     func scan() {
@@ -319,6 +347,10 @@ final class ScanController {
         scanIssues = results.issues
         recommendations = results.recommendations
         lastScannedAt = results.lastScannedAt
+        // Drop usage for anything no longer shown (another folder's rows, a folder that was cleared) without
+        // discarding what is still current — `refreshProjectUsage` merges the rest back in shortly after.
+        let shownIDs = Set(results.projects.map(\.id))
+        projectUsage = projectUsage.filter { shownIDs.contains($0.key) }
     }
 
     /// Flips the engine's cancellation flag and retires the generation, so nothing it produces is published.
@@ -367,6 +399,7 @@ final class ScanController {
                 lastScannedAt: output.result.scannedAt
             ))
             isScanning = false
+            refreshProjectUsage(for: output.result.projects)
             onEvent(.completed(output.result, root: root))
         case .failure(is CancellationError):
             // Only `cancelScan()` and a newer scan cancel, and both retire the generation first; treat a stray

@@ -87,6 +87,8 @@ final class AppModel {
     var lastScannedAt: Date? { scanner.lastScannedAt }
     var suggestedLocations: [SuggestedLocation] { scanner.suggestedLocations }
     var volumeStorage: VolumeStorage? { scanner.volumeStorage }
+    /// The last process sweep for each displayed project, keyed by project id.
+    var projectUsage: [String: ProjectUsage] { scanner.projectUsage }
     var receipts: [CleanupReceipt] { history.receipts }
     var isBuildingCleanupReview: Bool { cleanup.isBuildingCleanupReview }
 
@@ -126,10 +128,12 @@ final class AppModel {
     }
 
     func buildPlan(for project: ProjectRecord, mode: CleanupMode = .trash) {
+        scanner.refreshProjectUsage(for: [project])
         cleanup.buildPlan(for: project, mode: mode)
     }
 
     func buildPlans(for projects: [ProjectRecord], mode: CleanupMode = .trash) {
+        scanner.refreshProjectUsage(for: projects)
         cleanup.buildPlans(for: projects, mode: mode)
     }
 
