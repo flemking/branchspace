@@ -287,7 +287,7 @@ public struct GitRepositoryDiscoverer: Sendable {
                 path: path,
                 branchName: branch,
                 isMainWorktree: path.standardizedFileURL == repository.standardizedFileURL && index == 0,
-                isDirty: dirty
+                gitState: dirty ? .dirty : .clean
             )
         }
     }

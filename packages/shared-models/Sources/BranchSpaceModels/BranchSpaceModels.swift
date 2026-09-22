@@ -106,6 +106,9 @@ public struct ProjectRecord: Codable, Equatable, Sendable, Identifiable {
     public let gitState: GitWorkingState
     public let generatedItems: [GeneratedItem]
 
+    /// The Git state of a record that was constructed or saved without one.
+    public static let notInspectedGitState: GitWorkingState = .unknown(reason: "Not inspected")
+
     public init(
         id: String,
         repositoryName: String,
@@ -122,7 +125,7 @@ public struct ProjectRecord: Codable, Equatable, Sendable, Identifiable {
         allocatedBytes: UInt64 = 0,
         sharedBytes: UInt64 = 0,
         storageUncertainty: [StorageUncertainty] = [],
-        gitState: GitWorkingState = .unknown(reason: "Not inspected"),
+        gitState: GitWorkingState = ProjectRecord.notInspectedGitState,
         generatedItems: [GeneratedItem] = []
     ) {
         self.id = id
@@ -169,7 +172,7 @@ public struct ProjectRecord: Codable, Equatable, Sendable, Identifiable {
         allocatedBytes = try container.decode(UInt64.self, forKey: .allocatedBytes)
         sharedBytes = try container.decode(UInt64.self, forKey: .sharedBytes)
         storageUncertainty = try container.decode([StorageUncertainty].self, forKey: .storageUncertainty)
-        gitState = try container.decodeIfPresent(GitWorkingState.self, forKey: .gitState) ?? .unknown(reason: "Not inspected")
+        gitState = try container.decodeIfPresent(GitWorkingState.self, forKey: .gitState) ?? Self.notInspectedGitState
         generatedItems = try container.decodeIfPresent([GeneratedItem].self, forKey: .generatedItems) ?? []
     }
 
@@ -204,14 +207,45 @@ public struct WorktreeRecord: Codable, Equatable, Sendable, Identifiable {
     public let path: URL
     public let branchName: String
     public let isMainWorktree: Bool
-    public let isDirty: Bool
+    public let gitState: GitWorkingState
 
-    public init(id: String, path: URL, branchName: String, isMainWorktree: Bool, isDirty: Bool) {
+    public var isDirty: Bool { gitState.hasUncommittedChanges }
+
+    public init(id: String, path: URL, branchName: String, isMainWorktree: Bool, gitState: GitWorkingState) {
         self.id = id
         self.path = path
         self.branchName = branchName
         self.isMainWorktree = isMainWorktree
-        self.isDirty = isDirty
+        self.gitState = gitState
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, path, branchName, isMainWorktree, gitState
+        /// Written by versions before `gitState` existed; read only.
+        case isDirty
+    }
+
+    /// Decodes records saved before `gitState` existed, mapping their `isDirty` flag to `.dirty` or `.clean`.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        path = try container.decode(URL.self, forKey: .path)
+        branchName = try container.decode(String.self, forKey: .branchName)
+        isMainWorktree = try container.decode(Bool.self, forKey: .isMainWorktree)
+        if let gitState = try container.decodeIfPresent(GitWorkingState.self, forKey: .gitState) {
+            self.gitState = gitState
+        } else {
+            gitState = try container.decode(Bool.self, forKey: .isDirty) ? .dirty : .clean
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(path, forKey: .path)
+        try container.encode(branchName, forKey: .branchName)
+        try container.encode(isMainWorktree, forKey: .isMainWorktree)
+        try container.encode(gitState, forKey: .gitState)
     }
 }
 

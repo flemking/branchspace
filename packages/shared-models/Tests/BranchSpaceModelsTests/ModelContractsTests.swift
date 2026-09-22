@@ -178,6 +178,59 @@ struct ModelContractsTests {
         #expect(unreadable.id == "unreadable:/Projects/BranchSpace/worktrees/feature")
     }
 
+    @Test("scan issues round-trip a non-default kind")
+    func scanIssueRoundTrip() throws {
+        let issue = ScanIssue(
+            path: URL(fileURLWithPath: "/Projects/BranchSpace/worktrees/feature"),
+            kind: .staleWorktree,
+            message: "This Git worktree is no longer present on disk."
+        )
+
+        let decoded = try roundTrip(issue)
+
+        #expect(decoded == issue)
+        #expect(decoded.kind == .staleWorktree)
+    }
+
+    @Test("worktree records saved with only isDirty still decode", arguments: [
+        (true, GitWorkingState.dirty),
+        (false, .clean)
+    ])
+    func legacyWorktreeRecordDecodes(isDirty: Bool, expected: GitWorkingState) throws {
+        let json = """
+        {
+          "id": "worktree-1",
+          "path": "file:///Projects/BranchSpace",
+          "branchName": "main",
+          "isMainWorktree": true,
+          "isDirty": \(isDirty)
+        }
+        """
+
+        let worktree = try JSONDecoder().decode(WorktreeRecord.self, from: Data(json.utf8))
+
+        #expect(worktree.gitState == expected)
+        #expect(worktree.isDirty == isDirty)
+        #expect(worktree.branchName == "main")
+        #expect(worktree.isMainWorktree)
+    }
+
+    @Test("worktree records round-trip an unknown Git state")
+    func worktreeRecordRoundTrip() throws {
+        let worktree = WorktreeRecord(
+            id: "worktree-2",
+            path: URL(fileURLWithPath: "/Projects/BranchSpace-feature"),
+            branchName: "feature/payment",
+            isMainWorktree: false,
+            gitState: .unknown(reason: "Worktree folder is missing")
+        )
+
+        let decoded = try roundTrip(worktree)
+
+        #expect(decoded == worktree)
+        #expect(decoded.isDirty == false)
+    }
+
     private func roundTrip<Value: Codable>(_ value: Value) throws -> Value {
         try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(value))
     }
