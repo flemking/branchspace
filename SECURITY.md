@@ -16,14 +16,17 @@ Include:
 
 ## Security boundaries
 
-- Core scanning is local-first and does not upload project data or filenames.
-- The app uses user-selected folders and security-scoped access; it does not request administrator privileges as part of normal operation.
-- Cleanup candidates are allowlisted generated paths. Protected paths cannot be overridden by custom rules.
-- Cleanup uses `FileManager` APIs, not shell deletion.
+- Core scanning is local-first and does not upload project data or filenames; there is no telemetry.
+- BranchSpace ships Developer ID–signed and notarized, with the hardened runtime, and without the App Sandbox — it relies on the user's own choice of folder, not a sandbox boundary, so the checks below carry more weight than they would in a sandboxed app. It does not request administrator privileges as part of normal operation.
+- Every Git command runs with config-driven code execution neutralized (filter drivers, `core.fsmonitor`, `core.hooksPath`, submodule transports disabled) and a sanitized environment — see `docs/SAFETY.md`.
+- A process working inside a project blocks cleanup of that project; a check that can't be completed blocks it too (fail-closed), never assumes "not in use."
+- Cleanup candidates are Git-aware and tiered (see `docs/SAFETY.md`); tracked files, nested repositories, and anything outside the selected root are never candidates, and protected paths cannot be overridden by custom rules.
+- Cleanup uses `FileManager` APIs, not shell deletion. Restoring an item from the Trash verifies its identity (device and inode) before moving it back, and refuses rather than guesses when that identity can't be confirmed.
+- Opening a project's folder in a terminal uses `NSWorkspace`, never AppleScript or shell string interpolation, so a folder name can't inject a command.
 - Wake commands show the executable, arguments, working directory, and script policy before execution.
 - Lifecycle scripts are disabled by default during restore.
-- Pro lifetime licenses are verified locally with signed payloads.
-- Automation uses a per-user LaunchAgent rather than a privileged system daemon.
+
+The following are part of the product roadmap and are not present in the current build: Pro entitlements and signed license verification, scheduled/background automation, and the menu-bar companion. This document will be updated as each ships.
 
 ## Diagnostics
 

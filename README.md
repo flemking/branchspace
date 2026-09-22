@@ -48,7 +48,9 @@ npm run dev
 
 ## Safety promise
 
-BranchSpace never uses shell deletion for cleanup. The safety engine protects source code, Git metadata and branches, lockfiles, environment files, project configuration, scan roots, and paths outside the selected project boundary. Basic cleanup moves only approved generated paths to macOS Trash. Pro hibernation is explicit and records a receipt.
+BranchSpace never uses shell deletion for cleanup. The safety engine protects source code, Git metadata and branches, lockfiles, environment files, project configuration, scan roots, and paths outside the selected project boundary — see `docs/SAFETY.md` for the full model, including the tiered, Git-aware candidate rules and the fail-closed in-use check.
+
+Every cleanup review is confirmed before anything changes, moves only approved generated paths to the macOS Trash, and is recorded as a receipt you can review or undo — **Put Back** restores the exact folders a cleanup moved, and **Show in Trash** reveals them in Finder.
 
 Core scanning is local-only. The app does not require an account, admin privileges, cloud access, or automatic telemetry.
 
