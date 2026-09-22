@@ -153,6 +153,11 @@ private struct RecommendedLocationCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    if location.requiresPermission {
+                        Text("macOS will ask for permission")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(BranchSpacePalette.warning)
+                    }
                 }
 
                 Spacer(minLength: 10)
@@ -227,6 +232,11 @@ private struct SuggestedLocationCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    if location.requiresPermission {
+                        Text("macOS will ask for permission")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(BranchSpacePalette.warning)
+                    }
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "arrow.up.right")

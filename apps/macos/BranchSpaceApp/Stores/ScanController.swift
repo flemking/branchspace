@@ -46,24 +46,60 @@ final class ScanController {
         root = rootStore.resolve()
     }
 
+    /// Computed once and cached: evaluating this probes the filesystem, and re-evaluating it on every
+    /// render would trip the macOS "access files in your Documents folder" prompt before the user has
+    /// chosen anything, contradicting the onboarding promise that BranchSpace only reads what you pick.
+    private var cachedSuggestedLocations: [SuggestedLocation]?
+
     var suggestedLocations: [SuggestedLocation] {
+        if let cachedSuggestedLocations { return cachedSuggestedLocations }
+        let computed = Self.computeSuggestedLocations()
+        cachedSuggestedLocations = computed
+        return computed
+    }
+
+    /// Candidate folders outside Documents, Desktop, and Downloads: `fileExists` on these never
+    /// triggers a macOS permission prompt, so they can be probed before the user opts into anything.
+    private static func computeSuggestedLocations() -> [SuggestedLocation] {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let candidates = [
-            SuggestedLocation(url: home.appendingPathComponent("Documents/GitHub", isDirectory: true), title: "GitHub", detail: "Your Git repositories live here.", systemImage: "arrow.triangle.branch"),
-            SuggestedLocation(url: home.appendingPathComponent("Documents/Gitlab", isDirectory: true), title: "GitLab", detail: "Scan your GitLab projects.", systemImage: "shippingbox.fill"),
-            SuggestedLocation(url: home.appendingPathComponent("Projects"), title: "Projects", detail: "A focused home for repositories.", systemImage: "folder.fill"),
-            SuggestedLocation(url: home.appendingPathComponent("Developer"), title: "Developer", detail: "Common place for local development.", systemImage: "hammer.fill"),
-            SuggestedLocation(url: home.appendingPathComponent("Code"), title: "Code", detail: "Scan your coding workspace.", systemImage: "chevron.left.forwardslash.chevron.right"),
-            SuggestedLocation(url: home.appendingPathComponent("Workspace"), title: "Workspace", detail: "A shared space for projects.", systemImage: "rectangle.3.group.fill"),
-            SuggestedLocation(url: home.appendingPathComponent("Documents"), title: "Documents", detail: "Useful if projects live here.", systemImage: "doc.text.fill")
+        let nonProtectedCandidates = [
+            SuggestedLocation(url: home.appendingPathComponent("Developer", isDirectory: true), title: "Developer", detail: "Common place for local development.", systemImage: "hammer.fill"),
+            SuggestedLocation(url: home.appendingPathComponent("Projects", isDirectory: true), title: "Projects", detail: "A focused home for repositories.", systemImage: "folder.fill"),
+            SuggestedLocation(url: home.appendingPathComponent("Code", isDirectory: true), title: "Code", detail: "Scan your coding workspace.", systemImage: "chevron.left.forwardslash.chevron.right"),
+            SuggestedLocation(url: home.appendingPathComponent("Workspace", isDirectory: true), title: "Workspace", detail: "A shared space for projects.", systemImage: "rectangle.3.group.fill"),
+            SuggestedLocation(url: home.appendingPathComponent("src", isDirectory: true), title: "src", detail: "Common short name for source code.", systemImage: "chevron.left.forwardslash.chevron.right"),
+            SuggestedLocation(url: home.appendingPathComponent("repos", isDirectory: true), title: "repos", detail: "Common short name for repositories.", systemImage: "arrow.triangle.branch"),
+            SuggestedLocation(url: home.appendingPathComponent("GitHub", isDirectory: true), title: "GitHub", detail: "Your Git repositories live here.", systemImage: "arrow.triangle.branch")
         ]
+
         var seen = Set<String>()
-        return candidates.filter { location in
+        let existing = nonProtectedCandidates.filter { location in
             var isDirectory: ObjCBool = false
             let exists = FileManager.default.fileExists(atPath: location.url.path, isDirectory: &isDirectory) && isDirectory.boolValue
             guard exists else { return false }
             return seen.insert(location.url.standardizedFileURL.path).inserted
         }
+
+        // Offered without ever being probed: choosing one still goes through NSOpenPanel, which macOS
+        // treats as user consent, so this does not touch Documents ahead of that choice.
+        let permissionRequired = [
+            SuggestedLocation(
+                url: home.appendingPathComponent("Documents/GitHub", isDirectory: true),
+                title: "GitHub (Documents)",
+                detail: "Your Git repositories live here.",
+                systemImage: "arrow.triangle.branch",
+                requiresPermission: true
+            ),
+            SuggestedLocation(
+                url: home.appendingPathComponent("Documents", isDirectory: true),
+                title: "Documents",
+                detail: "Useful if projects live here.",
+                systemImage: "doc.text.fill",
+                requiresPermission: true
+            )
+        ]
+
+        return existing + permissionRequired
     }
 
     var volumeStorage: VolumeStorage? { root.flatMap(VolumeStorage.read(from:)) }
