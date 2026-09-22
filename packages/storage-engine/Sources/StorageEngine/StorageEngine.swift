@@ -7,19 +7,24 @@ public struct StorageMeasurement: Equatable, Sendable {
     public let hardLinkCount: Int
     public let allocatedSizeWasUnavailable: Bool
     public let generatedAllocatedBytes: [String: UInt64]
+    /// Lowercased names of top-level entries that contain a `.git` file or folder somewhere beneath them — a nested
+    /// repository or linked worktree. The measured root's own `.git` is not counted.
+    public let nestedRepositoryNames: Set<String>
 
     public init(
         logicalBytes: UInt64,
         uniqueAllocatedBytes: UInt64,
         hardLinkCount: Int,
         allocatedSizeWasUnavailable: Bool,
-        generatedAllocatedBytes: [String: UInt64] = [:]
+        generatedAllocatedBytes: [String: UInt64] = [:],
+        nestedRepositoryNames: Set<String> = []
     ) {
         self.logicalBytes = logicalBytes
         self.uniqueAllocatedBytes = uniqueAllocatedBytes
         self.hardLinkCount = hardLinkCount
         self.allocatedSizeWasUnavailable = allocatedSizeWasUnavailable
         self.generatedAllocatedBytes = generatedAllocatedBytes
+        self.nestedRepositoryNames = nestedRepositoryNames
     }
 
     public var estimate: StorageEstimate {
@@ -53,9 +58,13 @@ public struct StorageMeasurer: Sendable {
         var allocatedSizeWasUnavailable = false
         var seenResourceIdentifiers = Set<String>()
         var generatedAllocatedBytes: [String: UInt64] = [:]
+        var nestedRepositoryNames = Set<String>()
 
         while let item = enumerator?.nextObject() as? URL {
             let values = try item.resourceValues(forKeys: keys)
+            if item.lastPathComponent == ".git", let topLevelName = nestedRepositoryOwner(of: item, root: root) {
+                nestedRepositoryNames.insert(topLevelName)
+            }
             if values.isDirectory == true, values.isSymbolicLink == true {
                 enumerator?.skipDescendants()
                 continue
@@ -96,8 +105,19 @@ public struct StorageMeasurer: Sendable {
             uniqueAllocatedBytes: uniqueAllocatedBytes,
             hardLinkCount: hardLinkCount,
             allocatedSizeWasUnavailable: allocatedSizeWasUnavailable,
-            generatedAllocatedBytes: generatedAllocatedBytes
+            generatedAllocatedBytes: generatedAllocatedBytes,
+            nestedRepositoryNames: nestedRepositoryNames
         )
+    }
+
+    /// The lowercased top-level entry holding `gitEntry`, when it sits at least one level below that entry
+    /// (`root/<entry>/…/.git`). The root's own `root/.git` returns nil.
+    private func nestedRepositoryOwner(of gitEntry: URL, root: URL) -> String? {
+        let rootComponents = root.standardizedFileURL.pathComponents
+        let entryComponents = gitEntry.standardizedFileURL.pathComponents
+        guard entryComponents.count >= rootComponents.count + 2,
+              Array(entryComponents.prefix(rootComponents.count)) == rootComponents else { return nil }
+        return entryComponents[rootComponents.count].lowercased()
     }
 
     private func generatedDirectoryName(for file: URL, root: URL) -> String? {

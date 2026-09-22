@@ -25,3 +25,46 @@ struct StorageEngineTests {
         #expect(measurement.hardLinkCount == 1)
     }
 }
+
+@Suite("Storage engine: generated folders")
+struct StorageGeneratedFolderTests {
+    @Test("top-level folders containing a nested repository or worktree are recorded")
+    func recordsNestedRepositories() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-nested-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileManager = FileManager.default
+        // The project's own repository metadata is not a nested repository.
+        try fileManager.createDirectory(at: root.appendingPathComponent(".git/objects"), withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: root.appendingPathComponent("tmp/vendor-repo/.git"), withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: root.appendingPathComponent("Build/deep/linked"), withIntermediateDirectories: true)
+        try Data("gitdir: /elsewhere\n".utf8).write(to: root.appendingPathComponent("Build/deep/linked/.git"))
+        try fileManager.createDirectory(at: root.appendingPathComponent("dist"), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 16).write(to: root.appendingPathComponent("dist/app.js"))
+
+        let measurement = try StorageMeasurer().measure(root: root)
+
+        #expect(measurement.nestedRepositoryNames == ["tmp", "build"])
+    }
+
+    @Test("symbolic links inside a generated folder are not measured through")
+    func symlinksAreNotFollowed() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-symlink-measure-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: root.appendingPathComponent("packages/lib"), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 512 * 1_024).write(to: root.appendingPathComponent("packages/lib/big.bin"))
+        try fileManager.createDirectory(at: root.appendingPathComponent("node_modules/@acme"), withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(
+            atPath: root.appendingPathComponent("node_modules/@acme/lib").path,
+            withDestinationPath: "../../packages/lib"
+        )
+
+        let measurement = try StorageMeasurer().measure(root: root)
+
+        #expect((measurement.generatedAllocatedBytes["node_modules"] ?? 0) == 0)
+        #expect((measurement.generatedAllocatedBytes["packages"] ?? 0) >= 512 * 1_024)
+        #expect(measurement.nestedRepositoryNames.isEmpty)
+    }
+}
