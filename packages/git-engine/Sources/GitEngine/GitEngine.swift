@@ -114,35 +114,47 @@ public struct GitCommandRunner: Sendable {
             let message = local.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             throw GitEngineError.commandFailed(message.isEmpty ? "Git couldn’t read this repository’s configuration." : message)
         }
-        var keys = Self.nulSeparated(local.stdout)
+        var output = Array(local.stdout.utf8)
         // A non-zero exit means per-worktree configuration isn't enabled for a repository with several worktrees
         // (Git then ignores worktree configuration too) or defines no filters, so there is nothing more to
         // neutralize. A thrown error (timeout, undecodable output) leaves the drivers unknown and propagates.
         let worktree = try launch(git, query("--worktree"), at: directory, timeout: timeout, command: command)
         if worktree.status == 0 {
-            keys += Self.nulSeparated(worktree.stdout)
+            output += [0] + Array(worktree.stdout.utf8)
         }
-        var names: [String] = []
-        for key in keys where key.hasPrefix("filter.") {
-            // `filter.<name>.<variable>`; the name itself may contain dots.
-            let subsectionAndVariable = key.dropFirst("filter.".count)
-            guard let lastDot = subsectionAndVariable.lastIndex(of: ".") else { continue }
-            let name = String(subsectionAndVariable[..<lastDot])
-            guard Self.canNeutralize(filter: name) else { throw GitEngineError.unsafeFilterDriver }
-            if !name.isEmpty, !names.contains(name) { names.append(name) }
-        }
-        return names
+        return try Self.filterDriverNames(fromNULSeparatedKeys: output)
     }
 
-    /// Whether `-c filter.<name>.<variable>=` targets exactly this driver. Git splits `-c` at the first `=`, so a
-    /// name containing `=` (or a control character such as a newline) would configure a different key and leave
-    /// the real driver active.
-    static func canNeutralize(filter name: String) -> Bool {
-        !name.unicodeScalars.contains { $0 == "=" || CharacterSet.controlCharacters.contains($0) }
+    /// Driver names from `filter.<name>.<variable>` keys, parsed and deduplicated as raw bytes.
+    ///
+    /// Closed by construction: every name must be non-empty and use only `[A-Za-z0-9._-]`, or this throws
+    /// `.unsafeFilterDriver` and `status` is not run. Anything else cannot be relied on to reach the same driver
+    /// through `-c`: Git splits `-c` at the first `=`, `Process` rewrites non-ASCII arguments to decomposed
+    /// Unicode while Git compares names byte for byte, and an empty name would produce no key at all.
+    static func filterDriverNames(fromNULSeparatedKeys output: [UInt8]) throws -> [String] {
+        let prefix = Array("filter.".utf8)
+        var names: [[UInt8]] = []
+        for key in output.split(separator: 0) {
+            // The query matched `^filter\.`; a key that doesn't parse as `filter.<name>.<variable>` is unknown.
+            guard key.starts(with: prefix),
+                  let lastDot = key.lastIndex(of: UInt8(ascii: ".")),
+                  lastDot >= key.startIndex + prefix.count
+            else { throw GitEngineError.unsafeFilterDriver }
+            let name = Array(key[(key.startIndex + prefix.count)..<lastDot])
+            guard !name.isEmpty, name.allSatisfy(isAllowedInFilterName) else { throw GitEngineError.unsafeFilterDriver }
+            if !names.contains(name) { names.append(name) }
+        }
+        return names.map { String(decoding: $0, as: UTF8.self) }
     }
 
-    private static func nulSeparated(_ output: String) -> [String] {
-        output.split(separator: "\0").map(String.init)
+    private static func isAllowedInFilterName(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "0")...UInt8(ascii: "9"),
+             UInt8(ascii: "."), UInt8(ascii: "_"), UInt8(ascii: "-"):
+            return true
+        default:
+            return false
+        }
     }
 
     /// Runs Git and returns its standard output, throwing `.commandFailed` when Git exits with a non-zero status.

@@ -127,6 +127,77 @@ struct GitHardeningTests {
         }
     }
 
+    // Driver names below are written straight into the fixture's files as bytes: passed through `Process`
+    // arguments, a non-ASCII name would be rewritten to decomposed Unicode (NFD).
+
+    @Test("a non-ASCII filter driver name never runs and leaves the state unknown")
+    func nonASCIIFilterDoesNotRun() throws {
+        try expectRawFilterBlocked(
+            canary: "filter-nfc",
+            attribute: "caf\u{E9}",
+            drivers: { script in [("caf\u{E9}", script)] }
+        )
+    }
+
+    @Test("canonically equivalent filter driver names are each blocked, never merged")
+    func equivalentFilterNamesDoNotRun() throws {
+        try expectRawFilterBlocked(
+            canary: "filter-nfd-nfc",
+            attribute: "caf\u{E9}",
+            drivers: { script in [("cafe\u{301}", "cat"), ("caf\u{E9}", script)] }
+        )
+    }
+
+    @Test("an empty filter driver name never runs and leaves the state unknown")
+    func emptyFilterNameDoesNotRun() throws {
+        try expectRawFilterBlocked(canary: "filter-empty", attribute: "", drivers: { script in [("", script)] })
+    }
+
+    /// Plants filter drivers (name, clean command) in `.git/config` and `* filter=<attribute>` in `.gitattributes`
+    /// as raw UTF-8, proves plain git runs the canary, then expects a silent scan that reports the state unknown.
+    private func expectRawFilterBlocked(
+        canary: String,
+        attribute: String,
+        drivers: (String) -> [(name: String, clean: String)]
+    ) throws {
+        let fixture = try CanaryFixture(name: canary)
+        defer { fixture.remove() }
+        let repository = fixture.root.appendingPathComponent("repo", isDirectory: true)
+        let file = repository.appendingPathComponent("data.txt")
+        try ShellGitRepository.create(at: repository)
+        try Data("* filter=\(attribute)\n".utf8).write(to: repository.appendingPathComponent(".gitattributes"))
+        try Data("data\n".utf8).write(to: file)
+        try ShellGitRepository.git(["add", ".gitattributes", "data.txt"], at: repository)
+        try ShellGitRepository.git(["commit", "-q", "-m", "Add filtered file"], at: repository)
+        let config = repository.appendingPathComponent(".git/config")
+        var contents = try Data(contentsOf: config)
+        for driver in drivers(fixture.script.path) {
+            contents += Data("[filter \"\(driver.name)\"]\n\tclean = \(driver.clean)\n".utf8)
+        }
+        try contents.write(to: config)
+        try touchStatInfo(of: file)
+
+        try fixture.expectPlainGitFires { try ShellGitRepository.git(["status"], at: repository, executableURL: $0) }
+
+        try touchStatInfo(of: file)
+        let discovery = try GitRepositoryDiscoverer().discover(in: fixture.root)
+        #expect(!fixture.fired)
+        let state = discovery.repositories.flatMap(\.worktrees).first?.gitState
+        #expect(state == .unknown(reason: GitEngineError.unsafeFilterDriver.localizedDescription))
+    }
+
+    @Test("filter driver names are accepted only from a conservative ASCII allowlist")
+    func filterNameAllowlist() throws {
+        func names(_ keys: [String]) throws -> [String] {
+            try GitCommandRunner.filterDriverNames(fromNULSeparatedKeys: Array(keys.joined(separator: "\0").utf8) + [0])
+        }
+        #expect(try names(["filter.lfs.clean", "filter.lfs.smudge", "filter.my.tool_2-x.process"]) == ["lfs", "my.tool_2-x"])
+        #expect(try names([]) == [])
+        for unsafe in ["filter..clean", "filter.x=y.clean", "filter.caf\u{E9}.clean", "filter.a b.clean", "filter.clean"] {
+            #expect(throws: GitEngineError.unsafeFilterDriver) { try names([unsafe]) }
+        }
+    }
+
     private func touchStatInfo(of file: URL) throws {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
