@@ -97,9 +97,19 @@ let package = Package(
             name: "BranchSpaceTestSupport",
             path: "packages/test-support/Sources/BranchSpaceTestSupport"
         ),
+        .target(
+            name: "BranchSpaceCLICore",
+            dependencies: ["ScannerCore", "GitEngine", "StorageEngine", "SafetyEngine", "BranchSpacePersistence"],
+            path: "apps/macos/BranchSpaceCLICore/Sources/BranchSpaceCLICore"
+        ),
+        .testTarget(
+            name: "BranchSpaceCLICoreTests",
+            dependencies: ["BranchSpaceCLICore", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "BranchSpaceTestSupport"],
+            path: "apps/macos/BranchSpaceCLICore/Tests/BranchSpaceCLICoreTests"
+        ),
         .executableTarget(
             name: "BranchSpaceCLI",
-            dependencies: ["ScannerCore", "GitEngine", "StorageEngine", "SafetyEngine", "BranchSpacePersistence"],
+            dependencies: ["BranchSpaceCLICore", "ScannerCore", "GitEngine", "StorageEngine", "SafetyEngine", "BranchSpacePersistence"],
             path: "apps/macos/BranchSpaceCLI"
         ),
         .executableTarget(
