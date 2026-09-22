@@ -44,6 +44,43 @@ public struct GeneratedDataClassifier: Sendable {
         return classify(entries: entries, measurement: try measurer.measure(root: projectRoot))
     }
 
+    /// Re-checks one top-level entry right before cleanup touches it, and returns why it must be left alone, or
+    /// nil when it is still eligible.
+    ///
+    /// Only this entry is walked: a `.git` anywhere inside it (itself included) is a nested repository, and
+    /// contents that can't be read make it unverified. Git is then asked about this entry alone. Anything that
+    /// can't be checked fails closed as `.unverified`.
+    public func revalidate(entry: URL, measurer: StorageMeasurer = StorageMeasurer()) -> GeneratedItemExclusion? {
+        let entry = entry.standardizedFileURL
+        let name = entry.lastPathComponent
+        var nested: Set<String> = []
+        var unreadable: Set<String> = []
+        if EntryType(of: entry) == .directory {
+            do {
+                let children = try FileManager.default.contentsOfDirectory(atPath: entry.path)
+                let measurement = try measurer.measure(root: entry)
+                if children.contains(where: { $0.lowercased() == ".git" }) || !measurement.nestedRepositoryNames.isEmpty {
+                    nested.insert(name.lowercased())
+                }
+                if !measurement.unreadableEntryNames.isEmpty {
+                    unreadable.insert(name.lowercased())
+                }
+            } catch {
+                unreadable.insert(name.lowercased())
+            }
+        }
+        let items = classify(
+            entries: [entry],
+            allocatedBytesByName: [:],
+            nestedRepositoryNames: nested,
+            unreadableEntryNames: unreadable
+        )
+        guard let item = items.first else {
+            return GeneratedItemExclusion(code: .unverified, message: "BranchSpace couldn't re-check this folder.")
+        }
+        return item.exclusion
+    }
+
     /// Classifies `entries` (top-level entries of the project root) using an existing measurement of the project.
     public func classify(entries: [URL], measurement: StorageMeasurement) -> [GeneratedItem] {
         classify(

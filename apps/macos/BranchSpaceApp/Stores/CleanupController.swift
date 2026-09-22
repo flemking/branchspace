@@ -3,6 +3,7 @@ import Observation
 import BranchSpaceModels
 import BranchSpacePersistence
 import SafetyEngine
+import ScannerCore
 
 struct CleanupReviewItem: Identifiable, Sendable {
     let project: ProjectRecord
@@ -27,10 +28,25 @@ struct CleanupReview: Identifiable, Sendable {
     }
 }
 
-/// What executing a review did: the receipts it recorded and the items that still need attention.
+/// What executing a review did: the receipts it finalized and, for every item that needs attention, why.
 struct CleanupReviewOutcome {
-    let completedReceipts: [CleanupReceipt]
-    let failedItems: [CleanupReviewItem]
+    /// One item that didn't fully clean, with a plain sentence saying why.
+    struct Failure: Sendable {
+        let item: CleanupReviewItem
+        /// "Repo / branch — reason", e.g. "BranchSpace / feature/login — Files changed since review. Review it again."
+        let message: String
+    }
+
+    /// Every receipt that was finalized, whatever its status; each holds its per-path results.
+    let receipts: [CleanupReceipt]
+    /// Items that threw, or whose receipt isn't `.completed`, in review order.
+    let failures: [Failure]
+}
+
+/// How far the running review has got, counted in candidates across all its items.
+struct CleanupProgress: Equatable, Sendable {
+    let completed: Int
+    let total: Int
 }
 
 /// Prepares cleanup reviews off the main actor and executes the reviewed plans, recording a receipt and
@@ -53,6 +69,8 @@ final class CleanupController {
 
     var currentReview: CleanupReview?
     private(set) var isBuildingCleanupReview = false
+    /// Set while a review executes; nil otherwise.
+    private(set) var executionProgress: CleanupProgress?
 
     /// Receives every event on the main actor. `AppModel` installs it.
     @ObservationIgnored var onEvent: (Event) -> Void = { _ in }
@@ -103,10 +121,14 @@ final class CleanupController {
         }
     }
 
-    /// Executes every item of the current review and records each receipt and manifest in history.
-    /// Afterwards the review is closed, or narrowed to the items that failed. Returns nil without a
-    /// review, and also nil (after reporting `.historyUnavailable`) when history can't be opened: a
-    /// cleanup must never change files without a place to keep its receipt.
+    /// Executes every item of the current review, off the main actor, and records it in history.
+    ///
+    /// For each item a planned receipt is written first; if that fails the item is not executed at all. Each
+    /// result is recorded as it happens, then the receipt is finalized and the manifest saved. Afterwards the
+    /// review is always closed: a plan that failed is never kept around to be retried stale.
+    ///
+    /// Returns nil without a review, and also nil (after reporting `.historyUnavailable`) when history can't be
+    /// opened: a cleanup must never change files without a place to keep its receipt.
     func executeCurrentReview() async -> CleanupReviewOutcome? {
         guard let currentReview else { return nil }
 
@@ -115,33 +137,157 @@ final class CleanupController {
             return nil
         }
 
-        var completedReceipts: [CleanupReceipt] = []
-        var failedItems: [CleanupReviewItem] = []
+        var receipts: [CleanupReceipt] = []
+        var failures: [CleanupReviewOutcome.Failure] = []
+        let total = currentReview.candidateCount
+        var completedBefore = 0
+        executionProgress = CleanupProgress(completed: 0, total: total)
 
-        for item in currentReview.items {
+        for item in currentReview.items where !item.plan.candidates.isEmpty {
+            let offset = completedBefore
+            let progress: @Sendable (Int, Int) async -> Void = { [weak self] completed, _ in
+                await self?.updateProgress(CleanupProgress(completed: offset + completed, total: total))
+            }
+            switch await execute(item, progress: progress) {
+            case .finished(let receipt):
+                receipts.append(receipt)
+                if let reason = Self.attentionReason(for: receipt) {
+                    failures.append(.init(item: item, message: Self.label(for: item) + " — " + reason))
+                }
+            case .interrupted(let receipt, let reason):
+                if let receipt { receipts.append(receipt) }
+                failures.append(.init(item: item, message: Self.label(for: item) + " — " + reason))
+            }
+            completedBefore += item.plan.candidates.count
+            executionProgress = CleanupProgress(completed: completedBefore, total: total)
+        }
+
+        executionProgress = nil
+        self.currentReview = nil
+        return CleanupReviewOutcome(receipts: receipts, failures: failures)
+    }
+
+    private func updateProgress(_ progress: CleanupProgress) {
+        executionProgress = progress
+    }
+
+    private enum ItemExecution {
+        /// The executor ran to the end; the receipt is finalized (its status may still need attention).
+        case finished(CleanupReceipt)
+        /// The executor threw, or never ran. `receipt` is the finalized receipt when one was written.
+        case interrupted(CleanupReceipt?, reason: String)
+    }
+
+    /// Records a planned receipt, runs the executor for `item` on a detached task, and finalizes the receipt.
+    private func execute(_ item: CleanupReviewItem, progress: @escaping @Sendable (Int, Int) async -> Void) async -> ItemExecution {
+        let project = item.project
+        let plan = item.plan
+        let receiptID = UUID().uuidString
+        let createdAt = Date()
+        let planned = CleanupExecutor.plannedReceipt(for: plan, project: project, id: receiptID, createdAt: createdAt)
+        do {
+            try await history.insertPlannedReceipt(planned)
+        } catch {
+            return .interrupted(nil, reason: "Couldn't record a receipt, so nothing was changed.")
+        }
+
+        let history = self.history
+        let recorded = RecordedResults()
+        let hooks = CleanupExecutionHooks.live(
+            for: project,
+            gitProvider: GitCLITrackingProvider(),
+            record: { ordinal, result in
+                try await history.appendResult(receiptID: receiptID, ordinal: ordinal, result: result)
+                await recorded.append(result)
+            },
+            progress: progress
+        )
+
+        let execution = await Task.detached(priority: .userInitiated) { () -> Result<CleanupReceipt, any Error> in
             do {
-                let policy = SafetyPolicy(projectRoot: item.project.path)
-                let receipt = try CleanupExecutor().execute(
-                    plan: item.plan,
-                    project: item.project,
-                    policy: policy,
-                    confirmation: true
-                )
-                try await history.save(receipt: receipt)
+                return .success(try await CleanupExecutor().execute(
+                    plan: plan,
+                    project: project,
+                    policy: SafetyPolicy(projectRoot: project.path),
+                    confirmation: true,
+                    receiptID: receiptID,
+                    createdAt: createdAt,
+                    hooks: hooks
+                ))
+            } catch {
+                return .failure(error)
+            }
+        }.value
+
+        switch execution {
+        case .success(let receipt):
+            do {
+                try await history.finalizeReceipt(id: receiptID, status: receipt.status, paths: receipt.paths, estimatedBytes: receipt.estimatedBytes)
                 try await history.save(manifest: CleanupManifest(
                     receiptID: receipt.id,
                     projectID: receipt.projectID,
                     createdAt: receipt.createdAt,
                     paths: receipt.paths
                 ))
-                completedReceipts.append(receipt)
             } catch {
-                failedItems.append(item)
+                return .interrupted(receipt, reason: "The cleanup ran, but BranchSpace couldn't finish its receipt: \(error.localizedDescription)")
             }
-        }
+            return .finished(receipt)
 
-        self.currentReview = failedItems.isEmpty ? nil : CleanupReview(items: failedItems)
-        return CleanupReviewOutcome(completedReceipts: completedReceipts, failedItems: failedItems)
+        case .failure(let error):
+            // Close the receipt with what actually happened: canceled when nothing ran, otherwise from the results.
+            let results = await recorded.all
+            let totals = CleanupTotals(results: results, plan: plan)
+            try? await history.finalizeReceipt(id: receiptID, status: totals.status, paths: totals.paths, estimatedBytes: totals.estimatedBytes)
+            let receipt = CleanupReceipt(
+                id: receiptID,
+                projectID: project.id,
+                mode: plan.mode,
+                createdAt: createdAt,
+                paths: totals.paths,
+                estimatedBytes: totals.estimatedBytes,
+                status: totals.status,
+                wakeCommand: planned.wakeCommand,
+                repositoryName: project.repositoryName,
+                branchName: project.branchName,
+                results: results
+            )
+            return .interrupted(receipt, reason: error.localizedDescription)
+        }
+    }
+
+    private static func label(for item: CleanupReviewItem) -> String {
+        item.project.repositoryName + " / " + item.project.branchName
+    }
+
+    /// Why a finalized receipt needs attention, or nil when it completed.
+    private static func attentionReason(for receipt: CleanupReceipt) -> String? {
+        let firstProblem = receipt.results.lazy.compactMap { result -> String? in
+            switch result.outcome {
+            case .skipped(let reason): return URL(fileURLWithPath: result.path).lastPathComponent + ": " + reason
+            case .failed(let message): return URL(fileURLWithPath: result.path).lastPathComponent + ": " + message
+            case .trashed, .removed: return nil
+            }
+        }.first
+        let detail = firstProblem.map { " " + $0 } ?? ""
+        switch receipt.status {
+        case .completed, .planned:
+            return nil
+        case .partial:
+            let cleaned = receipt.results.filter(CleanupTotals.succeeded).count
+            return "Cleaned \(cleaned) of \(receipt.results.count) folders." + detail
+        case .failed, .canceled:
+            return "Nothing was cleaned." + detail
+        }
+    }
+}
+
+/// The results a receipt has recorded so far, kept so an interrupted execution can be finalized honestly.
+private actor RecordedResults {
+    private(set) var all: [CandidateResult] = []
+
+    func append(_ result: CandidateResult) {
+        all.append(result)
     }
 }
 

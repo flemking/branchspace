@@ -42,8 +42,8 @@ final class HistoryStore {
 
     // MARK: - Receipt lifecycle
     //
-    // Exposed for a later task (recording a planned receipt before any file operation, then filling in
-    // results as they happen). Not used by this task's cleanup flow.
+    // Cleanup records a planned receipt before any file operation, appends each result as it happens,
+    // then finalizes the receipt.
 
     func insertPlannedReceipt(_ receipt: CleanupReceipt) async throws {
         try await database.insertPlannedReceipt(receipt)

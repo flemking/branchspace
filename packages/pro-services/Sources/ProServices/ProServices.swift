@@ -50,18 +50,20 @@ public struct ProHibernationService: Sendable {
         project: ProjectRecord,
         policy: SafetyPolicy,
         confirmation: Bool,
-        fileManager: FileManager = .default
-    ) throws -> CleanupReceipt {
+        receiptID: String,
+        hooks: CleanupExecutionHooks
+    ) async throws -> CleanupReceipt {
         guard gate.isEnabled(.bulkHibernation), plan.mode == .hibernate else {
             throw ProLifecycleError.entitlementRequired
         }
-        return try CleanupExecutor().execute(
+        return try await CleanupExecutor().execute(
             plan: plan,
             project: project,
             policy: policy,
             confirmation: confirmation,
             allowPermanentRemoval: true,
-            fileManager: fileManager
+            receiptID: receiptID,
+            hooks: hooks
         )
     }
 }

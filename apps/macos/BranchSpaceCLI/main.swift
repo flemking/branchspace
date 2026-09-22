@@ -6,16 +6,16 @@ import ScannerCore
 
 @main
 struct BranchSpaceCLI {
-    static func main() {
+    static func main() async {
         do {
-            try run(arguments: Array(CommandLine.arguments.dropFirst()))
+            try await run(arguments: Array(CommandLine.arguments.dropFirst()))
         } catch {
             FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
             exit(1)
         }
     }
 
-    private static func run(arguments: [String]) throws {
+    private static func run(arguments: [String]) async throws {
         guard let command = arguments.first else {
             printUsage()
             return
@@ -51,8 +51,8 @@ struct BranchSpaceCLI {
             let store = try historyStore()
             for project in result.projects {
                 let plan = try SafetyPolicy(projectRoot: project.path).makePlan(project: project, discoveredPaths: project.generatedPaths, mode: mode)
-                let receipt = try CleanupExecutor().execute(plan: plan, project: project, policy: SafetyPolicy(projectRoot: project.path), confirmation: true)
-                try store.save(receipt: receipt)
+                guard !plan.candidates.isEmpty else { continue }
+                let receipt = try await apply(plan, to: project, store: store)
                 try store.save(manifest: CleanupManifest(
                     receiptID: receipt.id,
                     projectID: receipt.projectID,
@@ -73,6 +73,37 @@ struct BranchSpaceCLI {
             printUsage()
         default:
             throw CLIError.unknownCommand(command)
+        }
+    }
+
+    /// Records a planned receipt, executes `plan` with the production hooks (fresh classification, process-usage
+    /// check, the real Trash), and finalizes the receipt. Nothing is changed when the planned receipt can't be written.
+    private static func apply(_ plan: CleanupPlan, to project: ProjectRecord, store: SQLiteStore) async throws -> CleanupReceipt {
+        let receiptID = UUID().uuidString
+        let createdAt = Date()
+        try store.insertPlannedReceipt(CleanupExecutor.plannedReceipt(for: plan, project: project, id: receiptID, createdAt: createdAt))
+        let recorded = RecordedResults()
+        let hooks = CleanupExecutionHooks.live(for: project, gitProvider: GitCLITrackingProvider()) { ordinal, result in
+            try store.appendResult(receiptID: receiptID, ordinal: ordinal, result: result)
+            recorded.append(result)
+        }
+        do {
+            let receipt = try await CleanupExecutor().execute(
+                plan: plan,
+                project: project,
+                policy: SafetyPolicy(projectRoot: project.path),
+                confirmation: true,
+                receiptID: receiptID,
+                createdAt: createdAt,
+                hooks: hooks
+            )
+            try store.finalizeReceipt(id: receiptID, status: receipt.status, paths: receipt.paths, estimatedBytes: receipt.estimatedBytes)
+            return receipt
+        } catch {
+            // Close the receipt with what actually happened: canceled when nothing ran, otherwise from the results.
+            let totals = CleanupTotals(results: recorded.all, plan: plan)
+            try? store.finalizeReceipt(id: receiptID, status: totals.status, paths: totals.paths, estimatedBytes: totals.estimatedBytes)
+            throw error
         }
     }
 
@@ -106,6 +137,16 @@ struct BranchSpaceCLI {
           branchspace wake <folder> [--allow-scripts]
         """)
     }
+}
+
+/// The results a receipt has recorded so far. The executor records one result at a time, so access never overlaps;
+/// the lock only makes that explicit.
+private final class RecordedResults: @unchecked Sendable {
+    private let lock = NSLock()
+    private var results: [CandidateResult] = []
+
+    func append(_ result: CandidateResult) { lock.withLock { results.append(result) } }
+    var all: [CandidateResult] { lock.withLock { results } }
 }
 
 private enum CLIError: Error, LocalizedError {

@@ -99,15 +99,20 @@ final class AppModel {
 
         await history.reloadReceipts()
 
-        if outcome.failedItems.isEmpty {
-            let hasAttention = outcome.completedReceipts.contains { $0.status != .completed }
-            statusMessage = hasAttention
-                ? "Cleanup finished with items needing attention."
-                : "Cleanup recorded in History."
+        // Rescan when files changed so sizes and candidates are current. Scanning clears the alert, so the
+        // failure reasons are set after it starts.
+        if outcome.receipts.contains(where: { !$0.paths.isEmpty }) {
             scan()
+        }
+
+        if outcome.failures.isEmpty {
+            statusMessage = outcome.receipts.isEmpty
+                ? "Nothing needed cleaning."
+                : "Cleanup recorded in History."
         } else {
-            let names = outcome.failedItems.map { $0.project.repositoryName + " / " + $0.project.branchName }
-            errorMessage = "Some cleanups need attention: \(names.joined(separator: ", ")). Nothing else will be attempted until you review the remaining plan."
+            let reasons = outcome.failures.map(\.message)
+            errorMessage = "Some cleanups need attention:\n" + reasons.joined(separator: "\n")
+            statusMessage = "Cleanup finished with items needing attention."
         }
     }
 

@@ -10,16 +10,40 @@ public enum SafetyEngineError: Error, LocalizedError, Sendable, Equatable {
     case stalePlan
     case protectedPath(URL, String)
     case noWakeCommand(PackageManager)
+    /// The review is older than `CleanupPlan.maximumAge`; it must be prepared again.
+    case planExpired
+    /// Something is running in the project, so nothing was changed.
+    case projectInUse([ProcessUsage])
+    /// BranchSpace couldn't confirm the project is idle, so nothing was changed. Holds the reason.
+    case usageUnknown(String)
+    /// The plan has no candidates.
+    case nothingToClean
+    /// A result couldn't be written to the receipt, so execution stopped. Holds the reason.
+    case receiptNotRecorded(String)
 
     public var errorDescription: String? {
         switch self {
         case .pathOutsideProject(let url): return "The path is outside the selected project: \(url.path)"
         case .confirmationRequired: return "An explicit confirmation is required before changing files."
         case .proAuthorizationRequired: return "Permanent hibernation requires a verified BranchSpace Pro entitlement."
-        case .stalePlan: return "The cleanup plan is stale because the project changed after review."
+        case .stalePlan: return "Files changed since review. Review it again."
         case .protectedPath(let url, let reason): return "Protected path \(url.path): \(reason)"
         case .noWakeCommand(let manager): return "No lockfile-compatible wake command is available for \(manager.rawValue)."
+        case .planExpired: return "This review is more than 10 minutes old. Review it again."
+        case .projectInUse(let processes):
+            let names = processes.map { "\($0.name) (pid \($0.pid))" }.joined(separator: ", ")
+            return "In use by \(names)."
+        case .usageUnknown(let reason): return reason
+        case .nothingToClean: return "There's nothing to clean in this project."
+        case .receiptNotRecorded(let reason):
+            return "Couldn't record the cleanup receipt (\(Self.trimmed(reason))), so BranchSpace stopped before changing anything else."
         }
+    }
+
+    private static func trimmed(_ reason: String) -> String {
+        var reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        while reason.last == "." { reason.removeLast() }
+        return reason.isEmpty ? "unknown error" : reason
     }
 }
 
@@ -56,13 +80,19 @@ public struct CleanupPlan: Codable, Equatable, Sendable, Identifiable {
     public let candidates: [CleanupCandidate]
     public let protectedReasons: [ProtectedPathReason]
     public let fingerprint: String
+    /// When the plan was made. Execution refuses a plan older than `maximumAge`.
+    public let createdAt: Date
+
+    /// How long a reviewed plan stays executable: 10 minutes.
+    public static let maximumAge: TimeInterval = 600
 
     public init(
         projectID: String,
         mode: CleanupMode,
         candidates: [CleanupCandidate],
         protectedReasons: [ProtectedPathReason],
-        fingerprint: String
+        fingerprint: String,
+        createdAt: Date = Date()
     ) {
         self.id = "\(projectID):\(fingerprint)"
         self.projectID = projectID
@@ -70,6 +100,23 @@ public struct CleanupPlan: Codable, Equatable, Sendable, Identifiable {
         self.candidates = candidates
         self.protectedReasons = protectedReasons
         self.fingerprint = fingerprint
+        self.createdAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, projectID, mode, candidates, protectedReasons, fingerprint, createdAt
+    }
+
+    /// Decodes plans saved before `createdAt` existed as made at `.distantPast`, so they are already expired.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        projectID = try container.decode(String.self, forKey: .projectID)
+        mode = try container.decode(CleanupMode.self, forKey: .mode)
+        candidates = try container.decode([CleanupCandidate].self, forKey: .candidates)
+        protectedReasons = try container.decode([ProtectedPathReason].self, forKey: .protectedReasons)
+        fingerprint = try container.decode(String.self, forKey: .fingerprint)
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? .distantPast
     }
 
     public var estimatedBytes: UInt64 {
@@ -130,18 +177,31 @@ public struct SafetyPolicy: Sendable {
             report(boundary.root.appendingPathComponent(item.relativePath), exclusion.message)
         }
 
-        let fingerprint = Fingerprint.make(for: project, paths: candidates.map(\.path))
+        let fingerprint = Fingerprint.make(for: project, paths: candidates.map(\.path), mode: mode)
         return CleanupPlan(
             projectID: project.id,
             mode: mode,
             candidates: candidates,
             protectedReasons: protectedReasons,
-            fingerprint: fingerprint
+            fingerprint: fingerprint,
+            createdAt: Date()
         )
     }
 
+    /// True when every candidate still has the identity, type and modification date it had at review, and the
+    /// plan's mode is unchanged.
     public func isCurrent(_ plan: CleanupPlan, project: ProjectRecord) -> Bool {
-        Fingerprint.make(for: project, paths: plan.candidates.map(\.path)) == plan.fingerprint
+        Fingerprint.make(for: project, paths: plan.candidates.map(\.path), mode: plan.mode) == plan.fingerprint
+    }
+
+    /// Why `url` may no longer be touched at execution time — it left the project boundary or is protected —
+    /// or nil. The entry itself is judged where it sits, with only its parent resolved.
+    func executionExclusionReason(for url: URL) -> String? {
+        let located = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+            .appendingPathComponent(url.lastPathComponent)
+        guard boundary.isTopLevelEntry(located) else { return ProjectBoundary.outsideReason }
+        if boundary.isProtected(located) { return boundary.protectionReason(for: located) }
+        return nil
     }
 
     private enum Evaluation {
@@ -191,61 +251,29 @@ public struct SafetyPolicy: Sendable {
     }
 }
 
+/// A digest of what the reviewed candidates were: for each one its path, type, file identity and modification date,
+/// all read without following links, plus the plan's mode. A value that can't be read contributes `unreadable`.
 private enum Fingerprint {
-    static func make(for project: ProjectRecord, paths: [URL]) -> String {
-        let signature = ([project.id, project.path.standardizedFileURL.path] + paths.sorted { $0.path < $1.path }.flatMap { path in
-            let values = try? path.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-            return [path.standardizedFileURL.path, String(values?.fileSize ?? 0), String(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)]
-        }).joined(separator: "|")
-        let digest = SHA256.hash(data: Data(signature.utf8))
+    static func make(for project: ProjectRecord, paths: [URL], mode: CleanupMode) -> String {
+        let header = [project.id, project.path.standardizedFileURL.path, mode.rawValue]
+        let entries = paths.sorted { $0.path < $1.path }.flatMap { path -> [String] in
+            [path.standardizedFileURL.path] + attributes(of: path)
+        }
+        let digest = SHA256.hash(data: Data((header + entries).joined(separator: "|").utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
-}
 
-public struct CleanupExecutor: Sendable {
-    public init() {}
-
-    public func execute(
-        plan: CleanupPlan,
-        project: ProjectRecord,
-        policy: SafetyPolicy,
-        confirmation: Bool,
-        allowPermanentRemoval: Bool = false,
-        fileManager: FileManager = .default
-    ) throws -> CleanupReceipt {
-        guard confirmation else { throw SafetyEngineError.confirmationRequired }
-        guard plan.mode == .trash || allowPermanentRemoval else { throw SafetyEngineError.proAuthorizationRequired }
-        guard policy.isCurrent(plan, project: project) else { throw SafetyEngineError.stalePlan }
-
-        var completedPaths: [String] = []
-        var status: CleanupStatus = .completed
-        for candidate in plan.candidates {
-            guard fileManager.fileExists(atPath: candidate.path.path) else {
-                status = .partial
-                continue
-            }
-            do {
-                if plan.mode == .trash {
-                    try fileManager.trashItem(at: candidate.path, resultingItemURL: nil)
-                } else {
-                    try fileManager.removeItem(at: candidate.path)
-                }
-                completedPaths.append(candidate.path.path)
-            } catch {
-                status = completedPaths.isEmpty ? .failed : .partial
-            }
-        }
-
-        return CleanupReceipt(
-            id: UUID().uuidString,
-            projectID: project.id,
-            mode: plan.mode,
-            createdAt: Date(),
-            paths: completedPaths,
-            estimatedBytes: plan.candidates.filter { completedPaths.contains($0.path.path) }.reduce(0) { $0 + $1.estimatedBytes },
-            status: status,
-            wakeCommand: try? WakeCommandBuilder().make(for: project.packageManager, workingDirectory: project.path).displayCommand
-        )
+    /// isDirectory, isSymbolicLink, file identity (device:inode) and modification date, all from `lstat`.
+    private static func attributes(of url: URL) -> [String] {
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else { return ["unreadable"] }
+        let type = status.st_mode & S_IFMT
+        return [
+            String(type == S_IFDIR),
+            String(type == S_IFLNK),
+            "\(status.st_dev):\(status.st_ino)",
+            "\(status.st_mtimespec.tv_sec).\(status.st_mtimespec.tv_nsec)"
+        ]
     }
 }
 
