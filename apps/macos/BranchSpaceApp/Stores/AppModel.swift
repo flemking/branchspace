@@ -91,10 +91,10 @@ final class AppModel {
         cleanup.buildPlans(for: projects, mode: mode)
     }
 
-    func executeCurrentReview() {
-        guard let outcome = cleanup.executeCurrentReview() else { return }
+    func executeCurrentReview() async {
+        guard let outcome = await cleanup.executeCurrentReview() else { return }
 
-        history.reloadReceipts()
+        await history.reloadReceipts()
 
         if outcome.failedItems.isEmpty {
             let hasAttention = outcome.completedReceipts.contains { $0.status != .completed }
@@ -135,12 +135,15 @@ final class AppModel {
         case .progressed(let progress):
             statusMessage = statusMessage(for: progress)
         case .completed(let result, let root):
-            try? history.save(scan: ScanSnapshot(
+            let snapshot = ScanSnapshot(
                 root: result.root,
                 scannedAt: result.scannedAt,
                 projectCount: result.projects.count,
                 repositoryCount: result.repositories.count
-            ))
+            )
+            Task { [weak self] in
+                try? await self?.history.save(scan: snapshot)
+            }
             selectedProjectID = result.projects.first?.id
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
@@ -177,6 +180,9 @@ final class AppModel {
 
     private func handle(_ event: CleanupController.Event) {
         switch event {
+        case .historyUnavailable(let reason):
+            errorMessage = "BranchSpace can't open its history database (\(reason)), so it won't change files without keeping a receipt."
+            statusMessage = "Cleanup is blocked until BranchSpace can record history."
         case .preparing(let projectCount):
             errorMessage = nil
             statusMessage = projectCount == 1

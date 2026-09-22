@@ -46,6 +46,9 @@ final class CleanupController {
         case preparing(projectCount: Int)
         /// Preparation finished. When it produced review items, `currentReview` already holds them.
         case prepared(CleanupPlanBuildResult)
+        /// The history database can't be opened, so building or running a cleanup was refused: a cleanup
+        /// must never change files without a place to keep its receipt.
+        case historyUnavailable(reason: String)
     }
 
     var currentReview: CleanupReview?
@@ -78,11 +81,20 @@ final class CleanupController {
         onEvent(.preparing(projectCount: uniqueProjects.count))
 
         cleanupPlanTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+
+            if let reason = await self.history.openFailureReason() {
+                guard !Task.isCancelled, self.cleanupPlanRequestID == requestID else { return }
+                self.isBuildingCleanupReview = false
+                self.onEvent(.historyUnavailable(reason: reason))
+                return
+            }
+
             let result = await Task.detached(priority: .userInitiated) {
                 CleanupPlanBuildResult.make(for: uniqueProjects, mode: mode)
             }.value
 
-            guard let self, !Task.isCancelled, self.cleanupPlanRequestID == requestID else { return }
+            guard !Task.isCancelled, self.cleanupPlanRequestID == requestID else { return }
             self.isBuildingCleanupReview = false
             if !result.reviewItems.isEmpty {
                 self.currentReview = CleanupReview(items: result.reviewItems)
@@ -92,9 +104,16 @@ final class CleanupController {
     }
 
     /// Executes every item of the current review and records each receipt and manifest in history.
-    /// Afterwards the review is closed, or narrowed to the items that failed. Returns nil without a review.
-    func executeCurrentReview() -> CleanupReviewOutcome? {
+    /// Afterwards the review is closed, or narrowed to the items that failed. Returns nil without a
+    /// review, and also nil (after reporting `.historyUnavailable`) when history can't be opened: a
+    /// cleanup must never change files without a place to keep its receipt.
+    func executeCurrentReview() async -> CleanupReviewOutcome? {
         guard let currentReview else { return nil }
+
+        if let reason = await history.openFailureReason() {
+            onEvent(.historyUnavailable(reason: reason))
+            return nil
+        }
 
         var completedReceipts: [CleanupReceipt] = []
         var failedItems: [CleanupReviewItem] = []
@@ -108,8 +127,8 @@ final class CleanupController {
                     policy: policy,
                     confirmation: true
                 )
-                try history.save(receipt: receipt)
-                try history.save(manifest: CleanupManifest(
+                try await history.save(receipt: receipt)
+                try await history.save(manifest: CleanupManifest(
                     receiptID: receipt.id,
                     projectID: receipt.projectID,
                     createdAt: receipt.createdAt,

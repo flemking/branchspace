@@ -176,7 +176,7 @@ struct ReviewCleanupView: View {
                     isApplying = true
                     Task { @MainActor in
                         await Task.yield()
-                        model.executeCurrentReview()
+                        await model.executeCurrentReview()
                         isApplying = false
                         if model.currentReview == nil {
                             dismiss()
