@@ -102,3 +102,20 @@ public struct OfflineEntitlementRecord: Codable, Equatable, Sendable, Identifiab
         self.verifiedAt = verifiedAt
     }
 }
+
+/// A cached scan result for a root, keyed by its standardized path, for instant relaunch.
+///
+/// `payload` is an opaque, app-encoded `ScanResult`; persistence stays independent of `ScannerCore`.
+public struct ScanCacheRecord: Codable, Equatable, Sendable {
+    public let root: URL
+    public let version: Int
+    public let savedAt: Date
+    public let payload: Data
+
+    public init(root: URL, version: Int, savedAt: Date, payload: Data) {
+        self.root = root
+        self.version = version
+        self.savedAt = savedAt
+        self.payload = payload
+    }
+}
