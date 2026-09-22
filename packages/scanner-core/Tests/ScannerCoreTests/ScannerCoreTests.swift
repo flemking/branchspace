@@ -25,6 +25,7 @@ struct ScannerCoreTests {
         #expect(result.projects.first?.generatedPaths.contains { $0.lastPathComponent == "node_modules" } == true)
         #expect((result.projects.first?.logicalBytes ?? 0) > 0)
         #expect((result.projects.first?.allocatedBytes ?? 0) > 0)
+        #expect(result.projects.first?.gitState == .unknown(reason: "Not a Git working tree"))
     }
 
     @Test("scanner discovers repositories nested inside a selected development folder")
@@ -61,12 +62,9 @@ struct ScannerCoreTests {
 
     @Test("stale linked worktrees become non-blocking scan issues")
     func reportsMissingLinkedWorktreeWithoutFailingScan() throws {
-        let root = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Caches")
-            .appendingPathComponent("branchspace-stale-worktree-" + UUID().uuidString)
+        let root = try canonicalTemporaryDirectory("branchspace-stale-worktree")
         let repository = root.appendingPathComponent("repository", isDirectory: true)
         let staleWorktree = root.appendingPathComponent("worktrees/data-pipeline", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
         try ShellGitRepository.create(at: repository)
@@ -82,5 +80,35 @@ struct ScannerCoreTests {
         #expect(result.issues.first?.path.standardizedFileURL == URL(fileURLWithPath: staleWorktree.path).standardizedFileURL)
         #expect(result.issues.first?.kind == .staleWorktree)
         #expect(result.issues.first?.message == "This Git worktree is no longer present on disk. It was skipped and no files were changed.")
+    }
+
+    @Test("a repository Git can't read becomes a scan issue and the scan continues")
+    func reportsBrokenRepositoryWithoutFailingScan() throws {
+        let root = try canonicalTemporaryDirectory("branchspace-broken-repository")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let healthy = root.appendingPathComponent("healthy", isDirectory: true)
+        let broken = root.appendingPathComponent("broken", isDirectory: true)
+        try ShellGitRepository.create(at: healthy)
+        try ShellGitRepository.create(at: broken)
+        try Data("this is not a ref\n".utf8).write(to: broken.appendingPathComponent(".git/HEAD"))
+
+        let result = try ProjectScanner().scan(root: root)
+
+        #expect(result.projects.map(\.repositoryName) == ["healthy"])
+        #expect(result.projects.first?.gitState == .clean)
+        #expect(result.issues.count == 1)
+        #expect(result.issues.first?.kind == .gitFailed)
+        #expect(result.issues.first?.path.standardizedFileURL == broken.standardizedFileURL)
+    }
+
+    /// A fresh temporary directory with symlinks (`/var` → `/private/var`) resolved, so fixture paths match the
+    /// paths Git reports.
+    private func canonicalTemporaryDirectory(_ prefix: String) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let resolved = try #require(realpath(directory.path, nil))
+        defer { free(resolved) }
+        return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
     }
 }

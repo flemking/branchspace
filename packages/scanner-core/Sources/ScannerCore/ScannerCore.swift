@@ -110,7 +110,8 @@ public struct ProjectScanner: Sendable {
             currentLocation: root,
             repositories: []
         ))
-        let repositories = try gitDiscoverer.discover(in: root)
+        let discovery = try gitDiscoverer.discover(in: root)
+        let repositories = discovery.repositories
         let repositoryProjectCount = repositories.reduce(0) { $0 + $1.worktrees.count }
         progress?(ScanProgress(
             phase: .measuring,
@@ -122,7 +123,7 @@ public struct ProjectScanner: Sendable {
             repositories: repositories
         ))
         var projects: [ProjectRecord] = []
-        var issues: [ScanIssue] = []
+        var issues: [ScanIssue] = discovery.failures.map { ScanIssue(path: $0.path, kind: $0.kind, message: $0.message) }
 
         for repository in repositories {
             for worktree in repository.worktrees {
@@ -139,7 +140,7 @@ public struct ProjectScanner: Sendable {
                             repositoryName: repository.repositoryName,
                             branchName: worktree.branchName,
                             isGitWorktree: true,
-                            isDirty: worktree.isDirty
+                            gitState: worktree.gitState
                         ))
                     } catch {
                         issues.append(ScanIssue(path: worktree.path, kind: .unreadable, message: error.localizedDescription))
@@ -161,7 +162,7 @@ public struct ProjectScanner: Sendable {
 
         if projects.isEmpty, isProjectRoot(root) {
             do {
-                projects.append(try projectRecord(path: root, repositoryName: root.lastPathComponent, branchName: "Local project", isGitWorktree: false, isDirty: false))
+                projects.append(try projectRecord(path: root, repositoryName: root.lastPathComponent, branchName: "Local project", isGitWorktree: false, gitState: Self.notAGitWorkingTree))
             } catch {
                 issues.append(ScanIssue(path: root, kind: .unreadable, message: error.localizedDescription))
             }
@@ -183,7 +184,7 @@ public struct ProjectScanner: Sendable {
             for child in children where (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
                 if isProjectRoot(child) {
                     do {
-                        projects.append(try projectRecord(path: child, repositoryName: child.lastPathComponent, branchName: "Local project", isGitWorktree: false, isDirty: false))
+                        projects.append(try projectRecord(path: child, repositoryName: child.lastPathComponent, branchName: "Local project", isGitWorktree: false, gitState: Self.notAGitWorkingTree))
                     } catch {
                         issues.append(ScanIssue(path: child, kind: .unreadable, message: error.localizedDescription))
                     }
@@ -217,7 +218,10 @@ public struct ProjectScanner: Sendable {
         return ScanResult(root: root, scannedAt: Date(), repositories: repositories, projects: sortedProjects, issues: issues)
     }
 
-    private func projectRecord(path: URL, repositoryName: String, branchName: String, isGitWorktree: Bool, isDirty: Bool) throws -> ProjectRecord {
+    private static let notAGitWorkingTree: GitWorkingState = .unknown(reason: "Not a Git working tree")
+
+    private func projectRecord(path: URL, repositoryName: String, branchName: String, isGitWorktree: Bool, gitState: GitWorkingState) throws -> ProjectRecord {
+        let isDirty = gitState.hasUncommittedChanges
         let files = try FileManager.default.contentsOfDirectory(at: path, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [])
         let filenames = files.map(\.lastPathComponent)
         let packageManager = PackageManager.infer(from: filenames)
@@ -258,7 +262,7 @@ public struct ProjectScanner: Sendable {
             logicalBytes: measurement.logicalBytes,
             allocatedBytes: measurement.uniqueAllocatedBytes,
             storageUncertainty: storageUncertainty,
-            gitState: isDirty ? .dirty : .clean,
+            gitState: gitState,
             generatedItems: []
         )
     }
