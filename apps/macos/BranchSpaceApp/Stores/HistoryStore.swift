@@ -71,6 +71,11 @@ final class HistoryStore {
         try await database.finalizeReceipt(id: id, status: status, paths: paths, estimatedBytes: estimatedBytes)
     }
 
+    /// Changes a receipt's status, e.g. to `.reverted` after Put Back.
+    func updateReceiptStatus(id: String, status: CleanupStatus) async throws {
+        try await database.updateReceiptStatus(id: id, status: status)
+    }
+
     /// Re-reads the receipts, keeping the current list when the read fails.
     func reloadReceipts() async {
         if let loaded = try? await database.receipts() {
@@ -169,6 +174,10 @@ private actor HistoryDatabase {
 
     func finalizeReceipt(id: String, status: CleanupStatus, paths: [String], estimatedBytes: UInt64) throws {
         try requireStore().finalizeReceipt(id: id, status: status, paths: paths, estimatedBytes: estimatedBytes)
+    }
+
+    func updateReceiptStatus(id: String, status: CleanupStatus) throws {
+        try requireStore().updateReceiptStatus(id: id, status: status)
     }
 
     private func requireStore() throws -> SQLiteStore {

@@ -25,6 +25,17 @@ struct WorkspaceActions {
         }
     }
 
+    /// Selects, in Finder, the given Trash items that still exist. The existence checks run off the main actor.
+    /// Returns false when none is left.
+    func showInTrash(_ urls: [URL]) async -> Bool {
+        let existing = await Task.detached(priority: .userInitiated) {
+            urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+        }.value
+        guard !existing.isEmpty else { return false }
+        NSWorkspace.shared.activateFileViewerSelecting(existing)
+        return true
+    }
+
     /// Copies the receipt's Wake command to the pasteboard. Returns false when the receipt has none.
     func copyWakeCommand(for receipt: CleanupReceipt) -> Bool {
         guard let command = receipt.wakeCommand else { return false }

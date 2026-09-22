@@ -54,11 +54,28 @@ struct ContentView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if model.isScanning {
-                ScanStatusPill(rootName: model.root?.lastPathComponent ?? "selected folder")
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    .padding(.bottom, 18)
+            VStack(spacing: 10) {
+                if let toast = model.toast {
+                    CleanupToastView(toast: toast)
+                        .id(toast.id)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 16)))
+                }
+                if model.isScanning {
+                    ScanStatusPill(rootName: model.root?.lastPathComponent ?? "selected folder")
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
+            .animation(reduceMotion ? .easeOut(duration: 0.25) : .spring(duration: 0.25), value: model.toast?.id)
+        }
+        // The review lives here, not in one section, so a prepared review appears whatever section is visible.
+        .sheet(item: Binding(
+            get: { model.cleanupSheet },
+            set: { if $0 == nil { model.closeCleanupSheet() } }
+        )) { sheet in
+            ReviewCleanupView(review: sheet.review, results: sheet.results)
+                .environment(model)
         }
     }
 

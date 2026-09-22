@@ -3,10 +3,14 @@ import SafetyEngine
 
 struct ReviewCleanupView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     let review: CleanupReview
+    /// Set after a run that needs attention: the sheet then shows the results instead of the review.
+    let results: CleanupResults?
     @State private var isApplying = false
     @State private var isProtectedExpanded = false
+
+    /// True from the moment Move to Trash is pressed until the run ends. Nothing can close the sheet meanwhile.
+    private var isExecuting: Bool { isApplying || model.isExecutingCleanup }
 
     private var primaryPlan: CleanupPlan { review.items[0].plan }
     private var reviewCandidates: [ReviewCandidate] {
@@ -16,6 +20,18 @@ struct ReviewCleanupView: View {
     }
 
     var body: some View {
+        Group {
+            if let results {
+                CleanupResultsView(results: results)
+            } else {
+                reviewBody
+            }
+        }
+        // Covers Esc and every other way a sheet can be dismissed; Cancel is disabled too.
+        .interactiveDismissDisabled(isExecuting)
+    }
+
+    private var reviewBody: some View {
         ZStack {
             BranchSpaceCanvas()
 
@@ -168,40 +184,53 @@ struct ReviewCleanupView: View {
         .frame(minWidth: 650, minHeight: 650)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 10) {
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { model.closeCleanupSheet() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.bordered)
+                    .disabled(isExecuting)
                 Spacer()
+                if isExecuting {
+                    executionProgress
+                }
                 Button {
                     isApplying = true
                     Task { @MainActor in
                         await Task.yield()
                         await model.executeCurrentReview()
                         isApplying = false
-                        if model.currentReview == nil {
-                            dismiss()
-                        }
                     }
                 } label: {
-                    if isApplying {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(.white)
-                        Text("Moving to Trash…")
-                    } else {
-                        Label("Move to Trash", systemImage: "trash")
-                    }
+                    Label("Move to Trash", systemImage: "trash")
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .tint(BranchSpacePalette.purple)
-                .disabled(review.candidateCount == 0 || isApplying)
+                .disabled(review.candidateCount == 0 || isExecuting || model.isPuttingBack)
             }
             .padding(.horizontal, 26)
             .padding(.vertical, 15)
             .background(.regularMaterial)
             .overlay(alignment: .top) { Divider().opacity(0.35) }
         }
+    }
+}
+
+extension ReviewCleanupView {
+    /// "Moving to Trash… 3 of 7" with a determinate bar, counted in folders across the whole review.
+    private var executionProgress: some View {
+        let progress = model.cleanupProgress
+        let total = max(progress?.total ?? review.candidateCount, 1)
+        let completed = min(progress?.completed ?? 0, total)
+        return HStack(spacing: 10) {
+            ProgressView(value: Double(completed), total: Double(total))
+                .progressViewStyle(.linear)
+                .tint(BranchSpacePalette.purple)
+                .frame(width: 140)
+            Text("Moving to Trash… \(completed) of \(total)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(BranchSpacePalette.muted)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

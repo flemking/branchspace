@@ -19,6 +19,24 @@ final class AppModel {
     var selectedProjectID: String?
     var errorMessage: String?
     var statusMessage = "Select a project folder to begin."
+    /// The toast at the bottom of the main window, after a cleanup or a Put Back.
+    var toast: CleanupToast?
+    /// The cleanup sheet: a prepared review and, after a run that needs attention, its results.
+    private(set) var cleanupSheet: CleanupSheet?
+    /// True while trashed folders are being put back.
+    private(set) var isPuttingBack = false
+
+    /// A review on screen. `id` is the review's, so switching the sheet from the review to its results keeps it open.
+    struct CleanupSheet: Identifiable {
+        let id: String
+        let review: CleanupReview
+        var results: CleanupResults?
+
+        init(review: CleanupReview) {
+            id = review.id
+            self.review = review
+        }
+    }
 
     let settings: AppSettings
 
@@ -71,10 +89,11 @@ final class AppModel {
     var receipts: [CleanupReceipt] { history.receipts }
     var isBuildingCleanupReview: Bool { cleanup.isBuildingCleanupReview }
 
-    var currentReview: CleanupReview? {
-        get { cleanup.currentReview }
-        set { cleanup.currentReview = newValue }
-    }
+    var currentReview: CleanupReview? { cleanup.currentReview }
+    /// How far the running cleanup has got, or nil when none runs.
+    var cleanupProgress: CleanupProgress? { cleanup.executionProgress }
+    /// True while a cleanup runs; the review sheet can't be closed meanwhile.
+    var isExecutingCleanup: Bool { cleanup.isExecuting }
 
     var selectedProject: ProjectRecord? {
         if let selectedProjectID { return projects.first { $0.id == selectedProjectID } }
@@ -113,25 +132,104 @@ final class AppModel {
         cleanup.buildPlans(for: projects, mode: mode)
     }
 
+    /// Runs the reviewed cleanup. When every item completed the sheet closes and the completion toast appears;
+    /// otherwise the sheet switches to the results, with each path that wasn't cleaned and why.
     func executeCurrentReview() async {
-        guard let outcome = await cleanup.executeCurrentReview() else { return }
+        guard let outcome = await cleanup.executeCurrentReview() else {
+            // History couldn't be opened (the alert says why): close the review so the alert can be seen.
+            if !cleanup.isExecuting {
+                cleanupSheet = nil
+                cleanup.currentReview = nil
+            }
+            return
+        }
 
         await history.reloadReceipts()
 
-        // Rescan when files changed so sizes and candidates are current. Scanning clears the alert, so the
-        // failure reasons are set after it starts.
+        // Rescan when files changed so sizes and candidates are current.
         if outcome.receipts.contains(where: { !$0.paths.isEmpty }) {
             scan()
         }
 
-        if outcome.failures.isEmpty {
-            statusMessage = outcome.receipts.isEmpty
-                ? "Nothing needed cleaning."
-                : "Cleanup recorded in History."
-        } else {
-            let reasons = outcome.failures.map(\.message)
-            errorMessage = "Some cleanups need attention:\n" + reasons.joined(separator: "\n")
+        let results = CleanupResults(outcome: outcome)
+        if results.needsAttention {
+            cleanupSheet?.results = results
             statusMessage = "Cleanup finished with items needing attention."
+        } else {
+            cleanupSheet = nil
+            toast = CleanupToast.moved(results.movedReceipts)
+            statusMessage = outcome.receipts.isEmpty ? "Nothing needed cleaning." : "Cleanup recorded in History."
+        }
+    }
+
+    /// Closes the cleanup sheet, unless a cleanup is running. Closing the results of a run that moved something shows
+    /// the completion toast for what did move.
+    func closeCleanupSheet() {
+        guard !cleanup.isExecuting else { return }
+        let moved = cleanupSheet?.results?.movedReceipts ?? []
+        cleanupSheet = nil
+        cleanup.currentReview = nil
+        if let toast = CleanupToast.moved(moved) {
+            self.toast = toast
+        }
+    }
+
+    /// Closes the results and builds fresh plans for every project that didn't fully clean, expired ones included.
+    /// A stale plan is never reused: the new review appears when it is ready.
+    func reviewAgain() {
+        guard !cleanup.isExecuting, let results = cleanupSheet?.results else { return }
+        let projects = results.retryProjects.map { stale in
+            self.projects.first { $0.id == stale.id } ?? stale
+        }
+        cleanupSheet = nil
+        cleanup.currentReview = nil
+        guard !projects.isEmpty else { return }
+        buildPlans(for: projects)
+    }
+
+    /// Hides `id`'s toast, leaving a newer one alone.
+    func dismissToast(_ id: CleanupToast.ID) {
+        if toast?.id == id { toast = nil }
+    }
+
+    /// Moves the receipts' trashed folders back where they were, off the main actor. A receipt whose every trashed
+    /// folder came back is marked "Put back"; the lists are rescanned and a toast says what happened.
+    func putBack(_ receipts: [CleanupReceipt]) {
+        guard !isPuttingBack, !cleanup.isExecuting else { return }
+        let targets = receipts.filter { $0.status != .reverted }
+        guard !targets.isEmpty else { return }
+        isPuttingBack = true
+        toast = nil
+        statusMessage = "Putting folders back…"
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var outcome = await PutBackOutcome.perform(on: targets)
+            for id in outcome.revertedReceiptIDs {
+                do {
+                    try await self.history.updateReceiptStatus(id: id, status: .reverted)
+                } catch {
+                    outcome = outcome.recordingFailed(receiptID: id, reason: error.localizedDescription)
+                }
+            }
+            await self.history.reloadReceipts()
+            if outcome.restored > 0 {
+                self.scan()
+            }
+            self.toast = CleanupToast.putBack(outcome, receipts: targets)
+            self.statusMessage = outcome.problems.isEmpty ? "Folders put back." : "Some folders couldn't be put back."
+            self.isPuttingBack = false
+        }
+    }
+
+    /// Selects the receipts' items that are still in the Trash in Finder.
+    func showInTrash(_ receipts: [CleanupReceipt]) {
+        let urls = PutBackOutcome.trashURLs(in: receipts)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if !(await self.workspace.showInTrash(urls)) {
+                self.toast = CleanupToast.message("These folders are no longer in the Trash.")
+            }
         }
     }
 
@@ -267,6 +365,9 @@ final class AppModel {
                 return
             }
 
+            if let review = cleanup.currentReview {
+                cleanupSheet = CleanupSheet(review: review)
+            }
             if !result.blockedProjects.isEmpty {
                 errorMessage = "Skipped some projects. " + result.blockedProjects.map(\.message).joined(separator: " ") + " The remaining projects are ready for review."
             }

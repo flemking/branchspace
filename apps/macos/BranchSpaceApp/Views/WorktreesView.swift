@@ -80,10 +80,6 @@ struct WorktreesView: View {
         }
         .navigationTitle("")
         .searchable(text: $query, placement: .toolbar, prompt: "Search repositories and branches")
-        .sheet(item: Binding(get: { model.currentReview }, set: { model.currentReview = $0 })) { review in
-            ReviewCleanupView(review: review)
-                .environment(model)
-        }
         .onChange(of: model.projects) { _, projects in
             let availableIDs = Set(projects.map(\.id))
             selectedProjectIDs = selectedProjectIDs.intersection(availableIDs)

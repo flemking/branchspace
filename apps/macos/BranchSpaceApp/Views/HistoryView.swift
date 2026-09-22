@@ -11,13 +11,14 @@ struct HistoryView: View {
             switch filter {
             case .all: return true
             case .completed: return receipt.status == .completed
-            case .attention: return receipt.status != .completed
+            case .attention: return receipt.needsAttention
             }
         }
     }
 
+    /// Put-back receipts don't count: their folders are back on disk.
     private var recoveredBytes: UInt64 {
-        model.receipts.reduce(0) { $0 + $1.estimatedBytes }
+        model.receipts.filter { $0.status != .reverted }.reduce(0) { $0 + $1.estimatedBytes }
     }
 
     var body: some View {
@@ -69,7 +70,7 @@ struct HistoryView: View {
                             )
                             BranchSpaceMetricCard(
                                 title: "Needs attention",
-                                value: "\(model.receipts.filter { $0.status != .completed }.count)",
+                                value: "\(model.receipts.filter(\.needsAttention).count)",
                                 detail: "Partial or failed operations",
                                 systemImage: "exclamationmark.triangle",
                                 tint: BranchSpacePalette.warning,
@@ -134,8 +135,29 @@ private struct HistoryReceiptCard: View {
         model.projects.first { $0.id == receipt.projectID }
     }
 
+    /// Put Back and Show in Trash appear only while the receipt has trashed results and hasn't been put back.
+    private var canPutBack: Bool {
+        receipt.status != .reverted && !PutBackOutcome.trashURLs(in: [receipt]).isEmpty
+    }
+
+    private var tint: Color {
+        switch receipt.status {
+        case .completed: return BranchSpacePalette.teal
+        case .reverted: return BranchSpacePalette.blue
+        default: return BranchSpacePalette.warning
+        }
+    }
+
+    private var statusImage: String {
+        switch receipt.status {
+        case .completed: return "checkmark.circle.fill"
+        case .reverted: return "arrow.uturn.backward.circle.fill"
+        default: return "exclamationmark.triangle.fill"
+        }
+    }
+
     var body: some View {
-        BranchSpaceGlassCard(tint: receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning) {
+        BranchSpaceGlassCard(tint: tint) {
             DisclosureGroup(isExpanded: $isExpanded) {
                 VStack(alignment: .leading, spacing: 10) {
                     if receipt.paths.isEmpty {
@@ -160,15 +182,35 @@ private struct HistoryReceiptCard: View {
                             .foregroundStyle(BranchSpacePalette.ink.opacity(0.75))
                             .textSelection(.enabled)
                     }
+                    if canPutBack {
+                        HStack(spacing: 8) {
+                            Button {
+                                model.putBack([receipt])
+                            } label: {
+                                Label("Put Back", systemImage: "arrow.uturn.backward")
+                            }
+                            .disabled(model.isPuttingBack || model.isExecutingCleanup)
+                            .help("Move these folders back where they were")
+                            Button {
+                                model.showInTrash([receipt])
+                            } label: {
+                                Label("Show in Trash", systemImage: "trash")
+                            }
+                            .help("Select these folders in the Trash")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .padding(.top, 2)
+                    }
                 }
                 .padding(.top, 10)
             } label: {
                 HStack(spacing: 13) {
-                    Image(systemName: receipt.status == .completed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    Image(systemName: statusImage)
                         .font(.title3)
-                        .foregroundStyle(receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning)
+                        .foregroundStyle(tint)
                         .frame(width: 38, height: 38)
-                        .background((receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning).opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(project?.repositoryName ?? "Project \(receipt.projectID.prefix(8))")
                             .font(.headline)
@@ -183,7 +225,7 @@ private struct HistoryReceiptCard: View {
                     }
                     Spacer(minLength: 10)
                     VStack(alignment: .trailing, spacing: 6) {
-                        BranchSpaceStatusPill(receipt.status.rawValue.capitalized, tint: receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning)
+                        BranchSpaceStatusPill(receipt.status.displayName, tint: tint)
                         Text(branchSpaceFormatBytes(receipt.estimatedBytes))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(BranchSpacePalette.muted)
@@ -192,6 +234,13 @@ private struct HistoryReceiptCard: View {
             }
             .padding(18)
         }
+    }
+}
+
+private extension CleanupReceipt {
+    /// Partial, failed, canceled or still-planned receipts. Completed and put-back ones need nothing.
+    var needsAttention: Bool {
+        status != .completed && status != .reverted
     }
 }
 

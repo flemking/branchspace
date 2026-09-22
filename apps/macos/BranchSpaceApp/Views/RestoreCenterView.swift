@@ -120,7 +120,7 @@ private struct RestoreReceiptCard: View {
                             .foregroundStyle(BranchSpacePalette.muted)
                     }
                     Spacer(minLength: 12)
-                    BranchSpaceStatusPill(receipt.status.rawValue.capitalized, tint: receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning)
+                    BranchSpaceStatusPill(receipt.status.displayName, tint: receipt.status == .completed ? BranchSpacePalette.teal : BranchSpacePalette.warning)
                 }
 
                 HStack(spacing: 8) {

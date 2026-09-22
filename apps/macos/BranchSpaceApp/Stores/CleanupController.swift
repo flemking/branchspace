@@ -28,19 +28,25 @@ struct CleanupReview: Identifiable, Sendable {
     }
 }
 
-/// What executing a review did: the receipts it finalized and, for every item that needs attention, why.
+/// What executing a review did, item by item: the receipt each item finalized and, when it stopped early or couldn't
+/// finish its records, why.
 struct CleanupReviewOutcome {
-    /// One item that didn't fully clean, with a plain sentence saying why.
-    struct Failure: Sendable {
+    struct Item: Sendable {
         let item: CleanupReviewItem
-        /// "Repo / branch — reason", e.g. "BranchSpace / feature/login — Files changed since review. Review it again."
-        let message: String
+        /// The finalized receipt, with its per-path results, when one was written.
+        let receipt: CleanupReceipt?
+        /// Why the item stopped early or couldn't finish its records, as a plain sentence; nil when it ran to the end
+        /// and everything was recorded.
+        let interruption: String?
+        /// The item's plan had expired by the time BranchSpace reached it.
+        let expired: Bool
     }
 
-    /// Every receipt that was finalized, whatever its status; each holds its per-path results.
-    let receipts: [CleanupReceipt]
-    /// Items that threw, or whose receipt isn't `.completed`, in review order.
-    let failures: [Failure]
+    /// One entry per executed item, in review order.
+    let items: [Item]
+
+    /// Every receipt that was finalized, whatever its status.
+    var receipts: [CleanupReceipt] { items.compactMap(\.receipt) }
 }
 
 /// How far the running review has got, counted in candidates across all its items.
@@ -141,8 +147,7 @@ final class CleanupController {
             return nil
         }
 
-        var receipts: [CleanupReceipt] = []
-        var failures: [CleanupReviewOutcome.Failure] = []
+        var items: [CleanupReviewOutcome.Item] = []
         let total = currentReview.candidateCount
         var completedBefore = 0
         executionProgress = CleanupProgress(completed: 0, total: total)
@@ -154,13 +159,9 @@ final class CleanupController {
             }
             switch await execute(item, progress: progress) {
             case .finished(let receipt):
-                receipts.append(receipt)
-                if let reason = Self.attentionReason(for: receipt) {
-                    failures.append(.init(item: item, message: Self.label(for: item) + " — " + reason))
-                }
-            case .interrupted(let receipt, let reason):
-                if let receipt { receipts.append(receipt) }
-                failures.append(.init(item: item, message: Self.label(for: item) + " — " + reason))
+                items.append(.init(item: item, receipt: receipt, interruption: nil, expired: false))
+            case .interrupted(let receipt, let reason, let expired):
+                items.append(.init(item: item, receipt: receipt, interruption: reason, expired: expired))
             }
             completedBefore += item.plan.candidates.count
             executionProgress = CleanupProgress(completed: completedBefore, total: total)
@@ -168,7 +169,7 @@ final class CleanupController {
 
         executionProgress = nil
         self.currentReview = nil
-        return CleanupReviewOutcome(receipts: receipts, failures: failures)
+        return CleanupReviewOutcome(items: items)
     }
 
     private func updateProgress(_ progress: CleanupProgress) {
@@ -178,8 +179,9 @@ final class CleanupController {
     private enum ItemExecution {
         /// The executor ran to the end; the receipt is finalized (its status may still need attention).
         case finished(CleanupReceipt)
-        /// The executor threw, or never ran. `receipt` is the finalized receipt when one was written.
-        case interrupted(CleanupReceipt?, reason: String)
+        /// The executor threw, or never ran. `receipt` is the finalized receipt when one was written; `expired` is
+        /// true when the plan was too old to run.
+        case interrupted(CleanupReceipt?, reason: String, expired: Bool = false)
     }
 
     /// Runs the executor for `item` on a detached task and finalizes its receipt. The planned receipt is written
@@ -248,7 +250,9 @@ final class CleanupController {
         case .failure(let error):
             // Refused before `begin` succeeded: no receipt exists and nothing changed.
             guard await recorded.began else {
-                return .interrupted(nil, reason: error.localizedDescription)
+                var expired = false
+                if case SafetyEngineError.planExpired = error { expired = true }
+                return .interrupted(nil, reason: error.localizedDescription, expired: expired)
             }
             // Close the receipt with what actually happened, including a result that was carried out but couldn't
             // be recorded (say, a folder already in the Trash).
@@ -281,31 +285,6 @@ final class CleanupController {
     }
 
     private static let receiptStaysOpen = "The receipt stays open in History."
-
-    private static func label(for item: CleanupReviewItem) -> String {
-        item.project.repositoryName + " / " + item.project.branchName
-    }
-
-    /// Why a finalized receipt needs attention, or nil when it completed.
-    private static func attentionReason(for receipt: CleanupReceipt) -> String? {
-        let firstProblem = receipt.results.lazy.compactMap { result -> String? in
-            switch result.outcome {
-            case .skipped(let reason): return URL(fileURLWithPath: result.path).lastPathComponent + ": " + reason
-            case .failed(let message): return URL(fileURLWithPath: result.path).lastPathComponent + ": " + message
-            case .trashed, .removed: return nil
-            }
-        }.first
-        let detail = firstProblem.map { " " + $0 } ?? ""
-        switch receipt.status {
-        case .completed, .planned, .reverted:
-            return nil
-        case .partial:
-            let cleaned = receipt.results.filter(CleanupTotals.succeeded).count
-            return "Cleaned \(cleaned) of \(receipt.results.count) folders." + detail
-        case .failed, .canceled:
-            return "Nothing was cleaned." + detail
-        }
-    }
 }
 
 /// Whether the planned receipt was written, and the results recorded so far, kept so an interrupted execution
