@@ -266,13 +266,6 @@ private struct HistoryReceiptCard: View {
     }
 }
 
-private extension CleanupReceipt {
-    /// Partial, failed, canceled or still-planned receipts. Completed and put-back ones need nothing.
-    var needsAttention: Bool {
-        status != .completed && status != .reverted
-    }
-}
-
 private enum HistoryFilter: String, CaseIterable, Identifiable {
     case all
     case completed

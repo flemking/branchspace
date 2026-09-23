@@ -323,7 +323,7 @@ final class AppModel {
             AccessibilityNotification.Announcement("Scanning \(root.lastPathComponent).").post()
         case .broadRoot:
             isScanningBroadRoot = true
-            statusMessage = Self.broadRootStatus
+            statusMessage = ScanStatusText.broadRoot
         case .progressed(let progress):
             statusMessage = statusMessage(for: progress)
         case .completed(let result, let root):
@@ -365,25 +365,9 @@ final class AppModel {
         }
     }
 
-    private static let broadRootStatus = "Scanning a very broad folder can take a long time — choose your projects folder for faster, focused results."
-
     private func statusMessage(for progress: ScanProgress) -> String {
-        switch progress.phase {
-        case .discovering:
-            if isScanningBroadRoot { return Self.broadRootStatus }
-            return "Looking for Git repositories in \(root?.lastPathComponent ?? "selected folder")…"
-        case .measuring:
-            if progress.totalRepositories == 0 {
-                return "Checking for project folders…"
-            }
-            if progress.measuredProjects == 0 {
-                return "Found \(progress.discoveredRepositories) repositories. Measuring storage…"
-            }
-            let issueSuffix = progress.issueCount == 0 ? "" : " · \(progress.issueCount) skipped"
-            return "Found \(progress.discoveredRepositories) repositories · Measuring \(progress.measuredProjects) of \(progress.totalProjects)\(issueSuffix)…"
-        case .completed:
-            return statusMessage
-        }
+        ScanStatusText.message(for: progress, rootName: root?.lastPathComponent ?? "selected folder", isBroadRoot: isScanningBroadRoot)
+            ?? statusMessage
     }
 
     private func handle(_ event: CleanupController.Event) {

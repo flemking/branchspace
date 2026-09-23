@@ -394,17 +394,3 @@ struct BranchSpaceHoverAction<Content: View>: View {
         .onHover { isHovering = $0 }
     }
 }
-
-func branchSpaceFormatBytes(_ bytes: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-}
-
-func branchSpaceActivity(_ date: Date) -> String {
-    guard date != .distantPast else { return "No activity" }
-    return date.formatted(.relative(presentation: .named))
-}
-
-func branchSpaceCompactPath(_ url: URL) -> String {
-    let home = FileManager.default.homeDirectoryForCurrentUser.path
-    return url.path.hasPrefix(home) ? "~" + url.path.dropFirst(home.count) : url.path
-}
