@@ -73,12 +73,17 @@ struct ScanToolbarControl: View {
         Button {
             model.cancelScan()
         } label: {
-            Label("Cancel Scan", systemImage: "xmark")
-                .labelStyle(.iconOnly)
+            Image(systemName: "xmark")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 30, height: 30)
+                .contentShape(Circle())
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
+        .buttonStyle(.plain)
+        // Neutral glass: cancelling is secondary to the scan, so it never takes the accent.
+        .glassEffect(.regular.interactive(), in: .circle)
         .glassEffectID("cancel", in: glass)
+        .accessibilityLabel("Cancel Scan")
         .help("Stop scanning and show the previous results (⌘.)")
     }
 }

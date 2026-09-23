@@ -35,15 +35,21 @@ for n in $(seq 1 "$COUNT"); do
   populate "$repo" "$n"
   git -C "$repo" add -A >/dev/null
   git -C "$repo" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm "init"
-  # Spread source activity across the last year so Active, Recent and Dormant all appear.
-  age_days=$(( (n * 37) % 365 ))
-  touch -t "$(date -v-"${age_days}"d +%Y%m%d%H%M)" "$repo/src/index.js" 2>/dev/null || true
+  if (( n % 5 == 0 )); then echo "// uncommitted" >> "$repo/src/index.js"; fi
   if (( n % 3 == 0 )); then
     wt="$DIR/project-$(printf '%03d' "$n")-feature"
     git -C "$repo" worktree add -q -b "feature/fixture-branch-with-a-long-name-$n" "$wt"
     populate "$wt" "$(( n + 1 ))"
   fi
-  if (( n % 5 == 0 )); then echo "// uncommitted" >> "$repo/src/index.js"; fi
+  # Spread source activity across the last year so Active, Recent and Dormant all appear. Activity is the newest
+  # source file, so every file outside the generated folders is backdated.
+  age_days=$(( (n * 37) % 365 ))
+  stamp="$(date -v-"${age_days}"d +%Y%m%d%H%M)"
+  for project in "$repo" "${wt:-}"; do
+    [ -n "$project" ] && [ -d "$project" ] || continue
+    find "$project" -type f -not -path "*/node_modules/*" -not -path "*/dist/*" -not -path "*/.git/*" -exec touch -t "$stamp" {} +
+  done
+  unset wt
 done
 
 echo "Fixture ready: $DIR ($COUNT repositories)"
