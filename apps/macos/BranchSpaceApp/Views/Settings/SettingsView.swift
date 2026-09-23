@@ -11,7 +11,8 @@ struct SettingsView: View {
             Tab("Safety", systemImage: "checkmark.shield") { SafetySettingsTab() }
             Tab("About", systemImage: "info.circle") { AboutSettingsTab() }
         }
-        .frame(width: 520)
+        // Tall enough that General (appearance, scanning, menu bar, terminal, locations) fits without scrolling.
+        .frame(width: 540, height: 600)
         .tint(BSColor.accent)
     }
 }

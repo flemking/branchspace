@@ -68,7 +68,7 @@ struct CleanupResultsView: View {
             }
         }
         .formStyle(.grouped)
-        .safeAreaBar(edge: .bottom) {
+        .bsBottomBar {
             HStack(spacing: BSSpacing.m) {
                 Button("Close") { model.closeCleanupSheet(id: sheetID) }
                     .keyboardShortcut(.cancelAction)

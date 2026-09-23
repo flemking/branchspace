@@ -52,7 +52,7 @@ struct WorktreesView: View {
                 emptyState(snapshot: snapshot, query: worktreeQuery)
             }
         }
-        .safeAreaBar(edge: .bottom) {
+        .bsBottomBar {
             WorktreesStatusBar(rows: sections.flatMap(\.rows), snapshot: snapshot)
         }
         .searchable(text: $query, placement: .toolbar, prompt: "Branches, repositories, paths")

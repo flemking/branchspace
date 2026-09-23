@@ -220,41 +220,48 @@ private struct CleanUpButton: View {
     var body: some View {
         let dormant = dormant
         let recent = recent
-        Group {
-            if model.isBuildingCleanupReview {
-                Button {} label: {
-                    HStack(spacing: BSSpacing.s) {
-                        ProgressView().controlSize(.small)
-                        Text("Preparing Review…")
+        GlassEffectContainer(spacing: BSSpacing.xs) {
+            HStack(spacing: BSSpacing.xs) {
+                if model.isBuildingCleanupReview {
+                    Button {} label: {
+                        HStack(spacing: BSSpacing.s) {
+                            ProgressView().controlSize(.small)
+                            Text("Preparing Review…")
+                        }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(true)
+                } else if !(dormant.isEmpty && recent.isEmpty) {
+                    Button {
+                        model.cleanUp(includingRecent: dormant.isEmpty)
+                    } label: {
+                        Text(dormant.isEmpty ? "Clean Up \(bytes(recent)) from Recent Worktrees" : "Clean Up \(bytes(dormant))")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .help(isScanning
+                        ? "Available when the scan finishes"
+                        : "Review exactly what moves to the Trash, then confirm. Nothing changes until you do.")
+                    .accessibilityIdentifier("overview-clean-up")
+
+                    if !dormant.isEmpty && !recent.isEmpty {
+                        Menu {
+                            Button("Include Recent Worktrees — \(bytes(dormant + recent))") { model.cleanUp(includingRecent: true) }
+                            Text("\(recent.count) recent worktree\(recent.count == 1 ? "" : "s") add \(bytes(recent)). You may be using them this week.")
+                        } label: {
+                            Label("More Clean-Up Options", systemImage: "chevron.down")
+                                .labelStyle(.iconOnly)
+                        }
+                        .menuStyle(.button)
+                        .menuIndicator(.hidden)
+                        .buttonStyle(.glass)
+                        .fixedSize()
+                        .help("Include recent worktrees for a bigger clean")
                     }
                 }
-                .disabled(true)
-            } else if dormant.isEmpty && recent.isEmpty {
-                EmptyView()
-            } else if dormant.isEmpty {
-                Button("Clean Up \(bytes(recent)) from Recent Worktrees") { model.cleanUp(includingRecent: true) }
-            } else if recent.isEmpty {
-                Button("Clean Up \(bytes(dormant))") { model.cleanUp() }
-            } else {
-                Menu {
-                    Button("Include Recent Worktrees — \(bytes(dormant + recent))") { model.cleanUp(includingRecent: true) }
-                    Text("\(recent.count) recent worktree\(recent.count == 1 ? "" : "s") add \(bytes(recent)). You may be using them this week.")
-                } label: {
-                    Text("Clean Up \(bytes(dormant))")
-                } primaryAction: {
-                    model.cleanUp()
-                }
-                .menuStyle(.button)
-                .fixedSize()
             }
         }
-        .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .disabled(isScanning || model.isExecutingCleanup)
-        .help(isScanning
-            ? "Available when the scan finishes"
-            : "Review exactly what moves to the Trash, then confirm. Nothing changes until you do.")
-        .accessibilityIdentifier("overview-clean-up")
     }
 
     private func bytes(_ rows: [WorktreeRow]) -> String {

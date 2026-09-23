@@ -152,6 +152,18 @@ extension View {
             .truncationMode(.middle)
     }
 
+    /// A bar pinned under scrolling content (sheet footers, the inspector's action, status bars), on the system bar
+    /// material. A safe-area inset, not `safeAreaBar`: with a form underneath, `safeAreaBar` let the scroll view take the
+    /// bar's clicks, so its buttons couldn't be pressed.
+    func bsBottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            bar()
+                .frame(maxWidth: .infinity)
+                .background(.bar)
+                .overlay(alignment: .top) { Divider() }
+        }
+    }
+
     /// The one content surface: a quiet fill with no border and no shadow. Never nest one inside another.
     func quietSurface(cornerRadius: CGFloat = BSRadius.surface) -> some View {
         background(.fill.quaternary, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))

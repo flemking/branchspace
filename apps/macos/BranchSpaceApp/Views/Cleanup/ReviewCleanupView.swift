@@ -62,9 +62,7 @@ private struct ReviewForm: View {
                 }
             } else {
                 TrustSection(question: .whatChanges) {
-                    ForEach(summary.whatChanges) { group in
-                        ChangeGroupRows(group: group, showsTitle: summary.whatChanges.count > 1, startsExpanded: summary.whatChanges.count <= 3)
-                    }
+                    WhatChangesRows(groups: summary.whatChanges)
                 }
             }
 
@@ -122,7 +120,7 @@ private struct ReviewForm: View {
             }
         }
         .formStyle(.grouped)
-        .safeAreaBar(edge: .bottom) {
+        .bsBottomBar {
             ReviewFooter(review: review, summary: summary, isExecuting: isExecuting, onExecute: onExecute)
         }
     }
@@ -154,6 +152,38 @@ private struct ReviewHeader: View {
         let folders = "\(summary.candidateCount) folder\(summary.candidateCount == 1 ? "" : "s")"
         let worktrees = "\(summary.projectCount) worktree\(summary.projectCount == 1 ? "" : "s")"
         return "will move to the Trash: \(folders) from \(worktrees)"
+    }
+}
+
+/// The worktrees in the review, biggest first. A long review shows the five biggest and folds the rest into one row, so
+/// the questions that follow (why it's safe, what stays, how to restore) stay in view.
+private struct WhatChangesRows: View {
+    let groups: [CleanupTrustSummary.ChangeGroup]
+    @State private var showsAll = false
+    private static let visibleCount = 5
+
+    var body: some View {
+        let sorted = groups.sorted { $0.bytes > $1.bytes }
+        let visible = showsAll ? sorted : Array(sorted.prefix(Self.visibleCount))
+        ForEach(visible) { group in
+            ChangeGroupRows(group: group, showsTitle: groups.count > 1, startsExpanded: groups.count <= 3)
+        }
+        if !showsAll && sorted.count > Self.visibleCount {
+            let rest = sorted.dropFirst(Self.visibleCount)
+            Button {
+                showsAll = true
+            } label: {
+                LabeledContent {
+                    SizeLabel(bytes: rest.reduce(0) { $0 + $1.bytes })
+                } label: {
+                    Label("\(rest.count) more worktree\(rest.count == 1 ? "" : "s")", systemImage: "ellipsis.circle")
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Show every worktree in this review")
+        }
     }
 }
 

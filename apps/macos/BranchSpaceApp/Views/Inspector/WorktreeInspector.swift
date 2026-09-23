@@ -137,7 +137,7 @@ private struct ProjectInspector: View {
             }
         }
         .formStyle(.grouped)
-        .safeAreaBar(edge: .bottom) {
+        .bsBottomBar {
             ReviewBar(projects: [project], bytes: project.reclaimableBytes)
         }
     }
@@ -178,7 +178,7 @@ private struct MultiSelectionInspector: View {
             }
         }
         .formStyle(.grouped)
-        .safeAreaBar(edge: .bottom) {
+        .bsBottomBar {
             ReviewBar(projects: model.selectedWorktrees, bytes: bytes)
         }
     }
