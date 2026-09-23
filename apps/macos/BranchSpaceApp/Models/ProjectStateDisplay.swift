@@ -24,12 +24,12 @@ extension ProjectState {
     /// This state's badge tint and symbol. Every case is visually distinct.
     var badge: ProjectStateBadge {
         switch self {
-        case .active: return ProjectStateBadge(tint: BranchSpacePalette.teal, systemImage: "bolt.fill")
-        case .recent: return ProjectStateBadge(tint: BranchSpacePalette.blue, systemImage: "clock")
-        case .dormant: return ProjectStateBadge(tint: BranchSpacePalette.purple, systemImage: "moon.zzz.fill")
-        case .protected: return ProjectStateBadge(tint: BranchSpacePalette.muted, systemImage: "lock.shield")
-        case .locked: return ProjectStateBadge(tint: BranchSpacePalette.warning, systemImage: "lock.fill")
-        case .hibernated: return ProjectStateBadge(tint: BranchSpacePalette.purple, systemImage: "moon.zzz")
+        case .active: return ProjectStateBadge(tint: BSColor.active, systemImage: "bolt.fill")
+        case .recent: return ProjectStateBadge(tint: BSColor.recent, systemImage: "clock")
+        case .dormant: return ProjectStateBadge(tint: BSColor.accent, systemImage: "moon.zzz.fill")
+        case .protected: return ProjectStateBadge(tint: BSColor.protected, systemImage: "lock.shield")
+        case .locked: return ProjectStateBadge(tint: BSColor.warning, systemImage: "lock.fill")
+        case .hibernated: return ProjectStateBadge(tint: BSColor.hibernated, systemImage: "moon.zzz")
         }
     }
 }

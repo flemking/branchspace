@@ -26,14 +26,14 @@ extension GitWorkingState {
         case .dirty:
             return SafetyBadge(
                 title: "Uncommitted changes",
-                tint: BranchSpacePalette.warning,
+                tint: BSColor.warning,
                 systemImage: "pencil.circle",
                 detail: "Uncommitted changes — cleaning generated folders won't touch them."
             )
         case .unknown(let reason):
             return SafetyBadge(
                 title: "Git status unknown",
-                tint: BranchSpacePalette.muted,
+                tint: BSColor.protected,
                 systemImage: "questionmark.circle",
                 detail: "Couldn't read Git status: \(reason)"
             )
@@ -51,7 +51,7 @@ extension ProjectUsage {
         case .inUse(let processes):
             return SafetyBadge(
                 title: "In use",
-                tint: BranchSpacePalette.warning,
+                tint: BSColor.warning,
                 systemImage: "bolt.horizontal.circle",
                 detail: ProcessUsageDisplay.summary(of: processes)
             )
@@ -104,9 +104,9 @@ struct SafetyEvidence: Equatable {
 
         var tint: Color {
             switch self {
-            case .good: return BranchSpacePalette.teal
-            case .warning: return BranchSpacePalette.warning
-            case .unknown, .neutral: return BranchSpacePalette.muted
+            case .good: return BSColor.active
+            case .warning: return BSColor.warning
+            case .unknown, .neutral: return BSColor.protected
             }
         }
     }
