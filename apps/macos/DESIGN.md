@@ -70,9 +70,10 @@ calm: every destructive step says what changes, why it's safe, what stays untouc
 **Structure is native.** `NavigationSplitView` with a system sidebar, a unified toolbar, a native `Table`, `.inspector`
 for detail, grouped `Form`s for settings-shaped content, system sheets. No custom window chrome.
 
-**Liquid Glass is the control layer only.** The sidebar and toolbar get it from the system. BranchSpace adds glass only
-to controls that float over content: the toolbar scan control, the cleanup toast, the reclaim moment. Content — tables,
-the inspector, forms, sheets, the Overview — is opaque.
+**Liquid Glass is the control layer, plus the stats.** The sidebar and toolbar get it from the system. BranchSpace adds
+glass to controls that float over content (the toolbar scan control, the cleanup toast) and to the stats surfaces: the
+Overview hero and metric tiles sit on accent-tinted glass cards that tilt a few degrees toward the pointer with a gliding
+highlight (`bsGlassPanel`, `bsTilt`; no tilt under Reduce Motion). Tables, the inspector, forms and sheets stay opaque.
 
 ## Colors
 
@@ -124,7 +125,7 @@ the inspector, forms, sheets, the Overview — is opaque.
   (quaternary). Sweeping arc while discovering. Has an accessibility chart descriptor.
 - **StorageBar** — segmented bar by state with a legend whose entries deep-link to the Worktrees filter.
 - **ScanProgressRing** — 16pt ring in the toolbar scan control; indeterminate until the total is known.
-- **MetricStrip / MetricTile** — figures separated by hairlines, never cards.
+- **MetricStrip / MetricTile** — each figure on its own tilting glass card, grouped in a `GlassEffectContainer`.
 - **TrustSection** — a `Form` section headed by one of the four trust questions, always in order.
 - **BSEmptyState** — `ContentUnavailableView`, one shape for every empty state.
 
@@ -141,7 +142,8 @@ with a checkmark. Under Reduce Motion everything becomes a 0.15s crossfade (`bsA
   `.borderedProminent` for the one primary action in a sheet or inspector.
 - **Do** put the progress of a scan in the toolbar scan control only; other surfaces show results, not spinners.
 - **Do** keep the four trust questions in every cleanup review.
-- **Don't** hand-roll glass (gradients, specular strokes, sheens) or add glass to content.
+- **Don't** hand-roll glass cards (gradient fills, specular strokes) — use `.glassEffect`; the storage bar's sheen and
+  the tilt highlight are the only drawn highlights. Keep glass off tables, forms and the inspector.
 - **Don't** scale on hover, add colored halos, gradient text, or tracked uppercase eyebrows.
 - **Don't** build tables out of stacks; don't nest cards; don't repeat the window title inside content.
 - **Don't** read the raw scan state (`projects`, `scanProgress`) in views; read `model.presenter`.
