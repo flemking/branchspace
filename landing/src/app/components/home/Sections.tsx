@@ -1,6 +1,6 @@
 import { agentBranches, comparison, installNote, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
 import { faqItems } from "../../content/product";
-import { productEditions, site } from "../../content/site";
+import { checkoutURL, isProOnSale, productEditions, site } from "../../content/site";
 import CountUp from "./CountUp";
 import Reveal from "./Reveal";
 import Tilt from "./Tilt";
@@ -224,7 +224,7 @@ export function Pricing() {
         <Reveal>
           <span className={styles.eyebrow}>Pricing</span>
           <h2 className={styles.sectionTitle} id="pricing-title">Free forever. Pro once, if you want it.</h2>
-          <p className={styles.sectionLead}>Early access: every feature is free until Pro launches.</p>
+          {!isProOnSale && <p className={styles.sectionLead}>Early access: every feature is free until Pro launches.</p>}
         </Reveal>
         <div className={styles.pricing}>
           <Reveal>
@@ -238,11 +238,13 @@ export function Pricing() {
           </Reveal>
           <Reveal delay={0.08}>
             <article className={`${styles.priceCard} ${styles.priceCardFeatured}`}>
-              <span className={styles.priceName}>Pro <span className={styles.soon}>Coming soon</span></span>
+              <span className={styles.priceName}>Pro {!isProOnSale && <span className={styles.soon}>Coming soon</span>}</span>
               <p className={styles.price}>$7.99<small>once</small></p>
               <p className={styles.priceSummary}>{productEditions.pro.summary}</p>
               <ul className={styles.features}>{pro.map((item) => <li key={item}><Check />{item}</li>)}</ul>
-              <a className={`${styles.button} ${styles.buttonSecondary}`} href="/pricing/">What's in Pro</a>
+              {isProOnSale
+                ? <a className={`${styles.button} ${styles.buttonPrimary}`} href={checkoutURL}>Buy Pro — $7.99</a>
+                : <a className={`${styles.button} ${styles.buttonSecondary}`} href="/pricing/">What's in Pro</a>}
             </article>
           </Reveal>
         </div>

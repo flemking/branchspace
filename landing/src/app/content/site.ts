@@ -9,6 +9,13 @@ export const site = {
   platform: "macOS 26 or later",
 } as const;
 
+/**
+ * The Lemon Squeezy checkout for BranchSpace Pro. Empty while Pro isn't on sale: the site then says "early access —
+ * every feature is free until Pro launches". Set it (and the store IDs in the app's Info.plist) to go live.
+ */
+export const checkoutURL: string = "";
+export const isProOnSale = checkoutURL.length > 0;
+
 export const productEditions = {
   basic: {
     name: "BranchSpace Basic",

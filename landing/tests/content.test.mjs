@@ -88,3 +88,14 @@ test("download goes straight to the release DMG and the first launch is explaine
   assert.match(hero, /installNote/);
   assert.match(sections, /installNote/);
 });
+
+test("one value takes Pro on sale, and until then the site says early access", async () => {
+  const [site, privacy] = await Promise.all([read("../src/app/content/site.ts"), read("../src/app/privacy/page.tsx")]);
+  assert.match(site, /export const checkoutURL: string = "(https:\/\/[^"]+)?";/);
+  assert.match(site, /isProOnSale = checkoutURL\.length > 0/);
+  assert.match(sections, /isProOnSale\s*\?\s*<a[^>]+href=\{checkoutURL\}/);
+  assert.match(sections, /Early access: every feature is free until Pro launches/);
+  assert.match(content, /What does BranchSpace send over the network\?/);
+  assert.match(privacy, /The only network requests/);
+  assert.match(privacy, /Lemon Squeezy/);
+});

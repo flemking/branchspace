@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.9.1
+
+- **Automatic updates.** BranchSpace now keeps itself up to date: it checks for new versions (after asking you once), and every update is verified before it installs. Or choose BranchSpace → Check for Updates….
+- **Wake.** Reinstall a worktree's dependencies from its lockfile right from the inspector or a cleanup receipt, with the install log in view and install scripts disabled.
+- **Early access.** Every feature is free until BranchSpace Pro goes on sale. Settings → License shows where things stand.
+- The Dormant figure on the Overview now says how many dormant worktrees hold the recoverable space.
+
 ## 0.9.0
 
 The first public release.

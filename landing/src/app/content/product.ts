@@ -1,3 +1,5 @@
+import { isProOnSale } from "./site";
+
 export const navItems = [
   { href: "#how-it-works", label: "How it works" },
   { href: "#safety", label: "Safety" },
@@ -61,6 +63,12 @@ export const faqItems = [
   ],
   [
     "Is Pro a subscription?",
-    "No. BranchSpace Pro will be a $7.99 one-time purchase that includes every 1.x update. The free version stays free forever, and during early access every feature is free.",
+    isProOnSale
+      ? "No. BranchSpace Pro is a $7.99 one-time purchase that includes every 1.x update. The free version stays free forever."
+      : "No. BranchSpace Pro will be a $7.99 one-time purchase that includes every 1.x update. The free version stays free forever, and during early access every feature is free.",
+  ],
+  [
+    "What does BranchSpace send over the network?",
+    "Nothing about your projects — ever. BranchSpace only goes online to check branchspace.flemking.com for updates and, if you buy Pro, to activate your license key and re-check it about once a month. Scanning, cleanup and restore all work offline.",
   ],
 ] as const;
