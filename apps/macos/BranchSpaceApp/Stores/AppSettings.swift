@@ -49,6 +49,7 @@ final class AppSettings {
     private static let terminalBundleIDKey = "BranchSpace.terminalBundleID"
     private static let scanOnLaunchKey = "BranchSpace.scanOnLaunch"
     private static let appearanceKey = "BranchSpace.appearance"
+    private static let showsMenuBarExtraKey = "BranchSpace.showsMenuBarExtra"
 
     private let defaults: UserDefaults
     private let workspace: NSWorkspace
@@ -69,6 +70,14 @@ final class AppSettings {
         }
     }
 
+    /// Whether BranchSpace also lives in the menu bar, with its recoverable total and Scan Now. Off by default.
+    var showsMenuBarExtra: Bool {
+        didSet {
+            guard showsMenuBarExtra != oldValue else { return }
+            defaults.set(showsMenuBarExtra, forKey: Self.showsMenuBarExtraKey)
+        }
+    }
+
     /// The user's appearance choice, persisted to `UserDefaults` and applied to `NSApp.appearance` on every
     /// change. The same value is applied before the first window appears by `AppDelegate`, which reads
     /// `UserDefaults` directly so it does not depend on `AppSettings` having been constructed yet.
@@ -85,6 +94,7 @@ final class AppSettings {
         self.workspace = workspace
         terminalBundleID = defaults.string(forKey: Self.terminalBundleIDKey) ?? Self.defaultTerminalBundleID
         scanOnLaunch = defaults.object(forKey: Self.scanOnLaunchKey) as? Bool ?? true
+        showsMenuBarExtra = defaults.bool(forKey: Self.showsMenuBarExtraKey)
         let savedAppearance = defaults.string(forKey: Self.appearanceKey).flatMap(Appearance.init(rawValue:))
         appearance = savedAppearance ?? .system
     }

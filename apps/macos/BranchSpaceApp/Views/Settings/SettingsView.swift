@@ -7,14 +7,12 @@ import SafetyEngine
 struct SettingsView: View {
     var body: some View {
         TabView {
-            GeneralSettingsTab()
-                .tabItem { Label("General", systemImage: "gearshape") }
-            SafetySettingsTab()
-                .tabItem { Label("Safety", systemImage: "checkmark.shield") }
-            AboutSettingsTab()
-                .tabItem { Label("About", systemImage: "info.circle") }
+            Tab("General", systemImage: "gearshape") { GeneralSettingsTab() }
+            Tab("Safety", systemImage: "checkmark.shield") { SafetySettingsTab() }
+            Tab("About", systemImage: "info.circle") { AboutSettingsTab() }
         }
         .frame(width: 520)
+        .tint(BSColor.accent)
     }
 }
 
@@ -39,6 +37,13 @@ private struct GeneralSettingsTab: View {
             Section("Scanning") {
                 Toggle("Scan on launch", isOn: $settings.scanOnLaunch)
             }
+            Section {
+                Toggle("Show BranchSpace in the menu bar", isOn: $settings.showsMenuBarExtra)
+            } footer: {
+                Text("Keeps the recoverable total and Scan Now one click away, even with the window closed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             Section("Terminal") {
                 Picker("Open terminal using", selection: $settings.terminalBundleID) {
@@ -53,7 +58,7 @@ private struct GeneralSettingsTab: View {
                 if let status = folderStatus {
                     Text(status.text)
                         .font(.caption)
-                        .foregroundStyle(status.isWarning ? BranchSpacePalette.warning : BranchSpacePalette.muted)
+                        .foregroundStyle(status.isWarning ? AnyShapeStyle(BSColor.warning) : AnyShapeStyle(.secondary))
                 }
                 HStack(spacing: 10) {
                     Button("Change…") { model.chooseRoot() }
@@ -76,7 +81,7 @@ private struct GeneralSettingsTab: View {
                 .textSelection(.enabled)
         } else {
             Text("No folder selected")
-                .foregroundStyle(BranchSpacePalette.muted)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -139,7 +144,7 @@ private struct SafetySettingsTab: View {
                         .font(.callout)
                     Text(tierBNames)
                         .font(.callout)
-                        .foregroundStyle(BranchSpacePalette.muted)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -184,7 +189,7 @@ private struct AboutSettingsTab: View {
                         .font(.title3.weight(.semibold))
                     Text(versionString)
                         .font(.caption)
-                        .foregroundStyle(BranchSpacePalette.muted)
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -193,7 +198,7 @@ private struct AboutSettingsTab: View {
             Section {
                 Text("BranchSpace Basic — free forever. Pro is coming soon.")
                 Text("Everything runs locally. No account, no telemetry.")
-                    .foregroundStyle(BranchSpacePalette.muted)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
