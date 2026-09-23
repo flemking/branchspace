@@ -25,12 +25,27 @@ struct TemporaryFolder {
 }
 
 /// A private `UserDefaults` suite, removed by `remove()`, so tests never touch the app's real preferences.
+///
+/// The suite name is an absolute path, which CFPreferences treats as a file domain: its plist lives in a
+/// throwaway folder under the temporary directory instead of ~/Library/Preferences. A named suite there
+/// leaks one plist per test, because cfprefsd writes the emptied domain back to disk asynchronously,
+/// after any attempt to delete it.
 struct TemporaryDefaults {
-    let suiteName = "branchspace-tests-\(UUID().uuidString)"
+    private let folder: URL
+    let suiteName: String
     var defaults: UserDefaults { UserDefaults(suiteName: suiteName)! }
+
+    init() {
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-tests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        suiteName = folder.appendingPathComponent("defaults").path
+    }
 
     func remove() {
         UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        CFPreferencesAppSynchronize(suiteName as CFString)
+        try? FileManager.default.removeItem(at: folder)
     }
 }
 
