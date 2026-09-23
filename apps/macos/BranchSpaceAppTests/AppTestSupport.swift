@@ -1,6 +1,7 @@
 import Foundation
 import BranchSpaceModels
 import ScannerCore
+@testable import BranchSpaceApp
 
 /// A throwaway folder under the temporary directory, removed by `remove()`.
 struct TemporaryFolder {
@@ -84,4 +85,118 @@ func eventually(timeout: Duration = .seconds(3), _ condition: @MainActor () -> B
         try? await Task.sleep(for: .milliseconds(10))
     }
     return condition()
+}
+
+// MARK: - Scripted scans
+
+/// A one-shot gate the scripted work awaits without blocking a thread: `open()` resumes every waiter, now and later.
+actor AsyncGate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters.removeAll()
+    }
+}
+
+struct ScriptedFailure: Error {}
+
+/// Scan work the test scripts one call at a time: each `scan()` takes the next step. Nothing here blocks a
+/// cooperative-pool thread: waits are `await`s, so the tests can't starve on a machine with few cores.
+final class ScriptedScanWork: @unchecked Sendable {
+    enum Step {
+        /// Returns at once.
+        case finish(ScanResult)
+        /// Waits until `gate` opens, then returns — ignoring cancellation, like an engine that finishes late.
+        case finishAfter(AsyncGate, ScanResult)
+        /// Reports `progress`, then works until `isCancelled` turns true and throws `CancellationError`.
+        case reportThenRunUntilCancelled([ScanProgress])
+        /// Reports `progress`, waits until `gate` opens, then throws.
+        case reportThenFailAfter([ScanProgress], AsyncGate)
+        /// Reports each of `progress` `interval` apart, like a real scan streaming rows, then returns `result`.
+        case reportSlowly([ScanProgress], every: Duration, then: ScanResult)
+    }
+
+    private let lock = NSLock()
+    private var steps: [Step] = []
+    private var cancellationObserved = false
+    private var returnedCount = 0
+
+    var sawCancellation: Bool { lock.withLock { cancellationObserved } }
+    var returned: Int { lock.withLock { returnedCount } }
+
+    func enqueue(_ step: Step) {
+        lock.withLock { steps.append(step) }
+    }
+
+    var work: ScanController.ScanWork {
+        { [self] _, isCancelled, progress in
+            let step = lock.withLock { steps.removeFirst() }
+            switch step {
+            case .finish(let result):
+                lock.withLock { returnedCount += 1 }
+                return ScanController.ScanOutput(result: result, recommendations: [])
+            case .finishAfter(let gate, let result):
+                await gate.wait()
+                lock.withLock { returnedCount += 1 }
+                return ScanController.ScanOutput(result: result, recommendations: [])
+            case .reportThenRunUntilCancelled(let events):
+                events.forEach(progress)
+                let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+                while !isCancelled(), ContinuousClock.now < deadline {
+                    try? await Task.sleep(for: .milliseconds(2))
+                }
+                if isCancelled() { lock.withLock { cancellationObserved = true } }
+                throw CancellationError()
+            case .reportThenFailAfter(let events, let gate):
+                events.forEach(progress)
+                await gate.wait()
+                throw ScriptedFailure()
+            case .reportSlowly(let events, let interval, let result):
+                for event in events {
+                    if isCancelled() { throw CancellationError() }
+                    progress(event)
+                    try? await Task.sleep(for: interval)
+                }
+                lock.withLock { returnedCount += 1 }
+                return ScanController.ScanOutput(result: result, recommendations: [])
+            }
+        }
+    }
+}
+
+@MainActor
+final class EventLog {
+    var events: [ScanController.Event] = []
+
+    var completedRoots: [URL] {
+        events.compactMap { if case .completed(_, let root) = $0 { root } else { nil } }
+    }
+
+    var cancelledRoots: [URL] {
+        events.compactMap { if case .cancelled(let root, _) = $0 { root } else { nil } }
+    }
+
+    var cancelRestoredPrevious: [Bool] {
+        events.compactMap { if case .cancelled(_, let restored) = $0 { restored } else { nil } }
+    }
+
+    var failureCount: Int {
+        events.filter { if case .failed = $0 { true } else { false } }.count
+    }
+
+    var blockedByCleanupCount: Int {
+        events.filter { if case .blockedByCleanup = $0 { true } else { false } }.count
+    }
+
+    var broadRootCount: Int {
+        events.filter { if case .broadRoot = $0 { true } else { false } }.count
+    }
 }
