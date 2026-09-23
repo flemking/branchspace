@@ -80,11 +80,16 @@ private struct DetailRouter: View {
         switch model.selection {
         case .overview: OverviewView()
         case .worktrees: WorktreesView()
-        case .activity: HistoryView()
+        case .activity: ActivityView()
         }
     }
 
     private var subtitle: String {
+        if model.selection == .activity {
+            let count = model.receipts.count
+            guard count > 0 else { return "No cleanups yet" }
+            return "\(count) cleanup\(count == 1 ? "" : "s") · \(branchSpaceFormatBytes(ReceiptPresentation.recoveredBytes(model.receipts))) recovered"
+        }
         let rootName = model.root?.lastPathComponent ?? ""
         if model.isScanning { return "Scanning \(rootName)…" }
         guard let scannedAt = model.lastScannedAt else { return rootName }
