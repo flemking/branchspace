@@ -48,6 +48,14 @@ final class AppModel {
     private(set) var cleanupSheet: CleanupSheet?
     /// True while trashed folders are being put back.
     private(set) var isPuttingBack = false
+    /// The Pro feature someone reached for without Pro; the paywall sheet shows while it's set.
+    var paywall: ProGate?
+    /// A Wake on screen: reinstalling one worktree's dependencies.
+    var wakeSession: WakeSession?
+    /// Set while a one-click Clean Up's review is being prepared, so its review can be recognized.
+    private var isPreparingOneClickReview = false
+    /// The review a one-click Clean Up produced; running it uses up the free one-click.
+    private var oneClickReviewID: String?
 
     /// A review on screen. `id` is the review's, so switching the sheet from the review to its results keeps it open.
     struct CleanupSheet: Identifiable {
@@ -62,6 +70,8 @@ final class AppModel {
     }
 
     let settings: AppSettings
+    /// Free or Pro, the saved license, and the free one-click Clean Up.
+    let license: LicenseStore
     /// What the window renders about the workspace, paced for the UI. Views read this, not the raw scan state.
     let presenter: WorkspacePresenter
 
@@ -82,10 +92,21 @@ final class AppModel {
         history = HistoryStore()
         cleanup = CleanupController(history: history)
         settings = AppSettings()
+        license = LicenseStore()
         presenter = WorkspacePresenter(scanner: scanner)
+        applyEdition()
+        #if DEBUG
+        paywall = ScanDebugOptions.paywall
+        #endif
         scanner.onEvent = { [weak self] event in self?.handle(event) }
         scanner.canStartScan = { [weak self] in !(self?.cleanup.isExecuting ?? false) }
         cleanup.onEvent = { [weak self] event in self?.handle(event) }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let wasPro = self.isPro
+            await self.license.revalidateIfDue()
+            if self.isPro != wasPro { self.editionChanged() }
+        }
         if let root = scanner.root {
             statusMessage = "Ready to scan \(root.lastPathComponent)."
             Task { @MainActor [weak self] in
@@ -144,6 +165,63 @@ final class AppModel {
         presenter.snapshot.rows.compactMap { worktreeSelection.contains($0.id) ? presenter.snapshot.projectsByID[$0.id] : nil }
     }
 
+    // MARK: - Pro
+
+    var isPro: Bool { license.isPro }
+
+    /// Folders the user added that Free doesn't scan: everything after the first, until Pro.
+    var lockedLocations: [URL] { isPro ? [] : Array(locations.dropFirst()) }
+
+    /// Whether `gate` can be used now; without Pro it opens the paywall and returns false.
+    @discardableResult
+    func requirePro(_ gate: ProGate) -> Bool {
+        if isPro { return true }
+        paywall = gate
+        return false
+    }
+
+    /// Activates a license key and unlocks Pro. Throws a message fit to show as is.
+    func activateLicense(_ key: String) async throws(LicenseStore.ActivationError) {
+        try await license.activate(key)
+        editionChanged()
+        paywall = nil
+        AccessibilityNotification.Announcement("BranchSpace Pro is active.").post()
+    }
+
+    /// Frees this Mac's activation and returns to Free.
+    func deactivateLicense() async throws(LicenseStore.ActivationError) {
+        try await license.deactivate()
+        editionChanged()
+    }
+
+    /// Applies what the edition allows: how many folders a scan covers, and whether the menu bar extra can show.
+    private func applyEdition() {
+        scanner.locationLimit = isPro ? nil : 1
+        if !isPro, settings.showsMenuBarExtra { settings.showsMenuBarExtra = false }
+    }
+
+    /// After a license change: apply the new limits and rescan when the set of scanned folders changed.
+    private func editionChanged() {
+        let before = scanner.scannedLocations
+        applyEdition()
+        if scanner.scannedLocations != before, root != nil, !isScanning { scan() }
+    }
+
+    /// Opens the purchase page in the browser.
+    func buyPro() {
+        workspace.open(license.configuration.checkoutURL)
+    }
+
+    /// Starts a Wake for `project` (Pro); without a lockfile there is nothing to run.
+    func wake(_ project: ProjectRecord) {
+        guard requirePro(.wake) else { return }
+        guard let session = WakeSession(project: project) else {
+            errorMessage = "\(project.repositoryName) has no lockfile, so its dependencies can't be reinstalled automatically."
+            return
+        }
+        wakeSession = session
+    }
+
     // MARK: - View-facing actions
 
     func chooseRoot(startingAt suggestedURL: URL? = nil) {
@@ -153,8 +231,9 @@ final class AppModel {
     /// Every folder BranchSpace scans, primary first.
     var locations: [URL] { scanner.locations }
 
-    /// Opens the folder picker to add more folders to scan.
+    /// Opens the folder picker to add more folders to scan. A second folder is Pro.
     func chooseAdditionalLocations() {
+        guard root == nil || requirePro(.locations) else { return }
         scanner.chooseAdditionalLocations()
     }
 
@@ -165,6 +244,7 @@ final class AppModel {
             toast = CleanupToast.message("Drop folders, not files, to scan them.")
             return
         }
+        guard root == nil || requirePro(.locations) else { return }
         scanner.addLocations(folders)
     }
 
@@ -202,21 +282,36 @@ final class AppModel {
     }
 
     /// One-click clean: prepares a single review of every dormant worktree's rebuildable data (and recent ones when
-    /// asked). The review sheet is the confirmation; nothing moves until the user confirms there.
+    /// asked). The review sheet is the confirmation; nothing moves until the user confirms there. Pro, with the first
+    /// one free.
     func cleanUp(includingRecent: Bool = false) {
         guard !isScanning, !cleanup.isExecuting, !cleanup.isBuildingCleanupReview else { return }
+        guard license.canUseOneClickCleanUp else {
+            paywall = .oneClickCleanUp
+            return
+        }
         let projects = cleanUpCandidates(includingRecent: includingRecent)
         guard !projects.isEmpty else { return }
-        buildPlans(for: projects)
+        isPreparingOneClickReview = true
+        cleanup.buildPlans(for: projects, mode: .trash)
     }
 
+    /// Whether the next one-click Clean Up is the free one (shown on the button and in the review).
+    var isFreeOneClickAvailable: Bool { !isPro && !license.hasUsedFreeOneClick }
+
+    /// Whether the review on screen came from the free one-click Clean Up.
+    var isReviewingFreeOneClick: Bool { !isPro && oneClickReviewID != nil && oneClickReviewID == cleanup.currentReview?.id }
+
+    /// Reviews the chosen worktrees: always free.
     func buildPlans(for projects: [ProjectRecord], mode: CleanupMode = .trash) {
+        isPreparingOneClickReview = false
         cleanup.buildPlans(for: projects, mode: mode)
     }
 
     /// Runs the reviewed cleanup. When every item completed the sheet closes and the completion toast appears;
     /// otherwise the sheet switches to the results, with each path that wasn't cleaned and why.
     func executeCurrentReview() async {
+        let reviewID = cleanup.currentReview?.id
         guard let outcome = await cleanup.executeCurrentReview() else {
             // History couldn't be opened (the alert says why): close the review so the alert can be seen.
             if !cleanup.isExecuting {
@@ -227,6 +322,12 @@ final class AppModel {
         }
 
         await history.reloadReceipts()
+
+        // The free one-click Clean Up counts once it has actually moved something.
+        if reviewID != nil, reviewID == oneClickReviewID, outcome.receipts.contains(where: { !$0.paths.isEmpty }) {
+            license.consumeFreeOneClick()
+            oneClickReviewID = nil
+        }
 
         // Rescan when files changed so sizes and candidates are current.
         if outcome.receipts.contains(where: { !$0.paths.isEmpty }) {
@@ -454,6 +555,7 @@ final class AppModel {
                 ? "Preparing a safe cleanup review…"
                 : "Preparing a safe review for \(projectCount) worktrees…"
         case .prepared(let result):
+            defer { isPreparingOneClickReview = false }
             if !result.failures.isEmpty {
                 errorMessage = result.failures.joined(separator: " ")
             }
@@ -468,6 +570,7 @@ final class AppModel {
 
             if let review = cleanup.currentReview {
                 cleanupSheet = CleanupSheet(review: review)
+                oneClickReviewID = isPreparingOneClickReview ? review.id : nil
             }
             if !result.blockedProjects.isEmpty {
                 errorMessage = "Skipped some projects. " + result.blockedProjects.map(\.message).joined(separator: " ") + " The remaining projects are ready for review."

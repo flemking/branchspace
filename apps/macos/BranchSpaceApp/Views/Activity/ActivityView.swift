@@ -170,6 +170,9 @@ private struct ReceiptActions: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(command, forType: .string)
             }
+            if let project = model.presenter.snapshot.projectsByID[receipt.projectID], receipt.status != .reverted {
+                Button(model.isPro ? "Wake…" : "Wake… (Pro)") { model.wake(project) }
+            }
         }
         if let project = model.presenter.snapshot.projectsByID[receipt.projectID] {
             Divider()
@@ -283,6 +286,9 @@ private struct ReceiptDetail: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         CommandField(command: command) { model.copyWakeCommand(for: receipt) }
+                        if let project, receipt.status != .reverted {
+                            WakeButton(project: project)
+                        }
                     }
                 }
                 if let project {

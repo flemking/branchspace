@@ -5,6 +5,7 @@ import BranchSpaceModels
 struct BranchSpaceApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
+    @State private var updater = Updater()
 
     init() {
         #if DEBUG
@@ -31,7 +32,7 @@ struct BranchSpaceApp: App {
         .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified)
         .commands {
-            BranchSpaceCommands(model: model)
+            BranchSpaceCommands(model: model, updater: updater)
         }
 
         Settings {
@@ -40,7 +41,7 @@ struct BranchSpaceApp: App {
         }
 
         MenuBarExtra("BranchSpace", systemImage: "externaldrive.badge.timemachine", isInserted: Binding(
-            get: { model.settings.showsMenuBarExtra },
+            get: { model.settings.showsMenuBarExtra && model.isPro },
             set: { model.settings.showsMenuBarExtra = $0 }
         )) {
             MenuBarContent()

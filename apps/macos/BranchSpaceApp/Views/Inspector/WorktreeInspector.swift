@@ -119,6 +119,7 @@ private struct ProjectInspector: View {
                     VStack(alignment: .leading, spacing: BSSpacing.s) {
                         EvidenceRow(evidence: SafetyEvidence(kind: .good, text: "Dependencies restore from the lockfile"))
                         CommandField(command: command)
+                        WakeButton(project: project)
                     }
                 } else {
                     EvidenceRow(evidence: SafetyEvidence(kind: .unknown, text: "No lockfile — dependencies can't be restored automatically"))

@@ -18,6 +18,10 @@ let package = Package(
         .executable(name: "branchspace", targets: ["BranchSpaceCLI"]),
         .executable(name: "BranchSpaceApp", targets: ["BranchSpaceApp"])
     ],
+    dependencies: [
+        // Automatic updates for the app, outside the Mac App Store. Only the app target links it.
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.0")
+    ],
     targets: [
         .target(
             name: "BranchSpaceModels",
@@ -113,7 +117,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "BranchSpaceApp",
-            dependencies: ["BranchSpaceModels", "GitEngine", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices"],
+            dependencies: [
+                "BranchSpaceModels", "GitEngine", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices",
+                .product(name: "Sparkle", package: "Sparkle")
+            ],
             path: "apps/macos/BranchSpaceApp",
             exclude: ["Info.plist", "BranchSpaceApp.entitlements", "Resources"]
         ),

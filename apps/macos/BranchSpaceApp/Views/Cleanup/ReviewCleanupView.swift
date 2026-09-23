@@ -50,6 +50,12 @@ private struct ReviewForm: View {
         Form {
             Section {
                 ReviewHeader(summary: summary)
+            } footer: {
+                if model.isReviewingFreeOneClick {
+                    Label("This is your free one-click Clean Up. Choosing worktrees yourself is always free.", systemImage: "gift")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if summary.isEmpty {

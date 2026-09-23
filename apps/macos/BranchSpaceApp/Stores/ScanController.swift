@@ -64,8 +64,12 @@ final class ScanController {
     /// Folders scanned besides `root`. Never overlapping it or each other (see `LocationSet`).
     private(set) var additionalRoots: [URL] = []
 
-    /// Every folder a scan covers, primary first.
+    /// Every folder the user chose, primary first.
     var locations: [URL] { root.map { [$0] + additionalRoots } ?? [] }
+    /// How many locations a scan covers; nil for all. Free scans the primary only, and keeps the rest listed.
+    var locationLimit: Int?
+    /// The folders a scan actually covers.
+    var scannedLocations: [URL] { locationLimit.map { Array(locations.prefix(max(1, $0))) } ?? locations }
     private(set) var repositories: [RepositoryRecord] = []
     private(set) var projects: [ProjectRecord] = []
     private(set) var scanIssues: [ScanIssue] = []
@@ -374,7 +378,7 @@ final class ScanController {
             currentLocation: root
         )
         onEvent(.started(root: root))
-        let locations = self.locations
+        let locations = self.scannedLocations
         if locations.contains(where: { Self.isBroadRoot($0, home: homeDirectory) }) { onEvent(.broadRoot) }
 
         let engine = Task.detached(priority: .userInitiated) {

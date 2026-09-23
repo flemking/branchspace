@@ -7,6 +7,8 @@ BUNDLE_ID="com.webxify.branchspace"
 MIN_SYSTEM_VERSION="26.0"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=bundle_support.sh
+source "$ROOT_DIR/script/bundle_support.sh"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
@@ -19,7 +21,8 @@ ICON_PNG="$ROOT_DIR/apps/macos/BranchSpaceApp/Resources/BranchSpaceIcon.png"
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 
 swift build --product "$APP_NAME"
-BUILD_BINARY="$(swift build --show-bin-path)/$APP_NAME"
+BIN_DIR="$(swift build --show-bin-path)"
+BUILD_BINARY="$BIN_DIR/$APP_NAME"
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS"
@@ -33,6 +36,7 @@ xcrun actool "$ROOT_DIR/apps/macos/BranchSpaceApp/Resources/Assets.xcassets" --c
   --platform macosx --minimum-deployment-target "$MIN_SYSTEM_VERSION" \
   --output-partial-info-plist "$DIST_DIR/assetcatalog-info.plist" >/dev/null
 chmod +x "$APP_BINARY"
+embed_frameworks "$APP_BUNDLE" "$BIN_DIR" "$APP_NAME"
 
 # Sign with the hardened runtime so this bundle matches what ships, and with a stable identity so
 # macOS privacy grants (folder access) survive rebuilds instead of resetting every time.
@@ -45,11 +49,7 @@ if [ -z "$SIGN_IDENTITY" ]; then
   echo "warning: no Apple Development signing identity found (set BRANCHSPACE_SIGN_IDENTITY to override); signing ad-hoc, so macOS privacy grants will not persist across rebuilds." >&2
 fi
 
-if ! codesign --force --options runtime \
-  --entitlements "$ROOT_DIR/apps/macos/BranchSpaceApp/BranchSpaceApp.entitlements" \
-  --identifier "$BUNDLE_ID" \
-  --sign "$SIGN_IDENTITY" \
-  "$APP_BUNDLE"; then
+if ! sign_bundle "$APP_BUNDLE" "$SIGN_IDENTITY" "$ROOT_DIR/apps/macos/BranchSpaceApp/BranchSpaceApp.entitlements" "$BUNDLE_ID"; then
   echo "error: codesign failed" >&2
   exit 1
 fi
@@ -57,7 +57,7 @@ fi
 # DEBUG QA switches (see Support/ScanDebugOptions.swift) are forwarded to the app when set.
 open_app() {
   local env_args=()
-  for name in BRANCHSPACE_SCAN_DELAY_MS BRANCHSPACE_ROOT BRANCHSPACE_FORCE_ONBOARDING BRANCHSPACE_WINDOW_SIZE BRANCHSPACE_NO_CACHE; do
+  for name in BRANCHSPACE_SCAN_DELAY_MS BRANCHSPACE_ROOT BRANCHSPACE_FORCE_ONBOARDING BRANCHSPACE_WINDOW_SIZE BRANCHSPACE_NO_CACHE BRANCHSPACE_EDITION BRANCHSPACE_PAYWALL; do
     if [ -n "${!name:-}" ]; then env_args+=(--env "$name=${!name}"); fi
   done
   /usr/bin/open -n ${env_args[@]+"${env_args[@]}"} "$APP_BUNDLE" ${BRANCHSPACE_APP_ARGS:+--args $BRANCHSPACE_APP_ARGS}

@@ -185,6 +185,11 @@ private struct StorageHero: View {
                 .help("Pick which worktrees to clean in Worktrees")
             }
             .padding(.top, BSSpacing.xs)
+            if model.isFreeOneClickAvailable && totals.reclaimableBytes > 0 && !isScanning {
+                Label("Your first one-click Clean Up is free. Choosing worktrees is always free.", systemImage: "gift")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -221,6 +226,7 @@ private struct CleanUpButton: View {
     var body: some View {
         let dormant = dormant
         let recent = recent
+        let isLocked = !model.license.canUseOneClickCleanUp
         GlassEffectContainer(spacing: BSSpacing.xs) {
             HStack(spacing: BSSpacing.xs) {
                 if model.isBuildingCleanupReview {
@@ -236,12 +242,17 @@ private struct CleanUpButton: View {
                     Button {
                         model.cleanUp(includingRecent: dormant.isEmpty)
                     } label: {
-                        Text(dormant.isEmpty ? "Clean Up \(bytes(recent)) from Recent Worktrees" : "Clean Up \(bytes(dormant))")
+                        HStack(spacing: BSSpacing.s) {
+                            Text(dormant.isEmpty ? "Clean Up \(bytes(recent)) from Recent Worktrees" : "Clean Up \(bytes(dormant))")
+                            if isLocked { Image(systemName: "lock.fill").font(.caption) }
+                        }
                     }
                     .buttonStyle(.glassProminent)
                     .help(isScanning
                         ? "Available when the scan finishes"
-                        : "Review exactly what moves to the Trash, then confirm. Nothing changes until you do.")
+                        : isLocked
+                            ? "One-click Clean Up is part of BranchSpace Pro. Choosing worktrees yourself stays free."
+                            : "Review exactly what moves to the Trash, then confirm. Nothing changes until you do.")
                     .accessibilityIdentifier("overview-clean-up")
 
                     if !dormant.isEmpty && !recent.isEmpty {

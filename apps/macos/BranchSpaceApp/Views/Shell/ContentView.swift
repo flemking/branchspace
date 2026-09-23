@@ -57,6 +57,10 @@ private struct AppShell: View {
             ReviewCleanupView(review: sheet.review, results: sheet.results)
                 .environment(model)
         }
+        .sheet(item: Binding(get: { model.paywall }, set: { model.paywall = $0 })) { gate in
+            PaywallView(gate: gate)
+                .environment(model)
+        }
     }
 }
 
@@ -72,6 +76,9 @@ private struct DetailRouter: View {
         }
         .overlay(alignment: .bottom) {
             ToastOverlay()
+        }
+        .sheet(item: Binding(get: { model.wakeSession }, set: { model.wakeSession = $0 })) { session in
+            WakeSheet(session: session)
         }
     }
 

@@ -5,8 +5,20 @@ import SwiftUI
 /// works from the keyboard.
 struct BranchSpaceCommands: Commands {
     let model: AppModel
+    let updater: Updater
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if updater.isAvailable {
+                Button("Check for Updates…") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheckForUpdates)
+            }
+            if !model.isPro {
+                Button("Buy BranchSpace Pro…") { model.buyPro() }
+                Button("Enter License Key…") { model.paywall = .upgrade }
+            }
+        }
+
         CommandGroup(after: .newItem) {
             Button("Add Folder…") { model.chooseAdditionalLocations() }
                 .keyboardShortcut("o", modifiers: .command)

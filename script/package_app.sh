@@ -14,6 +14,8 @@ BUNDLE_ID="com.webxify.branchspace"
 MIN_SYSTEM_VERSION="26.0"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=bundle_support.sh
+source "$ROOT_DIR/script/bundle_support.sh"
 APP_SOURCES="$ROOT_DIR/apps/macos/BranchSpaceApp"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$BUNDLE_NAME.app"
@@ -24,13 +26,18 @@ MAKE_DMG=false
 
 # Universal release binary: Apple silicon and Intel (macOS 26 still runs on both).
 swift build -c release --product "$PRODUCT" --arch arm64 --arch x86_64
-BUILD_BINARY="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$PRODUCT"
+BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+BUILD_BINARY="$BIN_DIR/$PRODUCT"
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_CONTENTS/MacOS" "$APP_RESOURCES"
 cp "$BUILD_BINARY" "$APP_CONTENTS/MacOS/$PRODUCT"
 chmod +x "$APP_CONTENTS/MacOS/$PRODUCT"
 cp "$APP_SOURCES/Info.plist" "$APP_CONTENTS/Info.plist"
+# Sparkle decides what's newer by CFBundleVersion, so every release needs a larger one: the commit count.
+BUILD_NUMBER="$(git -C "$ROOT_DIR" rev-list --count HEAD)"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP_CONTENTS/Info.plist"
+embed_frameworks "$APP_BUNDLE" "$BIN_DIR" "$PRODUCT"
 
 # Resources: the icon, and the asset catalog carrying AccentColor.
 cp "$APP_SOURCES/Resources/BranchSpaceIcon.png" "$APP_RESOURCES/BranchSpaceIcon.png"
@@ -39,18 +46,18 @@ xcrun actool "$APP_SOURCES/Resources/Assets.xcassets" --compile "$APP_RESOURCES"
   --platform macosx --minimum-deployment-target "$MIN_SYSTEM_VERSION" \
   --output-partial-info-plist "$DIST_DIR/assetcatalog-info.plist" >/dev/null
 
-SIGN_ARGS=(--force --options runtime --entitlements "$APP_SOURCES/BranchSpaceApp.entitlements" --identifier "$BUNDLE_ID")
+ENTITLEMENTS="$APP_SOURCES/BranchSpaceApp.entitlements"
 if [ -n "${DEVELOPER_ID_APPLICATION:-}" ]; then
-  codesign "${SIGN_ARGS[@]}" --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$APP_BUNDLE"
+  sign_bundle "$APP_BUNDLE" "$DEVELOPER_ID_APPLICATION" "$ENTITLEMENTS" "$BUNDLE_ID" --timestamp
   echo "Signed with $DEVELOPER_ID_APPLICATION"
 else
-  codesign "${SIGN_ARGS[@]}" --sign - "$APP_BUNDLE"
+  sign_bundle "$APP_BUNDLE" - "$ENTITLEMENTS" "$BUNDLE_ID"
   echo "warning: DEVELOPER_ID_APPLICATION is not set; signed ad-hoc (Gatekeeper will ask users to approve it once)." >&2
 fi
 codesign --verify --deep --strict "$APP_BUNDLE"
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_CONTENTS/Info.plist")"
-echo "Packaged $APP_BUNDLE ($VERSION, $(lipo -archs "$APP_CONTENTS/MacOS/$PRODUCT"))"
+echo "Packaged $APP_BUNDLE ($VERSION build $BUILD_NUMBER, $(lipo -archs "$APP_CONTENTS/MacOS/$PRODUCT"))"
 
 if $MAKE_DMG; then
   DMG="$DIST_DIR/$BUNDLE_NAME.dmg"

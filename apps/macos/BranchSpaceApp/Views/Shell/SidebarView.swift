@@ -25,14 +25,22 @@ struct SidebarView: View {
             }
 
             Section {
+                let locked = Set(model.lockedLocations)
                 ForEach(model.locations, id: \.self) { location in
-                    LocationRow(location: location, canRemove: model.locations.count > 1)
+                    LocationRow(location: location, canRemove: model.locations.count > 1, isLocked: locked.contains(location))
                 }
                 Button {
                     model.chooseAdditionalLocations()
                 } label: {
-                    Label("Add Folder…", systemImage: "plus")
-                        .foregroundStyle(.secondary)
+                    Label {
+                        HStack(spacing: BSSpacing.xs) {
+                            Text("Add Folder…")
+                            if !model.isPro { ProBadge() }
+                        }
+                    } icon: {
+                        Image(systemName: "plus")
+                    }
+                    .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
                 .help("Scan another folder too (⌘O). You can also drop folders here.")
@@ -76,16 +84,23 @@ private struct LocationRow: View {
     @Environment(AppModel.self) private var model
     let location: URL
     let canRemove: Bool
+    /// Listed but not scanned: Free scans the first folder only.
+    var isLocked = false
 
     var body: some View {
         Label {
-            Text(location.lastPathComponent)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            HStack(spacing: BSSpacing.xs) {
+                Text(location.lastPathComponent)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if isLocked { ProBadge() }
+            }
         } icon: {
-            Image(systemName: "folder")
+            Image(systemName: isLocked ? "lock" : "folder")
         }
-        .help(branchSpaceCompactPath(location))
+        .foregroundStyle(isLocked ? .secondary : .primary)
+        .help(isLocked ? "Not scanned — Free scans one folder. Pro scans them all." : branchSpaceCompactPath(location))
+        .onTapGesture { if isLocked { model.paywall = .locations } }
         .contextMenu {
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([location]) }
             Button("Copy Path") {
