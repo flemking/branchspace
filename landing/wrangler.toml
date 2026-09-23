@@ -1,6 +1,10 @@
-name = "branchspace-site"
+# The static site (next build → out/), served from Cloudflare's edge as Workers static assets.
+# Deploy: npm run build && npx wrangler deploy
+name = "branchspace"
 compatibility_date = "2026-08-14"
-pages_build_output_dir = "out"
+routes = [{ pattern = "branchspace.flemking.com", custom_domain = true }]
 
-[vars]
-BRANCHSPACE_DOWNLOAD_CHANNEL = "stable"
+[assets]
+directory = "./out"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
