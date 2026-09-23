@@ -36,7 +36,7 @@ struct MenuBarContent: View {
                         .foregroundStyle(.secondary)
                 }
                 Text(lastScanLine)
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
 

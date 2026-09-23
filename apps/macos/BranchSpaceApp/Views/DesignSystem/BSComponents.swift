@@ -110,6 +110,8 @@ struct StorageSegment: Identifiable, Equatable {
     let label: String
     let bytes: UInt64
     let color: Color
+    /// Whether the legend entry acts (through `StorageBar.onSelect`).
+    var isSelectable = true
 }
 
 /// A DaisyDisk-style segmented bar with a legend. Legend entries can act (deep links), via `onSelect`.
@@ -169,7 +171,7 @@ struct StorageBar: View {
             .font(.subheadline)
             .fixedSize()
 
-            if let onSelect {
+            if let onSelect, segment.isSelectable {
                 Button { onSelect(segment) } label: { item.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .help("Show \(segment.label.lowercased()) worktrees")

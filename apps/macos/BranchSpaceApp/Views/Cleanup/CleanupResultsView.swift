@@ -12,11 +12,9 @@ struct CleanupResultsView: View {
         Form {
             Section {
                 HStack(alignment: .center, spacing: BSSpacing.l) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 26))
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.largeTitle)
                         .foregroundStyle(BSColor.warning)
-                        .frame(width: 52, height: 52)
-                        .background(BSColor.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: BSRadius.surface, style: .continuous))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: BSSpacing.xxs) {
                         Text("Some cleanups need attention")

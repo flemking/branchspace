@@ -19,7 +19,7 @@ struct ReviewCleanupView: View {
             } else {
                 ReviewForm(
                     review: review,
-                    summary: CleanupTrustSummary(review: review, usage: model.projectUsage),
+                    summary: CleanupTrustSummary(review: review, usage: model.presenter.snapshot.usageByID),
                     isExecuting: isExecuting,
                     onExecute: execute
                 )
@@ -134,15 +134,12 @@ private struct ReviewHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: BSSpacing.l) {
             Image(systemName: "trash")
-                .font(.system(size: 28, weight: .regular))
-                .foregroundStyle(BSColor.accent)
-                .frame(width: 52, height: 52)
-                .background(BSColor.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: BSRadius.surface, style: .continuous))
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: BSSpacing.xxs) {
                 SizeLabel(bytes: summary.bytes)
-                    .font(.system(size: 30, weight: .semibold))
-                    .monospacedDigit()
+                    .bsHeroNumeral()
                 Text(subtitle)
                     .font(.callout)
                     .foregroundStyle(.secondary)

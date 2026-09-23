@@ -95,7 +95,7 @@ struct WorkspaceTotals: Equatable {
 /// sees one consistent picture instead of recomputing filters and totals on every 100 ms progress drain.
 struct WorkspaceSnapshot: Equatable {
     static let localGroupID = "branchspace.local-projects"
-    static let empty = WorkspaceSnapshot(rows: [], groups: [], totals: WorkspaceTotals(), issues: [], projectsByID: [:])
+    static let empty = WorkspaceSnapshot(rows: [], groups: [], totals: WorkspaceTotals(), issues: [], projectsByID: [:], usageByID: [:])
 
     /// Bumped by the presenter on every publish, so views can key animations to "the data changed".
     var version = 0
@@ -106,12 +106,22 @@ struct WorkspaceSnapshot: Equatable {
     let issues: [ScanIssue]
     /// The records behind the rows. Actions (review, open, terminal) still take a `ProjectRecord`.
     let projectsByID: [String: ProjectRecord]
+    /// The last process sweep per project, published with the rows so the inspector and review agree with the badges.
+    let usageByID: [String: ProjectUsage]
     let rowsByID: [String: WorktreeRow]
     /// The biggest reclaimable rows, largest first: the Overview's short list.
     let largestReclaimable: [WorktreeRow]
 
-    init(rows: [WorktreeRow], groups: [RepositoryGroup], totals: WorkspaceTotals, issues: [ScanIssue], projectsByID: [String: ProjectRecord]) {
+    init(
+        rows: [WorktreeRow],
+        groups: [RepositoryGroup],
+        totals: WorkspaceTotals,
+        issues: [ScanIssue],
+        projectsByID: [String: ProjectRecord],
+        usageByID: [String: ProjectUsage]
+    ) {
         self.rows = rows
+        self.usageByID = usageByID
         self.groups = groups
         self.totals = totals
         self.issues = issues
@@ -191,10 +201,11 @@ struct WorkspaceSnapshot: Equatable {
 
         totals.projectCount = rows.count
         totals.repositoryCount = repositories.count
-        return WorkspaceSnapshot(rows: rows, groups: groups, totals: totals, issues: issues, projectsByID: projectsByID)
+        return WorkspaceSnapshot(rows: rows, groups: groups, totals: totals, issues: issues, projectsByID: projectsByID, usageByID: usage)
     }
 
     static func == (lhs: WorkspaceSnapshot, rhs: WorkspaceSnapshot) -> Bool {
         lhs.rows == rhs.rows && lhs.groups == rhs.groups && lhs.totals == rhs.totals && lhs.issues == rhs.issues
+            && lhs.usageByID == rhs.usageByID
     }
 }

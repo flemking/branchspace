@@ -7,7 +7,8 @@ import Observation
 /// the whole shell ten times a second, which reloaded the sidebar mid-click and churned every list. The presenter
 /// splits that stream by cadence:
 ///
-/// - `scanStatus` follows every progress drain; only the toolbar scan control reads it.
+/// - `scanStatus` follows every progress drain; only the toolbar scan control (and the menu bar window, while open)
+///   reads it.
 /// - `snapshot` (rows, groups, totals) is rebuilt at most once per `UIRefreshThrottle.interval` while scanning, with a
 ///   trailing publish for the last change, and at once otherwise.
 /// - `sidebarBadge` changes only at scan boundaries: finished, cancelled, failed, a new root, cached results.

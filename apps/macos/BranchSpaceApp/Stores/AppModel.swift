@@ -99,7 +99,7 @@ final class AppModel {
         // The controller refuses the cache if a scan started or finished while it loaded, so it never replaces newer rows.
         if let cached = await history.cachedScan(root: root), scanner.root == root,
            scanner.showCachedResults(cached.result, savedAt: cached.savedAt) {
-            worktreeSelection = Self.prunedSelection(worktreeSelection, keeping: scanner.projects)
+            pruneWorktreeSelection(keeping: scanner.projects)
             if let status = cachedResultsStatus() { statusMessage = status }
             presenter.publishBoundary()
         }
@@ -308,6 +308,11 @@ final class AppModel {
     /// Whether the running scan covers `/` or the home folder; its discovery status then keeps the broad-root advice.
     private var isScanningBroadRoot = false
 
+    private func pruneWorktreeSelection(keeping projects: [ProjectRecord]) {
+        let pruned = Self.prunedSelection(worktreeSelection, keeping: projects)
+        if pruned != worktreeSelection { worktreeSelection = pruned }
+    }
+
     /// The worktree selection to keep after new results: the selected ids that still exist. Unchanged when nothing
     /// disappeared, so an unaffected selection isn't rewritten (and the table isn't invalidated).
     static func prunedSelection(_ current: Set<String>, keeping projects: [ProjectRecord]) -> Set<String> {
@@ -329,6 +334,8 @@ final class AppModel {
             errorMessage = "BranchSpace could not save access to this folder. Choose it again from the folder picker and try once more."
         case .rootSelected:
             selection = .overview
+            worktreeSelection = []
+            activitySelection = nil
         case .blockedByCleanup:
             statusMessage = "Finish the current cleanup before scanning again."
         case .started(let root):
@@ -357,8 +364,7 @@ final class AppModel {
                 try? await self?.history.saveScanCache(result, savedAt: result.scannedAt)
             }
             isScanningBroadRoot = false
-            let pruned = Self.prunedSelection(worktreeSelection, keeping: result.projects)
-            if pruned != worktreeSelection { worktreeSelection = pruned }
+            pruneWorktreeSelection(keeping: result.projects)
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
                     ? "No projects found in \(root.lastPathComponent). Choose a focused repository folder to scan."
@@ -370,9 +376,11 @@ final class AppModel {
             }
         case .cancelled(_, let restoredPrevious):
             isScanningBroadRoot = false
+            pruneWorktreeSelection(keeping: scanner.projects)
             statusMessage = restoredPrevious ? "Scan canceled. Showing the previous results." : "Scan canceled."
         case .failed(let error):
             isScanningBroadRoot = false
+            pruneWorktreeSelection(keeping: scanner.projects)
             errorMessage = error.localizedDescription
             statusMessage = "Scan needs attention."
         case .usageRefreshed:

@@ -24,6 +24,7 @@ struct ToastOverlay: View {
 /// One toast. It hides itself after `CleanupToast.visibleDuration`; the countdown pauses while the pointer is over it.
 private struct ToastCard: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var undoManager
     let toast: CleanupToast
     @State private var isHovering = false
     @State private var landed = false
@@ -76,17 +77,21 @@ private struct ToastCard: View {
             .help("Dismiss")
             .accessibilityLabel("Dismiss")
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
         .padding(.horizontal, BSSpacing.l)
         .padding(.vertical, BSSpacing.m)
         .frame(maxWidth: 600)
         .glassEffect(.regular, in: .rect(cornerRadius: BSRadius.hero))
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .contain)
+        .sensoryFeedback(.levelChange, trigger: landed) { _, landed in landed && isReclaim }
         .onAppear {
             landed = true
-            if isReclaim {
-                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            // Edit ▸ Undo (⌘Z) puts a cleanup back, the way it undoes a move to the Trash in Finder.
+            if isReclaim, let undoManager {
+                let receipts = toast.receipts
+                undoManager.registerUndo(withTarget: model) { model in model.putBack(receipts) }
+                undoManager.setActionName("Move to Trash")
             }
         }
         .task(id: toast.id) {

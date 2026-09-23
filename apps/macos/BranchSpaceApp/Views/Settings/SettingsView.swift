@@ -20,6 +20,7 @@ struct SettingsView: View {
 
 private struct GeneralSettingsTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copiedPath = false
 
     var body: some View {
@@ -111,12 +112,10 @@ private struct GeneralSettingsTab: View {
         guard let root = model.root else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(root.path, forType: .string)
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-            copiedPath = true
-        }
-        Task {
+        withBSAnimation(BSMotion.snappy, reduceMotion: reduceMotion) { copiedPath = true }
+        Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.5))
-            withAnimation { copiedPath = false }
+            withBSAnimation(BSMotion.snappy, reduceMotion: reduceMotion) { copiedPath = false }
         }
     }
 }

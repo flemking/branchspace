@@ -10,6 +10,10 @@ struct WorktreesView: View {
     @State private var query = ""
     @State private var sortOrder = [KeyPathComparator(\WorktreeRow.reclaimableBytes, order: .reverse)]
     @FocusState private var isSearchFocused: Bool
+    @FocusState private var isTableFocused: Bool
+    /// The width the table's columns are laid out for; follows the real width once a resize settles.
+    @State private var layoutWidth: CGFloat = 0
+    @State private var pendingLayout: Task<Void, Never>?
 
     var body: some View {
         @Bindable var model = model
@@ -24,18 +28,24 @@ struct WorktreesView: View {
 
         // On macOS 26 the table scrolls under the floating inspector, and NSTableView sizes its columns for that covered
         // part too, which pushed the last columns out of sight. The geometry proxy reports only the visible width, so
-        // the table computes its column widths from that, and is rebuilt when the width changes enough to matter.
+        // the table computes its column widths from that. Column widths don't update in place, so the table is laid
+        // out again once a resize settles (not on every step of a drag), and keeps keyboard focus when it is.
         GeometryReader { proxy in
-            if proxy.size.width > 200 {
-                WorktreesTable(
-                    sections: sections,
-                    grouping: model.worktreeGrouping,
-                    selection: $model.worktreeSelection,
-                    sortOrder: $sortOrder,
-                    availableWidth: proxy.size.width
-                )
-                .id(WorktreesTable.layoutKey(width: proxy.size.width, grouping: model.worktreeGrouping))
+            ZStack {
+                if layoutWidth > 200 {
+                    WorktreesTable(
+                        sections: sections,
+                        grouping: model.worktreeGrouping,
+                        selection: $model.worktreeSelection,
+                        sortOrder: $sortOrder,
+                        availableWidth: layoutWidth
+                    )
+                    .focused($isTableFocused)
+                    .id(WorktreesTable.layoutKey(width: layoutWidth, grouping: model.worktreeGrouping))
+                }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .onChange(of: proxy.size.width, initial: true) { _, width in scheduleLayout(for: width) }
         }
         .overlay {
             if sections.isEmpty {
@@ -50,10 +60,37 @@ struct WorktreesView: View {
         .onChange(of: isSearchFocused) { _, focused in model.isSearchFieldFocused = focused }
         .onChange(of: model.searchFocusRequest) { isSearchFocused = true }
         .onDisappear { model.isSearchFieldFocused = false }
+        // Actions work on what is selected and visible: a search or filter that hides a selected row deselects it, so
+        // Review Cleanup can never include a worktree the user can't see.
+        .onChange(of: sections.flatMap { $0.rows.map(\.id) }, initial: true) { _, visibleIDs in
+            let visible = Set(visibleIDs)
+            if !model.worktreeSelection.isSubset(of: visible) {
+                model.worktreeSelection.formIntersection(visible)
+            }
+        }
         .toolbar { WorktreesToolbar() }
         .inspector(isPresented: $model.isInspectorPresented) {
             WorktreeInspector()
                 .inspectorColumnWidth(min: 270, ideal: 310, max: 400)
+        }
+    }
+
+    private func scheduleLayout(for width: CGFloat) {
+        pendingLayout?.cancel()
+        guard layoutWidth > 0 else {
+            layoutWidth = width
+            return
+        }
+        guard abs(width - layoutWidth) >= 8 else { return }
+        pendingLayout = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            let hadFocus = isTableFocused
+            layoutWidth = width
+            if hadFocus {
+                try? await Task.sleep(for: .milliseconds(50))
+                isTableFocused = true
+            }
         }
     }
 
@@ -113,9 +150,9 @@ private struct WorktreesTable: View {
     private var density: Density { Density(width: availableWidth) }
     private var layout: Layout { Layout(width: availableWidth, density: density, showsRepository: grouping == .none) }
 
-    /// Changes when the columns need laying out again: a new density, grouping, or 40 pt of width.
+    /// Changes when the columns need laying out again: a new settled width or grouping.
     static func layoutKey(width: CGFloat, grouping: WorktreeGrouping) -> String {
-        "\(Int(width / 40))-\(grouping.rawValue)"
+        "\(Int(width))-\(grouping.rawValue)"
     }
 
     /// Column widths for the visible width: the numeric columns are fixed, and Branch (with Repository, when shown)

@@ -47,7 +47,9 @@ struct BranchSpaceCommands: Commands {
         }
 
         CommandMenu("Worktree") {
-            let selected = model.selectedWorktrees
+            // Only the Worktrees screen owns a worktree selection; elsewhere these commands are off, so ⌘⌫ in Activity
+            // can never review worktrees selected earlier.
+            let selected = model.selection == .worktrees ? model.selectedWorktrees : []
             Button(selected.count > 1 ? "Review Cleanup for \(selected.count) Worktrees…" : "Review Cleanup…") {
                 model.buildPlans(for: selected)
             }
@@ -58,7 +60,7 @@ struct BranchSpaceCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(selected.isEmpty)
             Button("Open in Terminal") { selected.first.map(model.openTerminal) }
-                .keyboardShortcut("t", modifiers: [.command, .option])
+                .keyboardShortcut("t", modifiers: [.command, .control])
                 .disabled(selected.count != 1)
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()

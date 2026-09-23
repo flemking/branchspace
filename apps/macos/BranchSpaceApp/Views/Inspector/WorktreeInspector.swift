@@ -12,7 +12,7 @@ struct WorktreeInspector: View {
         let selection = model.worktreeSelection
         Group {
             if selection.count == 1, let id = selection.first, let project = snapshot.projectsByID[id], let row = snapshot.rowsByID[id] {
-                ProjectInspector(project: project, row: row, usage: model.projectUsage[id])
+                ProjectInspector(project: project, row: row, usage: snapshot.usageByID[id])
                     .id(id)
             } else if selection.count > 1 {
                 MultiSelectionInspector(rows: snapshot.rows.filter { selection.contains($0.id) })
@@ -202,7 +202,7 @@ private struct ReviewBar: View {
             .controlSize(.large)
             .disabled(bytes == 0 || model.isBuildingCleanupReview || model.isExecutingCleanup)
             Text(bytes == 0 ? "Nothing to clean here." : "You'll see exactly what moves to the Trash before anything changes.")
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }

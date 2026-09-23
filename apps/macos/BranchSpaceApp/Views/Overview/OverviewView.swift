@@ -88,8 +88,8 @@ private struct StorageHero: View {
             }
 
             StorageBar(segments: stateSegments) { segment in
-                guard let state = ProjectState(rawValue: segment.id) else { return }
-                model.worktreeFilter = WorktreeFilter(rawValue: state.rawValue) ?? .all
+                guard let filter = WorktreeFilter(rawValue: segment.id) else { return }
+                model.worktreeFilter = filter
                 model.selection = .worktrees
             }
         }
@@ -106,7 +106,7 @@ private struct StorageHero: View {
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text("of measured")
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
@@ -132,7 +132,9 @@ private struct StorageHero: View {
                 id: state.rawValue,
                 label: state.displayName,
                 bytes: totals.reclaimableByState[state, default: 0],
-                color: state.badge.tint
+                color: state.badge.tint,
+                // Only states Worktrees can filter by deep-link.
+                isSelectable: WorktreeFilter(rawValue: state.rawValue) != nil
             )
         }
     }
