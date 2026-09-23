@@ -331,6 +331,7 @@ struct MetricTile: View {
                 .foregroundStyle(.secondary)
             Text(value)
                 .font(.title2.weight(.semibold))
+                .bsRounded()
                 .monospacedDigit()
                 .contentTransition(.numericText(value: numericValue ?? 0))
             if let footnote {
@@ -372,7 +373,7 @@ struct SectionHeader<Accessory: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: BSSpacing.m) {
             VStack(alignment: .leading, spacing: BSSpacing.xxs) {
-                Text(title).font(.headline)
+                Text(title).font(.headline).bsRounded()
                 if let subtitle {
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }

@@ -101,6 +101,7 @@ private struct StorageHero: View {
             VStack(spacing: BSSpacing.xxs) {
                 Text(recoverableShare, format: .percent.precision(.fractionLength(0)))
                     .font(.title.weight(.semibold))
+                    .bsRounded()
                     .monospacedDigit()
                     .contentTransition(.numericText(value: recoverableShare))
                     .minimumScaleFactor(0.6)
@@ -153,6 +154,7 @@ private struct StorageHero: View {
                 } else {
                     Text("Nothing to recover")
                         .font(.largeTitle.weight(.semibold))
+                        .bsRounded()
                     Text("Every worktree here is already lean.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
@@ -166,22 +168,18 @@ private struct StorageHero: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: BSSpacing.s) {
-                if totals.dormantReclaimableCount > 0 {
-                    Button {
-                        reviewDormant()
-                    } label: {
-                        Text(totals.dormantReclaimableCount == 1 ? "Review the Dormant Worktree" : "Review \(totals.dormantReclaimableCount) Dormant Worktrees")
+                CleanUpButton(snapshot: snapshot, isScanning: isScanning)
+                Button(totals.dormantReclaimableCount > 0 ? "Choose Worktrees…" : "Show All Worktrees") {
+                    if totals.dormantReclaimableCount > 0 {
+                        chooseDormant()
+                    } else {
+                        model.worktreeFilter = .all
+                        model.selection = .worktrees
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .help("Select the dormant worktrees in Worktrees, ready for a cleanup review")
-                }
-                Button("Show All Worktrees") {
-                    model.worktreeFilter = .all
-                    model.selection = .worktrees
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
+                .help("Pick which worktrees to clean in Worktrees")
             }
             .padding(.top, BSSpacing.xs)
         }
@@ -194,13 +192,71 @@ private struct StorageHero: View {
         return "\(dormant) · \(measured)"
     }
 
-    /// Opens Worktrees on the dormant filter with the dormant worktrees that hold something already selected, so
-    /// Review Cleanup (⌘⌫) is one keystroke away.
-    private func reviewDormant() {
+    /// Opens Worktrees on the dormant filter with the dormant worktrees that hold something already selected, for
+    /// people who want to pick and choose before a review.
+    private func chooseDormant() {
         model.worktreeFilter = .dormant
         model.worktreeSelection = Set(snapshot.rows.filter { $0.state == .dormant && $0.reclaimableBytes > 0 }.map(\.id))
         model.isInspectorPresented = true
         model.selection = .worktrees
+    }
+}
+
+// MARK: - Clean up
+
+/// The one-button path to reclaiming space: every rebuildable folder in dormant worktrees, straight into the review
+/// sheet. The review is the confirmation — nothing moves until "Move to Trash" there. A menu arrow adds recent
+/// worktrees for a bigger clean.
+private struct CleanUpButton: View {
+    @Environment(AppModel.self) private var model
+    let snapshot: WorkspaceSnapshot
+    let isScanning: Bool
+
+    private var dormant: [WorktreeRow] { snapshot.rows.filter { $0.state == .dormant && $0.reclaimableBytes > 0 } }
+    private var recent: [WorktreeRow] { snapshot.rows.filter { $0.state == .recent && $0.reclaimableBytes > 0 } }
+
+    var body: some View {
+        let dormant = dormant
+        let recent = recent
+        Group {
+            if model.isBuildingCleanupReview {
+                Button {} label: {
+                    HStack(spacing: BSSpacing.s) {
+                        ProgressView().controlSize(.small)
+                        Text("Preparing Review…")
+                    }
+                }
+                .disabled(true)
+            } else if dormant.isEmpty && recent.isEmpty {
+                EmptyView()
+            } else if dormant.isEmpty {
+                Button("Clean Up \(bytes(recent)) from Recent Worktrees") { model.cleanUp(includingRecent: true) }
+            } else if recent.isEmpty {
+                Button("Clean Up \(bytes(dormant))") { model.cleanUp() }
+            } else {
+                Menu {
+                    Button("Include Recent Worktrees — \(bytes(dormant + recent))") { model.cleanUp(includingRecent: true) }
+                    Text("\(recent.count) recent worktree\(recent.count == 1 ? "" : "s") add \(bytes(recent)). You may be using them this week.")
+                } label: {
+                    Text("Clean Up \(bytes(dormant))")
+                } primaryAction: {
+                    model.cleanUp()
+                }
+                .menuStyle(.button)
+                .fixedSize()
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(isScanning || model.isExecutingCleanup)
+        .help(isScanning
+            ? "Available when the scan finishes"
+            : "Review exactly what moves to the Trash, then confirm. Nothing changes until you do.")
+        .accessibilityIdentifier("overview-clean-up")
+    }
+
+    private func bytes(_ rows: [WorktreeRow]) -> String {
+        branchSpaceFormatBytes(rows.reduce(0) { $0 + $1.reclaimableBytes })
     }
 }
 

@@ -218,6 +218,7 @@ private struct ReceiptDetail: View {
                 VStack(alignment: .leading, spacing: BSSpacing.s) {
                     Text(receipt.title(project: project))
                         .font(.title3.weight(.semibold))
+                        .bsRounded()
                         .lineLimit(2)
                         .truncationMode(.middle)
                     Text(receipt.createdAt.formatted(date: .complete, time: .shortened))

@@ -164,6 +164,23 @@ final class AppModel {
         cleanup.buildPlan(for: project, mode: mode)
     }
 
+    /// The worktrees a one-click clean covers: dormant ones holding rebuildable data, plus recent ones when asked.
+    func cleanUpCandidates(includingRecent: Bool) -> [ProjectRecord] {
+        let snapshot = presenter.snapshot
+        return snapshot.rows
+            .filter { $0.reclaimableBytes > 0 && ($0.state == .dormant || (includingRecent && $0.state == .recent)) }
+            .compactMap { snapshot.projectsByID[$0.id] }
+    }
+
+    /// One-click clean: prepares a single review of every dormant worktree's rebuildable data (and recent ones when
+    /// asked). The review sheet is the confirmation; nothing moves until the user confirms there.
+    func cleanUp(includingRecent: Bool = false) {
+        guard !isScanning, !cleanup.isExecuting, !cleanup.isBuildingCleanupReview else { return }
+        let projects = cleanUpCandidates(includingRecent: includingRecent)
+        guard !projects.isEmpty else { return }
+        buildPlans(for: projects)
+    }
+
     func buildPlans(for projects: [ProjectRecord], mode: CleanupMode = .trash) {
         cleanup.buildPlans(for: projects, mode: mode)
     }

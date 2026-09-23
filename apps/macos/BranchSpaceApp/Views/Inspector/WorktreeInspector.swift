@@ -45,6 +45,7 @@ private struct ProjectInspector: View {
                 VStack(alignment: .leading, spacing: BSSpacing.s) {
                     Text(project.branchName)
                         .font(.title3.weight(.semibold))
+                        .bsRounded()
                         .lineLimit(2)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
@@ -156,6 +157,7 @@ private struct MultiSelectionInspector: View {
                 VStack(alignment: .leading, spacing: BSSpacing.xs) {
                     Text("\(rows.count) worktrees selected")
                         .font(.title3.weight(.semibold))
+                        .bsRounded()
                     HStack(spacing: BSSpacing.xs) {
                         SizeLabel(bytes: bytes, role: .reclaimable)
                         Text("recoverable in total").foregroundStyle(.secondary)

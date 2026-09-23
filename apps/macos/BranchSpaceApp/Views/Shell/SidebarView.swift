@@ -70,6 +70,7 @@ private struct VolumeFooter: View {
                     HStack(spacing: BSSpacing.xs) {
                         Text(branchSpaceFormatBytes(storage.availableBytes))
                             .fontWeight(.semibold)
+                            .bsRounded()
                             .monospacedDigit()
                             .contentTransition(.numericText(value: Double(storage.availableBytes)))
                         Text("available").foregroundStyle(.secondary)

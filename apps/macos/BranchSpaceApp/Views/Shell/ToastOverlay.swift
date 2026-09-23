@@ -43,6 +43,7 @@ private struct ToastCard: View {
             VStack(alignment: .leading, spacing: BSSpacing.xxs) {
                 Text(toast.title)
                     .font(.headline)
+                    .bsRounded()
                     .monospacedDigit()
                 if let subtitle = toast.subtitle {
                     Text(subtitle)

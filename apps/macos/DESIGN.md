@@ -16,12 +16,12 @@ colors:
   danger-dark: "#FF7A6E"
 typography:
   hero-numeral:
-    fontFamily: "SF Pro (system)"
+    fontFamily: "SF Pro Rounded (system)"
     fontSize: "40pt, scaled with text size"
     fontWeight: 600
     letterSpacing: "-0.6pt"
   title:
-    fontFamily: "SF Pro (system)"
+    fontFamily: "SF Pro Rounded (system)"
     fontSize: "title2"
     fontWeight: 600
   body:
@@ -86,7 +86,9 @@ the inspector, forms, sheets, the Overview — is opaque.
 
 ## Typography
 
-- SF Pro everywhere (no `.rounded`). Semantic text styles only, so text follows the user's size setting.
+- SF Rounded for figures and titles (`bsRounded()`, `bsHeroNumeral()`, `Font.bsTitle`): the hero number, donut,
+  metrics, headlines, section and inspector titles. SF Pro for body text, tables, forms and paths, so dense content
+  stays crisp and native. Semantic text styles only, so text follows the user's size setting.
 - Every size, count and percentage uses `.monospacedDigit()` and rolls with `.contentTransition(.numericText)`.
 - Paths are SF Mono, truncated in the middle. Monospace is for data (paths, commands), never for flavor.
 - Nothing essential is smaller than `.subheadline`. Titles live in the toolbar (`navigationTitle` +

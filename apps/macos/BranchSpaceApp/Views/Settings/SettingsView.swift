@@ -188,6 +188,7 @@ private struct AboutSettingsTab: View {
                         .frame(width: 64, height: 64)
                     Text("BranchSpace")
                         .font(.title3.weight(.semibold))
+                        .bsRounded()
                     Text(versionString)
                         .font(.caption)
                         .foregroundStyle(.secondary)

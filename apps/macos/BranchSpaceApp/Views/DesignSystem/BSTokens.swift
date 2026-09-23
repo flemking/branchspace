@@ -116,21 +116,27 @@ func withBSAnimation<Result>(_ animation: Animation, reduceMotion: Bool, _ body:
 
 extension Font {
     /// Screen-level titles inside content (the inspector header, sheet headers).
-    static let bsTitle = Font.title2.weight(.semibold)
+    static let bsTitle = Font.system(.title2, design: .rounded, weight: .semibold)
     static let bsHeadline = Font.headline
     static let bsBody = Font.body
     static let bsSecondary = Font.callout
     static let bsMeta = Font.subheadline
 }
 
-/// The large figure in the Overview hero and the review sheet header: SF Pro semibold with tabular digits, scaled
+extension View {
+    /// SF Rounded, for figures and titles: the big numbers, headlines and section titles carry BranchSpace's voice,
+    /// while body text, tables and forms stay in SF Pro.
+    func bsRounded() -> some View { fontDesign(.rounded) }
+}
+
+/// The large figure in the Overview hero and the review sheet header: SF Rounded semibold with tabular digits, scaled
 /// with the user's text size.
 private struct HeroNumeralModifier: ViewModifier {
     @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: size, weight: .semibold))
+            .font(.system(size: size, weight: .semibold, design: .rounded))
             .monospacedDigit()
             .tracking(-0.6)
     }

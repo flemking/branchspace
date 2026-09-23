@@ -28,6 +28,7 @@ struct MenuBarContent: View {
                 VStack(alignment: .leading, spacing: BSSpacing.xxs) {
                     SizeLabel(bytes: totals.reclaimableBytes)
                         .font(.title.weight(.semibold))
+                        .bsRounded()
                         .foregroundStyle(BSColor.accent)
                     Text(totals.dormantReclaimableCount > 0
                         ? "recoverable · \(totals.dormantReclaimableCount) dormant worktree\(totals.dormantReclaimableCount == 1 ? "" : "s")"

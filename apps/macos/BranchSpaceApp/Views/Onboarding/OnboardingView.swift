@@ -30,6 +30,7 @@ struct OnboardingView: View {
                 VStack(spacing: BSSpacing.m) {
                     Text("Make room for what’s next.")
                         .font(.largeTitle.weight(.bold))
+                        .bsRounded()
                         .multilineTextAlignment(.center)
                     Text("BranchSpace finds the worktrees you’re not using, shows the rebuildable data inside them, and moves it to the Trash only after you review it.")
                         .font(.title3)

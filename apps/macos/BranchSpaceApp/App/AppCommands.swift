@@ -47,6 +47,14 @@ struct BranchSpaceCommands: Commands {
         }
 
         CommandMenu("Worktree") {
+            let dormantCount = model.cleanUpCandidates(includingRecent: false).count
+            Button(dormantCount > 0 ? "Clean Up \(dormantCount) Dormant Worktree\(dormantCount == 1 ? "" : "s")…" : "Clean Up Dormant Worktrees…") {
+                model.cleanUp()
+            }
+            .keyboardShortcut(.delete, modifiers: [.command, .shift])
+            .disabled(dormantCount == 0 || model.isScanning || model.isSearchFieldFocused || model.isBuildingCleanupReview || model.isExecutingCleanup)
+            Divider()
+
             // Only the Worktrees screen owns a worktree selection; elsewhere these commands are off, so ⌘⌫ in Activity
             // can never review worktrees selected earlier.
             let selected = model.selection == .worktrees ? model.selectedWorktrees : []
