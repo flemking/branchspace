@@ -16,8 +16,7 @@ let package = Package(
         .library(name: "BranchSpacePersistence", targets: ["BranchSpacePersistence"]),
         .library(name: "ProServices", targets: ["ProServices"]),
         .executable(name: "branchspace", targets: ["BranchSpaceCLI"]),
-        .executable(name: "BranchSpaceApp", targets: ["BranchSpaceApp"]),
-        .executable(name: "BranchSpaceMenuBar", targets: ["BranchSpaceMenuBar"])
+        .executable(name: "BranchSpaceApp", targets: ["BranchSpaceApp"])
     ],
     targets: [
         .target(
@@ -122,11 +121,6 @@ let package = Package(
             name: "BranchSpaceAppTests",
             dependencies: ["BranchSpaceApp", "BranchSpaceModels", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices"],
             path: "apps/macos/BranchSpaceAppTests"
-        ),
-        .executableTarget(
-            name: "BranchSpaceMenuBar",
-            dependencies: ["BranchSpacePersistence"],
-            path: "apps/macos/BranchSpaceMenuBar"
         )
     ],
     swiftLanguageModes: [.v6]

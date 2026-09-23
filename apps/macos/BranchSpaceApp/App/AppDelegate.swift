@@ -10,4 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appearance = raw.flatMap(AppSettings.Appearance.init(rawValue:)) ?? .system
         NSApp?.appearance = AppSettings.nsAppearanceName(for: appearance).flatMap(NSAppearance.init(named:))
     }
+
+    /// Closing the window quits BranchSpace, unless it also lives in the menu bar.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !UserDefaults.standard.bool(forKey: "BranchSpace.showsMenuBarExtra")
+    }
 }

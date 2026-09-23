@@ -35,5 +35,14 @@ struct BranchSpaceApp: App {
             SettingsView()
                 .environment(model)
         }
+
+        MenuBarExtra("BranchSpace", systemImage: "externaldrive.badge.timemachine", isInserted: Binding(
+            get: { model.settings.showsMenuBarExtra },
+            set: { model.settings.showsMenuBarExtra = $0 }
+        )) {
+            MenuBarContent()
+                .environment(model)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
