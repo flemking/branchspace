@@ -23,9 +23,13 @@ final class AppModel {
         get { sidebarSelection ?? .overview }
         set { sidebarSelection = newValue }
     }
-    /// The Worktrees badge. It changes only at scan boundaries (finished, cancelled, failed, cached results), never
-    /// on each progress drain, so the sidebar isn't rebuilt while a scan streams rows.
-    private(set) var sidebarProjectCount = 0
+    /// The worktrees selected in the Worktrees table, by project id.
+    var worktreeSelection = Set<String>()
+    var isWorktreeInspectorPresented = true
+    /// The Worktrees state filter, here rather than in the view so Overview can open Worktrees already filtered.
+    var worktreeFilter: WorktreeFilter = .all
+    /// The receipt selected in Activity.
+    var activitySelection: CleanupReceipt.ID?
     var selectedProjectID: String?
     var errorMessage: String?
     var statusMessage = "Select a project folder to begin."
@@ -49,6 +53,8 @@ final class AppModel {
     }
 
     let settings: AppSettings
+    /// What the window renders about the workspace, paced for the UI. Views read this, not the raw scan state.
+    let presenter: WorkspacePresenter
 
     private let scanner: ScanController
     private let history: HistoryStore
@@ -67,6 +73,7 @@ final class AppModel {
         history = HistoryStore()
         cleanup = CleanupController(history: history)
         settings = AppSettings()
+        presenter = WorkspacePresenter(scanner: scanner)
         scanner.onEvent = { [weak self] event in self?.handle(event) }
         scanner.canStartScan = { [weak self] in !(self?.cleanup.isExecuting ?? false) }
         cleanup.onEvent = { [weak self] event in self?.handle(event) }
@@ -85,7 +92,7 @@ final class AppModel {
            scanner.showCachedResults(cached.result, savedAt: cached.savedAt) {
             selectedProjectID = Self.preservedSelection(selectedProjectID, in: scanner.projects)
             if let status = cachedResultsStatus() { statusMessage = status }
-            sidebarProjectCount = scanner.projects.count
+            presenter.publishBoundary()
         }
         if settings.scanOnLaunch, !scanner.isScanning {
             scan()
@@ -114,6 +121,17 @@ final class AppModel {
     var cleanupProgress: CleanupProgress? { cleanup.executionProgress }
     /// True while a cleanup runs; the review sheet can't be closed meanwhile.
     var isExecutingCleanup: Bool { cleanup.isExecuting }
+
+    /// The project the Worktrees inspector shows: the one selected row, when exactly one is selected.
+    var inspectedProject: ProjectRecord? {
+        guard worktreeSelection.count == 1, let id = worktreeSelection.first else { return nil }
+        return presenter.snapshot.projectsByID[id]
+    }
+
+    /// The selected worktrees' records, in table order.
+    var selectedWorktrees: [ProjectRecord] {
+        presenter.snapshot.rows.compactMap { worktreeSelection.contains($0.id) ? presenter.snapshot.projectsByID[$0.id] : nil }
+    }
 
     var selectedProject: ProjectRecord? {
         if let selectedProjectID { return projects.first { $0.id == selectedProjectID } }
@@ -309,6 +327,7 @@ final class AppModel {
     }
 
     private func handle(_ event: ScanController.Event) {
+        defer { presenter.ingest(event, detail: statusMessage) }
         switch event {
         case .rootAccessNotSaved:
             errorMessage = "BranchSpace could not save access to this folder. Choose it again from the folder picker and try once more."
@@ -342,8 +361,9 @@ final class AppModel {
                 try? await self?.history.saveScanCache(result, savedAt: result.scannedAt)
             }
             isScanningBroadRoot = false
-            sidebarProjectCount = result.projects.count
             selectedProjectID = Self.preservedSelection(selectedProjectID, in: result.projects)
+            let remaining = Set(result.projects.map(\.id))
+            if !worktreeSelection.isSubset(of: remaining) { worktreeSelection.formIntersection(remaining) }
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
                     ? "No projects found in \(root.lastPathComponent). Choose a focused repository folder to scan."
@@ -355,13 +375,13 @@ final class AppModel {
             }
         case .cancelled(_, let restoredPrevious):
             isScanningBroadRoot = false
-            sidebarProjectCount = scanner.projects.count
             statusMessage = restoredPrevious ? "Scan canceled. Showing the previous results." : "Scan canceled."
         case .failed(let error):
             isScanningBroadRoot = false
-            sidebarProjectCount = scanner.projects.count
             errorMessage = error.localizedDescription
             statusMessage = "Scan needs attention."
+        case .usageRefreshed:
+            break
         }
     }
 

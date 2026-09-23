@@ -39,6 +39,8 @@ final class ScanController {
         case cancelled(root: URL, restoredPrevious: Bool)
         /// The scan threw before producing a result.
         case failed(any Error)
+        /// A process sweep finished and `projectUsage` was updated.
+        case usageRefreshed
     }
 
     /// What a scan's detached work produces: the scan itself and the recommendations computed from it.
@@ -234,6 +236,7 @@ final class ScanController {
                 guard let id = idsByRoot[root] else { continue }
                 self.projectUsage[id] = value
             }
+            self.onEvent(.usageRefreshed)
         }
     }
 

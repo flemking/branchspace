@@ -10,7 +10,7 @@ struct SidebarView: View {
             ForEach(NavigationItem.allCases) { item in
                 Label(item.title, systemImage: item.systemImage)
                     .tag(Optional(item))
-                    .badge(item == .worktrees ? model.sidebarProjectCount : 0)
+                    .badge(item == .worktrees ? model.presenter.sidebarBadge : 0)
                     .accessibilityIdentifier("sidebar-\(item.rawValue)")
             }
         }
