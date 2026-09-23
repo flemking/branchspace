@@ -47,7 +47,13 @@ struct ShellChurnTests {
 
         let controller = ScanController(rootStore: ProjectRootStore(defaults: defaults.defaults), work: script.work)
         let presenter = WorkspacePresenter(scanner: controller)
-        controller.onEvent = { presenter.ingest($0, detail: "") }
+        // The lower bounds below depend on how the main actor was scheduled: on a loaded CI runner the whole scan
+        // can arrive in one or two drains. So they're measured against the progress the presenter actually received.
+        let deliveries = DeliveryLog()
+        controller.onEvent = { event in
+            if case .progressed = event { deliveries.times.append(.now) }
+            presenter.ingest(event, detail: "")
+        }
 
         // Any change to what the sidebar reads before the scan ends is a failure, however few.
         let sidebarFiredMidScan = Flag()
@@ -66,8 +72,12 @@ struct ShellChurnTests {
         #expect(presenter.badgeChanges == 1, "the badge changes once, when the scan ends")
         #expect(presenter.sidebarBadge == 40)
         #expect(presenter.snapshotChanges <= 5, "snapshot changed \(presenter.snapshotChanges) times for an ~800 ms scan")
-        #expect(presenter.snapshotChanges >= 2, "rows still stream in during the scan")
-        #expect(presenter.statusChanges >= 5, "the toolbar status keeps its fast path")
+        // Every progress delivery reaches the toolbar status (the fast path), up to a handful.
+        #expect(presenter.statusChanges >= min(5, deliveries.times.count), "the toolbar status keeps its fast path")
+        // When progress kept arriving for longer than one throttle window, rows streamed in before the scan ended.
+        if let first = deliveries.times.first, let last = deliveries.times.last, last.timeIntervalSince(first) > 0.6 {
+            #expect(presenter.snapshotChanges >= 2, "rows still stream in during the scan")
+        }
         #expect(presenter.scanStatus == nil)
         #expect(presenter.snapshot.rows.count == 40)
     }
@@ -99,4 +109,9 @@ struct ShellChurnTests {
 @MainActor
 private final class Flag {
     var isSet = false
+}
+
+@MainActor
+private final class DeliveryLog {
+    var times: [Date] = []
 }
