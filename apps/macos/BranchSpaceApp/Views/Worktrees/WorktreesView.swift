@@ -9,7 +9,6 @@ struct WorktreesView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var sortOrder = [KeyPathComparator(\WorktreeRow.reclaimableBytes, order: .reverse)]
-    @SceneStorage("BranchSpace.worktrees.columns.v2") private var columns = TableColumnCustomization<WorktreeRow>()
     @FocusState private var isSearchFocused: Bool
 
     var body: some View {
@@ -23,13 +22,21 @@ struct WorktreesView: View {
             grouping: model.worktreeGrouping
         )
 
-        WorktreesTable(
-            sections: sections,
-            grouping: model.worktreeGrouping,
-            selection: $model.worktreeSelection,
-            sortOrder: $sortOrder,
-            columns: $columns
-        )
+        // On macOS 26 the table scrolls under the floating inspector, and NSTableView sizes its columns for that covered
+        // part too, which pushed the last columns out of sight. The geometry proxy reports only the visible width, so
+        // the table computes its column widths from that, and is rebuilt when the width changes enough to matter.
+        GeometryReader { proxy in
+            if proxy.size.width > 200 {
+                WorktreesTable(
+                    sections: sections,
+                    grouping: model.worktreeGrouping,
+                    selection: $model.worktreeSelection,
+                    sortOrder: $sortOrder,
+                    availableWidth: proxy.size.width
+                )
+                .id(WorktreesTable.layoutKey(width: proxy.size.width, grouping: model.worktreeGrouping))
+            }
+        }
         .overlay {
             if sections.isEmpty {
                 emptyState(snapshot: snapshot, query: worktreeQuery)
@@ -42,10 +49,6 @@ struct WorktreesView: View {
         .searchFocused($isSearchFocused)
         .onChange(of: isSearchFocused) { _, focused in model.isSearchFieldFocused = focused }
         .onChange(of: model.searchFocusRequest) { isSearchFocused = true }
-        .onChange(of: model.worktreeGrouping, initial: true) { _, grouping in
-            // The repository column repeats the group header when grouped.
-            columns[visibility: "repository"] = grouping == .repository ? .hidden : .visible
-        }
         .onDisappear { model.isSearchFieldFocused = false }
         .toolbar { WorktreesToolbar() }
         .inspector(isPresented: $model.isInspectorPresented) {
@@ -95,52 +98,103 @@ private struct WorktreesTable: View {
     let grouping: WorktreeGrouping
     @Binding var selection: Set<String>
     @Binding var sortOrder: [KeyPathComparator<WorktreeRow>]
-    @Binding var columns: TableColumnCustomization<WorktreeRow>
+    let availableWidth: CGFloat
+
+    /// How much room the table has. Columns drop in priority order as it narrows, like Mail and Finder: first the
+    /// repository folds under the branch and the size goes, then the last activity.
+    private enum Density {
+        case full, compact, narrow
+
+        init(width: CGFloat) {
+            self = width >= 720 ? .full : width >= 520 ? .compact : .narrow
+        }
+    }
+
+    private var density: Density { Density(width: availableWidth) }
+    private var layout: Layout { Layout(width: availableWidth, density: density, showsRepository: grouping == .none) }
+
+    /// Changes when the columns need laying out again: a new density, grouping, or 40 pt of width.
+    static func layoutKey(width: CGFloat, grouping: WorktreeGrouping) -> String {
+        "\(Int(width / 40))-\(grouping.rawValue)"
+    }
+
+    /// Column widths for the visible width: the numeric columns are fixed, and Branch (with Repository, when shown)
+    /// shares what is left, so the last column ends at the visible edge.
+    private struct Layout {
+        static let status: CGFloat = 124
+        static let statusSymbol: CGFloat = 40
+        static let activity: CGFloat = 108
+        static let size: CGFloat = 76
+        static let recoverable: CGFloat = 96
+        /// Cell spacing per column, and the table's own insets.
+        static let perColumn: CGFloat = 17
+        static let chrome: CGFloat = 32
+
+        let branch: CGFloat
+        let repository: CGFloat
+
+        init(width: CGFloat, density: Density, showsRepository: Bool) {
+            let fixed: [CGFloat] = switch density {
+            case .full: [Self.status, Self.activity, Self.size, Self.recoverable]
+            case .compact: [Self.status, Self.activity, Self.recoverable]
+            case .narrow: [Self.statusSymbol, Self.recoverable]
+            }
+            let flexibleCount: CGFloat = density == .full && showsRepository ? 2 : 1
+            let remaining = width - fixed.reduce(0, +) - (CGFloat(fixed.count) + flexibleCount) * Self.perColumn - Self.chrome
+            if flexibleCount == 2 {
+                repository = max(90, (remaining * 0.36).rounded(.down))
+                branch = max(120, remaining - repository)
+            } else {
+                repository = 0
+                branch = max(120, remaining.rounded(.down))
+            }
+        }
+    }
 
     var body: some View {
-        Table(of: WorktreeRow.self, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
+        Table(of: WorktreeRow.self, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Branch", value: \.branchName) { row in
-                BranchCell(row: row)
+                BranchCell(row: row, showsRepository: density != .full && grouping == .none)
             }
-            .width(min: 160, ideal: 240)
-            .customizationID("branch")
-            .disabledCustomizationBehavior(.visibility)
+            .width(min: 120, ideal: layout.branch, max: layout.branch)
 
-            TableColumn("Repository", value: \.repositoryName) { row in
-                Text(row.repositoryName).lineLimit(1).truncationMode(.middle)
+            // Grouped, the repository is the section header; narrow, it rides under the branch.
+            if density == .full && grouping == .none {
+                TableColumn("Repository", value: \.repositoryName) { row in
+                    Text(row.repositoryName).lineLimit(1).truncationMode(.middle)
+                }
+                .width(min: 90, ideal: layout.repository, max: layout.repository)
             }
-            .width(min: 90, ideal: 150, max: 260)
-            .customizationID("repository")
 
-            TableColumn("Status", value: \.stateRank) { row in
-                StatusCell(row: row)
+            TableColumn(density == .narrow ? "" : "Status", value: \.stateRank) { row in
+                StatusCell(row: row, symbolsOnly: density == .narrow)
             }
-            .width(min: 110, ideal: 128, max: 180)
-            .customizationID("status")
+            .width(density == .narrow ? Layout.statusSymbol : Layout.status)
 
-            TableColumn("Last Activity", value: \.lastActivity) { row in
-                Text(branchSpaceActivity(row.lastActivity))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            if density != .narrow {
+                TableColumn("Last Activity", value: \.lastActivity) { row in
+                    Text(branchSpaceActivity(row.lastActivity))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .width(Layout.activity)
             }
-            .width(min: 90, ideal: 108, max: 140)
-            .customizationID("activity")
 
-            TableColumn("Size", value: \.totalBytes) { row in
-                SizeLabel(bytes: row.totalBytes)
-                    .foregroundStyle(.secondary)
+            if density == .full {
+                TableColumn("Size", value: \.totalBytes) { row in
+                    SizeLabel(bytes: row.totalBytes)
+                        .foregroundStyle(.secondary)
+                }
+                .width(Layout.size)
+                .alignment(.trailing)
             }
-            .width(min: 64, ideal: 76, max: 110)
-            .alignment(.trailing)
-            .customizationID("size")
 
             TableColumn("Recoverable", value: \.reclaimableBytes) { row in
                 SizeLabel(bytes: row.reclaimableBytes, role: .reclaimable)
                     .fontWeight(.medium)
             }
-            .width(min: 84, ideal: 96, max: 130)
+            .width(Layout.recoverable)
             .alignment(.trailing)
-            .customizationID("recoverable")
         } rows: {
             if grouping == .repository {
                 ForEach(sections) { section in
@@ -202,12 +256,25 @@ private struct GroupHeader: View {
 
 private struct BranchCell: View {
     let row: WorktreeRow
+    /// When the repository column is hidden for room, its name rides under the branch.
+    var showsRepository = false
 
     var body: some View {
         Label {
-            Text(row.branchName)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            if showsRepository {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(row.branchName).lineLimit(1).truncationMode(.middle)
+                    Text(row.repositoryName)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            } else {
+                Text(row.branchName)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
         } icon: {
             Image(systemName: row.isGitWorktree ? "arrow.triangle.branch" : "folder")
                 .foregroundStyle(.secondary)
@@ -218,10 +285,19 @@ private struct BranchCell: View {
 
 private struct StatusCell: View {
     let row: WorktreeRow
+    /// In the narrowest layout the state is its symbol alone; the word moves to the tooltip.
+    var symbolsOnly = false
 
     var body: some View {
         HStack(spacing: BSSpacing.s) {
-            StatusBadge(state: row.state, style: .inline)
+            if symbolsOnly {
+                Image(systemName: row.state.badge.systemImage)
+                    .foregroundStyle(row.state.badge.tint)
+                    .help(row.state.displayName)
+                    .accessibilityLabel(row.state.displayName)
+            } else {
+                StatusBadge(state: row.state, style: .inline)
+            }
             ForEach(row.badges, id: \.title) { badge in
                 Image(systemName: badge.systemImage)
                     .foregroundStyle(badge.tint)

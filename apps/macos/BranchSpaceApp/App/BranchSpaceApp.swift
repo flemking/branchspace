@@ -23,6 +23,9 @@ struct BranchSpaceApp: App {
                 .environment(model)
                 .frame(minWidth: 920, minHeight: 600)
                 .tint(BSColor.accent)
+                #if DEBUG
+                .background(DebugWindowSizer())
+                #endif
         }
         .defaultSize(width: 1240, height: 800)
         .windowResizability(.contentMinSize)

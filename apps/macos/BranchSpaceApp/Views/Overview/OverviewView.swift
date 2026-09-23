@@ -77,7 +77,8 @@ private struct StorageHero: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: BSSpacing.xxl) {
                     donut.frame(width: 188, height: 188)
-                    headline
+                    // An ideal width, so the long summary wraps here instead of pushing to the stacked layout.
+                    headline.frame(idealWidth: 380, maxWidth: 520, alignment: .leading)
                     Spacer(minLength: 0)
                 }
                 VStack(alignment: .leading, spacing: BSSpacing.xl) {

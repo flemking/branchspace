@@ -8,6 +8,8 @@ import Foundation
 /// - `BRANCHSPACE_ROOT=<path>`: scan this folder instead of the saved root. The root lives in a separate QA
 ///   defaults domain, so QA against a fixture never changes the user's saved choice.
 /// - `BRANCHSPACE_FORCE_ONBOARDING=1`: start with no root so the first-run screen shows, also in the QA domain.
+/// - `BRANCHSPACE_WINDOW_SIZE=<w>x<h>`: size the main window once on launch, overriding state restoration, for
+///   screenshots at a given size (the minimum is 920x600).
 enum ScanDebugOptions {
     private static let environment = ProcessInfo.processInfo.environment
     private static let qaSuiteName = "com.webxify.branchspace.qa"
@@ -20,6 +22,11 @@ enum ScanDebugOptions {
         .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
 
     static let forcesOnboarding = environment["BRANCHSPACE_FORCE_ONBOARDING"] == "1"
+
+    static let windowSize: CGSize? = environment["BRANCHSPACE_WINDOW_SIZE"].flatMap { value in
+        let parts = value.lowercased().split(separator: "x").compactMap { Double($0) }
+        return parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
+    }
 
     /// A root store backed by the QA defaults domain when a root override or forced onboarding is requested,
     /// otherwise nil (use the real store).
