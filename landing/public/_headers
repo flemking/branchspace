@@ -1,0 +1,5 @@
+# Link-card images are generated without a file extension, so name their type for social crawlers.
+/opengraph-image
+  Content-Type: image/png
+/twitter-image
+  Content-Type: image/png
