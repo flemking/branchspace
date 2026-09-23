@@ -96,6 +96,12 @@ final class AppModel {
 
     /// Relaunch: publish the saved results for `root` at once, then refresh them with a scan when the user wants that.
     private func showCachedResultsThenRefresh(root: URL) async {
+        #if DEBUG
+        if ScanDebugOptions.skipsCache {
+            scan()
+            return
+        }
+        #endif
         // The controller refuses the cache if a scan started or finished while it loaded, so it never replaces newer rows.
         if let cached = await history.cachedScan(root: root), scanner.root == root,
            scanner.showCachedResults(cached.result, savedAt: cached.savedAt) {

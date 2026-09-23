@@ -8,6 +8,7 @@ import Foundation
 /// - `BRANCHSPACE_ROOT=<path>`: scan this folder instead of the saved root. The root lives in a separate QA
 ///   defaults domain, so QA against a fixture never changes the user's saved choice.
 /// - `BRANCHSPACE_FORCE_ONBOARDING=1`: start with no root so the first-run screen shows, also in the QA domain.
+/// - `BRANCHSPACE_NO_CACHE=1`: skip the saved results on launch, so the first scan starts from empty (for recordings).
 /// - `BRANCHSPACE_WINDOW_SIZE=<w>x<h>`: size the main window once on launch, overriding state restoration, for
 ///   screenshots at a given size (the minimum is 920x600).
 enum ScanDebugOptions {
@@ -22,6 +23,8 @@ enum ScanDebugOptions {
         .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
 
     static let forcesOnboarding = environment["BRANCHSPACE_FORCE_ONBOARDING"] == "1"
+
+    static let skipsCache = environment["BRANCHSPACE_NO_CACHE"] == "1"
 
     static let windowSize: CGSize? = environment["BRANCHSPACE_WINDOW_SIZE"].flatMap { value in
         let parts = value.lowercased().split(separator: "x").compactMap { Double($0) }
