@@ -36,6 +36,10 @@ export const generatedItems = [
 
 export const faqItems = [
   [
+    "macOS says it can't verify BranchSpace. Is it safe to open?",
+    "This early release isn't notarized by Apple yet, so macOS asks you to approve it once. Open the app, then go to System Settings → Privacy & Security and click Open Anyway. The full source is public on GitHub, and BranchSpace never sends anything off your Mac. Notarized builds are on the way.",
+  ],
+  [
     "Does it work with Claude Code, Cursor and Codex worktrees?",
     "Yes. BranchSpace reads Git's own worktree list, so every checkout an agent creates appears by branch, with how long it has been idle and how much of it is rebuildable — wherever the agent put it.",
   ],

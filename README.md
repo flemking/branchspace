@@ -9,6 +9,16 @@ It discovers real repositories, branches, worktrees, package managers, and gener
 - **Basic** is the open-source, free-forever edition. It scans local project folders, analyzes storage, moves approved generated data to Trash, and records cleanup history.
 - **Pro** adds signed offline entitlements, smart recommendations, bulk hibernation, one-click Wake, automation, notifications, a menu-bar companion, and advanced local intelligence.
 
+## Download
+
+Get **[BranchSpace.dmg](https://github.com/flemking/branchspace/releases/latest/download/BranchSpace.dmg)** from the [latest release](https://github.com/flemking/branchspace/releases/latest), open it, and drag BranchSpace into Applications. Requires macOS 26 or later (Apple silicon or Intel). More at [branchspace.flemking.com](https://branchspace.flemking.com).
+
+Early builds aren't notarized yet: on first launch, open **System Settings → Privacy & Security** and click **Open Anyway**.
+
+## Releasing
+
+Bump `CFBundleShortVersionString` in `apps/macos/BranchSpaceApp/Info.plist`, add a `## <version>` section to `CHANGELOG.md`, then push a matching tag (`git tag v0.9.0 && git push origin v0.9.0`). The Release workflow tests, builds a universal DMG and publishes it. Add the `APPLE_*` secrets to sign with Developer ID and notarize.
+
 ## Local development
 
 Requirements:

@@ -39,8 +39,9 @@ struct OverviewView: View {
                             label: "Dormant",
                             value: "\(snapshot.totals.stateCounts[.dormant, default: 0])",
                             numericValue: Double(snapshot.totals.stateCounts[.dormant, default: 0]),
+                            // Not every dormant checkout holds rebuildable data; say how many do, so this matches the headline.
                             footnote: snapshot.totals.dormantReclaimableBytes > 0
-                                ? "\(branchSpaceFormatBytes(snapshot.totals.dormantReclaimableBytes)) recoverable"
+                                ? "\(snapshot.totals.dormantReclaimableCount) hold \(branchSpaceFormatBytes(snapshot.totals.dormantReclaimableBytes))"
                                 : "nothing waiting"
                         )
                     }

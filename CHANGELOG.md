@@ -2,8 +2,15 @@
 
 ## Unreleased
 
-- Added local Swift engine modules for project, Git worktree, storage, safety, and SQLite history workflows.
-- Added deterministic `branchspace` CLI commands for scan, analyze, plan, apply, and wake.
-- Added native SwiftUI onboarding, overview, worktree explorer, cleanup review, restore center, history, and settings surfaces.
-- Added Pro contracts for recommendations, known agent markers, signed offline licenses, LaunchAgent scheduling, and wake execution.
-- Added Next.js landing site with product preview, safety story, pricing, open-source explanation, and Cloudflare Worker release boundary.
+## 0.9.0
+
+The first public release.
+
+- **One-click cleanup.** Scan your project folders, then Clean Up gathers the rebuildable data in every dormant worktree — dependencies, build output, caches — into one review that says what changes, why it's safe, what stays untouched, and how to restore.
+- **Trash first, Put Back anytime.** Approved folders move to the Trash, never deleted outright. Undo with ⌘Z, or Put Back from Activity; every cleanup keeps a receipt and a reinstall command.
+- **Built for agent worktrees.** Claude Code, Cursor and Codex checkouts show up by branch, with how long each has been idle and what it holds.
+- **Several folders at once.** Add folders from the sidebar, by drag and drop, or with ⌘O; they're scanned together.
+- **Never touches your work.** Source, Git history and branches, lockfiles, environment files, project configuration and uncommitted changes are protected, and Git state and running processes are checked again right before anything moves.
+- **A native macOS 26 app**, with a Liquid Glass interface, keyboard shortcuts for the whole flow, and an optional menu bar extra.
+- **Local only.** No account, no uploads, no telemetry.
+- The `branchspace` command-line tool can scan, analyze, plan, apply and wake from Terminal.

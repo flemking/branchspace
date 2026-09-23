@@ -332,6 +332,19 @@
   list-style: none;
 }
 
+.installNote {
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.installNote a {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
 .stageWrap {
   position: relative;
   z-index: 1;

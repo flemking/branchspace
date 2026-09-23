@@ -70,3 +70,12 @@ test("purple BranchSpace icon is shared by app-facing website surfaces", () => {
   assert.match(styles, /button-app-icon/);
   assert.match(styles, /#35166b/);
 });
+
+test("download goes straight to the release DMG and the first launch is explained", async () => {
+  const site = await read("../src/app/content/site.ts");
+  assert.match(site, /github\.com\/flemking\/branchspace\/releases\/latest\/download\/BranchSpace\.dmg/);
+  assert.match(home, /Open Anyway/);
+  assert.match(content, /isn't notarized by Apple yet/);
+  assert.match(hero, /installNote/);
+  assert.match(sections, /installNote/);
+});

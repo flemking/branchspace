@@ -10,6 +10,13 @@ export const hero = {
   meta: ["Free and open source", "Pro $29 once", "macOS 26 or later"],
 } as const;
 
+/** Early builds aren't notarized yet, so macOS asks once. Say so plainly, next to every download button. */
+export const installNote = {
+  lead: "First launch:",
+  steps: "System Settings → Privacy & Security → Open Anyway.",
+  why: "Why?",
+} as const;
+
 /** Sourced, public numbers about the problem. Quote exactly; keep the link. */
 export const problemStats = [
   {

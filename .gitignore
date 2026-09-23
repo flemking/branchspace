@@ -34,3 +34,10 @@ node_modules/
 
 # Local tool state
 .serena/
+
+# Local agent and editor state
+.claude/
+.superpowers/
+
+# Personal documents that don't belong to the project
+/*.docx

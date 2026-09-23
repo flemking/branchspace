@@ -9,7 +9,7 @@ const [site, layout, schema, robots, sitemap, guides, llms] = await Promise.all(
 ]);
 
 test("canonical product facts stay factual and consistent", () => {
-  assert.match(site, /https:\/\/branchspace\.webxify\.com/);
+  assert.match(site, /https:\/\/branchspace\.flemking\.com/);
   assert.match(site, /price: 29/);
   assert.match(site, /Apache-2\.0/);
   assert.match(layout, /metadataBase/);

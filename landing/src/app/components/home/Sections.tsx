@@ -1,4 +1,4 @@
-import { agentBranches, comparison, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
+import { agentBranches, comparison, installNote, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
 import { faqItems } from "../../content/product";
 import { productEditions, site } from "../../content/site";
 import CountUp from "./CountUp";
@@ -282,6 +282,7 @@ export function FinalCta() {
             <a className={`${styles.button} ${styles.buttonSecondary}`} href={site.github}>View on GitHub</a>
           </div>
           <p className={styles.caption}>{site.platform} · Free and open source · No account</p>
+          <p className={styles.installNote}>{installNote.lead} {installNote.steps} <a href="#faq">{installNote.why}</a></p>
         </Reveal>
         <Reveal delay={0.1}>
           <img
