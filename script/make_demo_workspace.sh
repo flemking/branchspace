@@ -62,10 +62,11 @@ lockfile() {
 populate() {
   local path="$1" manager="$2" deps="$3" build="$4" buildmb="$5"
   mkdir -p "$path/src"
-  printf '{ "name": "%s", "private": true }\n' "$(basename "$path")" > "$path/package.json"
-  echo "# lock" > "$path/$(lockfile "$manager")"
-  printf 'node_modules\n.next\ndist\n.turbo\nassets\n' > "$path/.gitignore"
-  echo "export const app = '$(basename "$path")'" > "$path/src/index.ts"
+  # A linked worktree already has these from its checkout; rewriting them would make every worktree look dirty.
+  [ -f "$path/package.json" ] || printf '{ "name": "%s", "private": true }\n' "$(basename "$path")" > "$path/package.json"
+  [ -f "$path/$(lockfile "$manager")" ] || echo "# lock" > "$path/$(lockfile "$manager")"
+  [ -f "$path/.gitignore" ] || printf 'node_modules\n.next\ndist\n.turbo\nassets\n' > "$path/.gitignore"
+  [ -f "$path/src/index.ts" ] || echo "export const app = '$(basename "$path")'" > "$path/src/index.ts"
   # Source, assets and Git data a real project keeps: roughly as heavy as its dependencies, never rebuildable.
   fill "$path/assets" $(( deps * 3 / 4 ))
   fill "$path/node_modules/.store" "$deps"
