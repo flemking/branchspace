@@ -28,7 +28,7 @@ final class AppModel {
     /// Whether the trailing inspector shows, in Worktrees and in Activity.
     var isInspectorPresented = true
     /// How the Worktrees table groups rows; remembered across launches.
-    var worktreeGrouping: WorktreeGrouping = WorktreeGrouping(rawValue: UserDefaults.standard.string(forKey: AppModel.groupingKey) ?? "") ?? .repository {
+    var worktreeGrouping: WorktreeGrouping = WorktreeGrouping(rawValue: UserDefaults.standard.string(forKey: AppModel.groupingKey) ?? "") ?? .none {
         didSet { UserDefaults.standard.set(worktreeGrouping.rawValue, forKey: Self.groupingKey) }
     }
     private static let groupingKey = "BranchSpace.worktrees.grouping"
