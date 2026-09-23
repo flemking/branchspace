@@ -64,10 +64,17 @@ private struct ToastCard: View {
             Button {
                 model.dismissToast(toast.id)
             } label: {
-                Label("Dismiss", systemImage: "xmark").labelStyle(.iconOnly)
+                Image(systemName: "xmark")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
             }
-            .buttonBorderShape(.circle)
+            .buttonStyle(.plain)
+            // Neutral glass: dismissing never takes the accent.
+            .glassEffect(.regular.interactive(), in: .circle)
             .help("Dismiss")
+            .accessibilityLabel("Dismiss")
         }
         .buttonStyle(.glass)
         .padding(.horizontal, BSSpacing.l)

@@ -96,15 +96,18 @@ the inspector, forms, sheets, the Overview — is opaque.
 
 - Window minimum 920 × 600, default 1240 × 800. Sidebar 190–280, inspector 260–380.
 - Overview content is centered with a 980pt maximum width and 24pt margins.
-- The Worktrees table owns its column widths (native resizing, customization, sorting). Branch names truncate in the
-  middle; badges never stack.
+- The Worktrees table lays out from its visible width (the inspector floats over it on macOS 26): numeric columns are
+  fixed, Branch and Repository share the rest. As it narrows, columns drop in priority order — the repository folds
+  under the branch and Size goes, then Last Activity, then Status becomes its symbol. Flat and sortable by default;
+  grouping by repository is opt-in. Branch names truncate in the middle; badges never stack.
 - One spacing scale (`BSSpacing`); more space above a heading than below it.
 
 ## Elevation & Depth
 
 - Depth comes from the system: sidebar and toolbar glass, sheet and inspector surfaces.
 - Custom surfaces use `quietSurface()` — a quaternary fill, no border, no shadow. Never nest one in another.
-- Floating glass controls (scan control, toast) get the system glass shadow and nothing more.
+- Floating glass controls (scan control, toast) get the system glass shadow and nothing more. Secondary controls on
+  glass (cancel, dismiss) are neutral glass circles; only the primary action takes the accent.
 
 ## Shapes
 

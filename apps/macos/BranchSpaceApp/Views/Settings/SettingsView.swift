@@ -39,6 +39,8 @@ private struct GeneralSettingsTab: View {
             }
             Section {
                 Toggle("Show BranchSpace in the menu bar", isOn: $settings.showsMenuBarExtra)
+            } header: {
+                Text("Menu Bar")
             } footer: {
                 Text("Keeps the recoverable total and Scan Now one click away, even with the window closed.")
                     .font(.caption)
