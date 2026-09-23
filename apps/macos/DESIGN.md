@@ -94,7 +94,7 @@ the inspector, forms, sheets, the Overview — is opaque.
 
 ## Layout
 
-- Window minimum 920 × 600, default 1240 × 800. Sidebar 190–280, inspector 260–380.
+- Window minimum 920 × 600, default 1240 × 800. Sidebar 190–280, inspector 270–400.
 - Overview content is centered with a 980pt maximum width and 24pt margins.
 - The Worktrees table lays out from its visible width (the inspector floats over it on macOS 26): numeric columns are
   fixed, Branch and Repository share the rest. As it narrows, columns drop in priority order — the repository folds
@@ -111,7 +111,7 @@ the inspector, forms, sheets, the Overview — is opaque.
 
 ## Shapes
 
-- Radii: badge 5, control 7, surface 12, hero 18. Nested elements use `ConcentricRectangle` so corners stay concentric.
+- Radii: badge 5, control 7, surface 12, hero 18. A shape nested in another keeps corners concentric (inner radius = outer radius − padding).
 - Capsules for badges and the floating scan control.
 
 ## Components

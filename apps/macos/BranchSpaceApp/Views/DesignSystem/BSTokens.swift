@@ -19,8 +19,8 @@ enum BSSpacing {
     static let xxxl: CGFloat = 48
 }
 
-/// Corner radii. Nested shapes use `ConcentricRectangle` inside a `containerShape` so their corners stay concentric
-/// with the container; system surfaces (sheets, the inspector, the toolbar) keep their own shapes.
+/// Corner radii. A shape nested in another keeps its corners concentric (inner radius = outer radius − padding);
+/// system surfaces (sheets, the inspector, the toolbar) keep their own shapes.
 enum BSRadius {
     static let badge: CGFloat = 5
     static let control: CGFloat = 7
