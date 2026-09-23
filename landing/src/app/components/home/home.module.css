@@ -1,0 +1,1126 @@
+/*
+ * BranchSpace homepage. Mirrors the macOS app (apps/macos/DESIGN.md): dark, SF Pro with SF Rounded for figures and
+ * headlines, one purple accent, glass only where it earns it (the hero stage, stats, the pinned app window).
+ * One authored motion moment per section; everything honors prefers-reduced-motion.
+ */
+
+.page {
+  --bg: #07070c;
+  --bg-raised: #0e0e16;
+  --text: #f5f5f7;
+  --text-2: rgba(235, 235, 245, 0.64);
+  --text-3: rgba(235, 235, 245, 0.42);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --accent: #9c8cff;
+  --accent-strong: #6e5bea;
+  --accent-soft: rgba(156, 140, 255, 0.14);
+  --active: #3fd6c2;
+  --warning: #ffb84d;
+  --glass: rgba(255, 255, 255, 0.045);
+  --glass-strong: rgba(255, 255, 255, 0.075);
+  --display: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, var(--font-geist-sans), system-ui, sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-geist-sans), system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", var(--font-geist-mono), Menlo, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --shell: min(calc(100% - 40px), 1180px);
+
+  position: relative;
+  min-height: 100vh;
+  overflow-x: clip;
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:global(html):has(.page),
+:global(body):has(.page) {
+  background: #07070c;
+  color-scheme: dark;
+}
+
+:global(body):has(.page)::before {
+  display: none;
+}
+
+.page ::selection {
+  color: #fff;
+  background: var(--accent-strong);
+}
+
+.shell {
+  width: var(--shell);
+  margin-inline: auto;
+}
+
+/* ---------- Shared type ---------- */
+
+.eyebrow {
+  display: inline-block;
+  margin-bottom: 18px;
+  color: var(--accent);
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.sectionTitle {
+  max-width: 17ch;
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(2.3rem, 5.2vw, 4rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.sectionLead {
+  max-width: 58ch;
+  margin: 22px 0 0;
+  color: var(--text-2);
+  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.section {
+  position: relative;
+  padding-block: clamp(96px, 14vw, 180px);
+}
+
+.centered {
+  text-align: center;
+}
+
+.centered .sectionTitle,
+.centered .sectionLead {
+  margin-inline: auto;
+}
+
+/* ---------- Buttons ---------- */
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.centered .buttons {
+  justify-content: center;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: transform 0.35s var(--ease), background-color 0.25s ease, box-shadow 0.35s var(--ease);
+}
+
+.buttonPrimary {
+  color: #fff;
+  background: var(--accent-strong);
+  box-shadow: 0 10px 30px rgba(110, 91, 234, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.buttonPrimary:hover {
+  background: #7b69f2;
+  transform: translateY(-1px);
+  box-shadow: 0 16px 40px rgba(110, 91, 234, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.buttonSecondary {
+  color: var(--text);
+  background: var(--glass-strong);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  backdrop-filter: blur(16px);
+}
+
+.buttonSecondary:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.buttonIcon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.button:focus-visible,
+.navLink:focus-visible,
+.textLink:focus-visible {
+  outline: 3px solid rgba(156, 140, 255, 0.6);
+  outline-offset: 3px;
+}
+
+.textLink {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.textLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Header ---------- */
+
+.header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  transition: background-color 0.35s ease, box-shadow 0.35s ease, backdrop-filter 0.35s ease;
+}
+
+.headerScrolled {
+  background: rgba(7, 7, 12, 0.72);
+  box-shadow: 0 1px 0 var(--line);
+  backdrop-filter: blur(20px) saturate(170%);
+}
+
+.headerInner {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 64px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.nav {
+  display: flex;
+  gap: 26px;
+  margin-left: auto;
+}
+
+.navLink {
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+  transition: color 0.2s ease;
+}
+
+.navLink:hover {
+  color: var(--text);
+}
+
+.headerCta {
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* ---------- Hero ---------- */
+
+.hero {
+  position: relative;
+  padding-top: clamp(128px, 16vw, 176px);
+  text-align: center;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -10% -20% auto;
+  height: 900px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 50% 42% at 50% 38%, rgba(110, 91, 234, 0.28), transparent 70%),
+    radial-gradient(ellipse 30% 24% at 72% 22%, rgba(63, 214, 194, 0.09), transparent 70%);
+}
+
+.heroCopy {
+  position: relative;
+  z-index: 1;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 28px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: var(--text-2);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.kickerDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--active);
+  box-shadow: 0 0 0 4px rgba(63, 214, 194, 0.16);
+}
+
+.heroTitle {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(2.8rem, 7.6vw, 6rem);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+
+.heroTitle span {
+  display: block;
+}
+
+.heroTitleAccent {
+  color: var(--accent);
+}
+
+.heroPromise {
+  margin: 28px auto 0;
+  color: var(--text);
+  font-family: var(--display);
+  font-size: clamp(1.15rem, 1.7vw, 1.4rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.heroSubtitle {
+  max-width: 56ch;
+  margin: 12px auto 0;
+  color: var(--text-2);
+  font-size: clamp(1.02rem, 1.3vw, 1.18rem);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.heroButtons {
+  justify-content: center;
+  margin-top: 34px;
+}
+
+.heroMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 22px;
+  margin: 22px 0 0;
+  padding: 0;
+  color: var(--text-3);
+  font-size: 13px;
+  list-style: none;
+}
+
+.stageWrap {
+  position: relative;
+  z-index: 1;
+  margin-top: clamp(56px, 7vw, 88px);
+  perspective: 1600px;
+}
+
+.stage {
+  position: relative;
+  width: min(100%, 1120px);
+  margin-inline: auto;
+  padding: clamp(8px, 1vw, 12px);
+  border-radius: clamp(20px, 2.4vw, 30px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 60px 120px -30px rgba(0, 0, 0, 0.8),
+    0 30px 80px -40px rgba(110, 91, 234, 0.55);
+  transform-origin: 50% 0%;
+  will-change: transform;
+}
+
+.stageScreen {
+  position: relative;
+  overflow: hidden;
+  border-radius: clamp(12px, 1.5vw, 18px);
+  aspect-ratio: 2480 / 1600;
+  background: #151519;
+}
+
+.stageScreen video,
+.stageScreen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stageCaption {
+  margin-top: 18px;
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.rise {
+  animation: rise 0.9s var(--ease) both;
+  animation-delay: var(--d, 0s);
+}
+
+.riseStage {
+  animation-duration: 1.2s;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+
+/* ---------- Problem ---------- */
+
+.problemGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 64px;
+}
+
+/* Reveal wrappers stretch so every card in a row matches the tallest. */
+.problemGrid > *,
+.realGrid > *,
+.pricing > * {
+  display: grid;
+}
+
+.statCard {
+  position: relative;
+  padding: 30px 28px 26px;
+  border-radius: 24px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  text-align: left;
+}
+
+.statValue {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--display);
+  font-size: clamp(3rem, 5vw, 4.25rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.statUnit {
+  color: var(--accent);
+  font-size: 0.45em;
+  letter-spacing: -0.01em;
+}
+
+.statLabel {
+  margin: 14px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.statDetail {
+  margin: 8px 0 18px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.statSource {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.statSource a {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+/* ---------- How it works ---------- */
+
+.how {
+  display: grid;
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+  gap: clamp(40px, 5vw, 72px);
+  margin-top: 72px;
+}
+
+.steps {
+  display: grid;
+  gap: 0;
+}
+
+.step {
+  min-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 40px;
+  opacity: 0.35;
+  transition: opacity 0.5s var(--ease);
+}
+
+.stepActive {
+  opacity: 1;
+}
+
+.stepNumber {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.stepTitle {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.8rem, 3vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.stepBody {
+  margin: 14px 0 0;
+  color: var(--text-2);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.stepImageMobile {
+  display: none;
+}
+
+.howStage {
+  position: sticky;
+  top: calc(50vh - min(26vw, 290px));
+  align-self: start;
+}
+
+.howFrame {
+  position: relative;
+  aspect-ratio: 2000 / 1350;
+  /* The captures carry a transparent window shadow; let it bleed so the window itself fills the column. */
+  margin-inline: -3.5%;
+}
+
+.howFrame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.howProgress {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.howDot {
+  width: 28px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--line-strong);
+  transition: background-color 0.4s ease, width 0.4s var(--ease);
+}
+
+.howDotActive {
+  width: 44px;
+  background: var(--accent);
+}
+
+/* ---------- Trust ---------- */
+
+.trustLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: clamp(40px, 6vw, 80px);
+  align-items: center;
+  margin-top: 64px;
+}
+
+.questions {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.question {
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.questionTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.questionIndex {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.questionBody {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  color: var(--text);
+  background: rgba(63, 214, 194, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(63, 214, 194, 0.22);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.chip svg {
+  color: var(--active);
+}
+
+.shot {
+  width: 100%;
+  height: auto;
+}
+
+/* ---------- Agents ---------- */
+
+.marquee {
+  position: relative;
+  overflow: hidden;
+  margin-top: 56px;
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+
+.marqueeTrack {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 12px;
+  width: max-content;
+  animation: marquee 48s linear infinite;
+}
+
+.marqueeRow + .marqueeRow {
+  margin-top: 12px;
+}
+
+.marqueeRow:nth-child(2) .marqueeTrack {
+  animation-direction: reverse;
+  animation-duration: 56s;
+}
+
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: var(--mono);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.branchState {
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.branchActive {
+  color: var(--active);
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ---------- Real numbers ---------- */
+
+.realGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 56px;
+}
+
+.realCard {
+  padding: 28px 24px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(156, 140, 255, 0.1), rgba(255, 255, 255, 0.03));
+  box-shadow: inset 0 0 0 1px rgba(156, 140, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  text-align: left;
+}
+
+.realNote {
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.caption {
+  margin-top: 22px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+/* ---------- Comparison ---------- */
+
+.tableWrap {
+  overflow-x: auto;
+  margin-top: 56px;
+  border-radius: 24px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 15.5px;
+}
+
+.table th,
+.table td {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table th:first-child,
+.table td:first-child {
+  text-align: left;
+}
+
+.table thead th {
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.table thead th:nth-child(2) {
+  color: var(--text);
+  font-family: var(--display);
+  font-size: 16px;
+}
+
+.table td:nth-child(2) {
+  background: rgba(156, 140, 255, 0.07);
+}
+
+.yes {
+  color: var(--active);
+}
+
+.no {
+  color: var(--text-3);
+}
+
+/* ---------- Pricing ---------- */
+
+.pricing {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  max-width: 880px;
+  margin: 56px auto 0;
+  text-align: left;
+}
+
+.priceCard {
+  display: flex;
+  flex-direction: column;
+  padding: 32px;
+  border-radius: 26px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.priceCardFeatured {
+  background: linear-gradient(180deg, rgba(110, 91, 234, 0.2), rgba(110, 91, 234, 0.05));
+  box-shadow: inset 0 0 0 1px rgba(156, 140, 255, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.priceName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.soon {
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 12px;
+}
+
+.price {
+  margin: 14px 0 0;
+  font-family: var(--display);
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.price small {
+  margin-left: 8px;
+  color: var(--text-2);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.priceSummary {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.features {
+  display: grid;
+  gap: 10px;
+  margin: 24px 0 28px;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+
+.features li {
+  display: flex;
+  gap: 10px;
+}
+
+.features svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.priceCard .button {
+  justify-content: center;
+  margin-top: auto;
+}
+
+.priceFootnote {
+  margin: 14px 0 0;
+  color: var(--text-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- FAQ ---------- */
+
+.faq {
+  max-width: 820px;
+  margin: 48px auto 0;
+  text-align: left;
+}
+
+.faqItem {
+  border-bottom: 1px solid var(--line);
+}
+
+.faqItem summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 0;
+  cursor: pointer;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  list-style: none;
+}
+
+.faqItem summary::-webkit-details-marker {
+  display: none;
+}
+
+.faqItem summary:focus-visible {
+  outline: 3px solid rgba(156, 140, 255, 0.6);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.faqToggle {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.35s var(--ease);
+}
+
+.faqItem[open] .faqToggle {
+  transform: rotate(45deg);
+}
+
+.faqItem p {
+  margin: 0 0 24px;
+  color: var(--text-2);
+  font-size: 16.5px;
+  line-height: 1.6;
+}
+
+/* ---------- Final CTA ---------- */
+
+.final {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+}
+
+.final::before {
+  content: "";
+  position: absolute;
+  inset: auto -20% -30%;
+  height: 80%;
+  pointer-events: none;
+  background: radial-gradient(ellipse 50% 60% at 50% 100%, rgba(110, 91, 234, 0.3), transparent 70%);
+}
+
+.finalShot {
+  position: relative;
+  width: min(100%, 860px);
+  height: auto;
+  margin: 64px auto 0;
+}
+
+/* ---------- Footer ---------- */
+
+.footer {
+  padding-block: 40px 56px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.footerInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.footerNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+}
+
+.footerNav a:hover {
+  color: var(--text);
+}
+
+/* ---------- Glass tilt ---------- */
+
+.tilt {
+  --rx: 0deg;
+  --ry: 0deg;
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.45s var(--ease);
+  transform-style: preserve-3d;
+}
+
+.tilt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.1), transparent 45%);
+  transition: opacity 0.35s ease;
+}
+
+.tiltActive::after {
+  opacity: 1;
+}
+
+.tiltActive {
+  transition: transform 0.12s linear;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 960px) {
+  .nav {
+    display: none;
+  }
+
+  .headerCta {
+    margin-left: auto;
+  }
+
+  .problemGrid,
+  .pricing {
+    grid-template-columns: 1fr;
+  }
+
+  .realGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .how,
+  .trustLayout {
+    grid-template-columns: 1fr;
+  }
+
+  .howStage {
+    display: none;
+  }
+
+  .step {
+    min-height: 0;
+    opacity: 1;
+  }
+
+  .stepImageMobile {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: 22px;
+  }
+}
+
+@media (max-width: 560px) {
+  .realGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .headerCta {
+    width: auto;
+  }
+
+  .table {
+    min-width: 0;
+    font-size: 14px;
+  }
+
+  .table th,
+  .table td {
+    padding: 14px 8px;
+  }
+
+  .table th:first-child,
+  .table td:first-child {
+    padding-left: 16px;
+  }
+
+  .table thead th,
+  .table thead th:nth-child(2) {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .step {
+    padding-block: 28px;
+  }
+
+  .heroMeta {
+    gap: 6px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+
+  .marqueeTrack {
+    animation: none;
+    flex-wrap: wrap;
+    width: auto;
+  }
+
+  .tilt,
+  .button,
+  .step,
+  .howDot {
+    transition: none;
+  }
+}

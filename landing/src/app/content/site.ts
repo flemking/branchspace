@@ -6,7 +6,7 @@ export const site = {
     "BranchSpace is the local-first storage lifecycle manager for Git worktrees and developer projects on macOS.",
   github: "https://github.com/webxify/branchspace",
   download: "https://github.com/webxify/branchspace/releases/latest",
-  platform: "macOS 14 or later",
+  platform: "macOS 26 or later",
   license: "Apache-2.0",
 } as const;
 

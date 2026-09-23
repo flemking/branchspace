@@ -7,8 +7,8 @@ import AppButtonIcon from "./brand/AppButtonIcon";
 const links = [
   ["How it works", "#how-it-works"],
   ["Safety", "#safety"],
-  ["Product", "#product"],
   ["Pricing", "#pricing"],
+  ["FAQ", "#faq"],
 ] as const;
 
 export default function MobileMenu() {

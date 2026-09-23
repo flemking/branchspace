@@ -1,0 +1,128 @@
+// Copy and data for the homepage. Every number here is either measured on a real Mac (and labeled so) or quoted from a
+// linked public source. Never add a figure that isn't one of those. See docs/marketing/LANDING_BRIEF.md.
+
+export const hero = {
+  kicker: "For Claude Code, Cursor and Codex worktrees",
+  titleLines: ["Your agents clone.", "Your disk pays."],
+  promise: "Hibernate inactive worktrees. Recover the space they actually occupy.",
+  subtitle:
+    "BranchSpace finds the worktrees you're not using and gives their rebuildable space back — reviewed first, reversible always, and entirely on your Mac.",
+  meta: ["Free and open source", "Pro $29 once", "macOS 26 or later"],
+} as const;
+
+/** Sourced, public numbers about the problem. Quote exactly; keep the link. */
+export const problemStats = [
+  {
+    value: 140,
+    unit: "GB",
+    label: "of agent worktrees in one week",
+    detail: "A Cursor user's disk after 22+ automatic worktrees.",
+    source: "Cursor forum",
+    href: "https://forum.cursor.com/t/windows-request-to-disable-automatic-worktree-creation-critical-disk-space-issue/146189",
+  },
+  {
+    value: 99,
+    unit: "GB",
+    label: "from 76 worktrees × 1.3 GB",
+    detail: "Every worktree reinstalled node_modules until the disk hit 100%.",
+    source: "GitHub issue",
+    href: "https://github.com/kontourai/station/issues/516",
+  },
+  {
+    value: 18.9,
+    unit: "GiB",
+    label: "in a single Next.js cache",
+    detail: "One build cache, quietly growing with no limit.",
+    source: "Claire Vo",
+    href: "https://clairevo.com/ai-workflows/clean-up-development-caches",
+  },
+] as const;
+
+export const steps = [
+  {
+    id: "scan",
+    title: "Scan",
+    headline: "Point it at your projects.",
+    body: "BranchSpace walks the folders you choose, finds every Git repository and worktree, and measures what each one really occupies on disk. Nothing else is read.",
+    image: "/app/01-scanning.webp",
+    alt: "BranchSpace scanning a folder of repositories, with a live progress pill in the toolbar",
+  },
+  {
+    id: "review",
+    title: "Review",
+    headline: "One click. One honest review.",
+    body: "Clean Up gathers every dormant worktree's rebuildable folders into a single review that answers what changes, why it's safe, what stays untouched, and how to restore.",
+    image: "/app/04-review.webp",
+    alt: "The cleanup review sheet listing 20 GB across 16 worktrees and why it is safe",
+  },
+  {
+    id: "reclaim",
+    title: "Reclaim",
+    headline: "Space back in seconds.",
+    body: "Approved folders move to the Trash — never deleted outright. The numbers settle, and your source, Git history and uncommitted work never move.",
+    image: "/app/05-reclaimed.webp",
+    alt: "Overview after a cleanup, with a notice saying 20 GB moved to the Trash and a Put Back button",
+  },
+  {
+    id: "restore",
+    title: "Put Back",
+    headline: "Changed your mind? ⌘Z.",
+    body: "Every cleanup keeps a receipt. Put the folders back exactly where they were, or reinstall dependencies from the lockfile with one copied command.",
+    image: "/app/06-activity.webp",
+    alt: "Activity listing cleanup receipts, with Put Back and a reinstall command for the selected one",
+  },
+] as const;
+
+export const trustQuestions = [
+  ["What changes", "Only rebuildable folders — dependencies, build output, caches — each with its size and reason."],
+  ["Why it's safe", "Git state and running processes are checked again right before anything moves."],
+  ["What stays untouched", "Source, Git history, branches, lockfiles, environment files, and uncommitted work."],
+  ["How to restore", "Put Back from the Trash, or reinstall from the lockfile with scripts disabled."],
+] as const;
+
+export const protectedItems = [
+  "Source code",
+  "Git history and branches",
+  "Lockfiles",
+  "Environment files",
+  "Project configuration",
+  "Uncommitted work",
+] as const;
+
+/** Real agent-style branch names, as they appear in the app. */
+export const agentBranches = [
+  "claude/checkout-redesign",
+  "cursor/tailwind-v4-upgrade",
+  "codex/i18n-date-formats",
+  "claude/fix-cart-race",
+  "cursor/button-tokens",
+  "codex/openapi-types",
+  "claude/chart-perf",
+  "claude/pagination-cursor",
+  "feature/offline-sync",
+  "claude/export-csv",
+] as const;
+
+/** Measured on the founder's Mac with a read-only scan of the home folder, September 2026. */
+export const realScan = {
+  caption: "One read-only scan of a real home folder, September 2026. Your numbers will differ.",
+  stats: [
+    { value: 27.6, unit: "GB", label: "rebuildable", note: "37% of everything measured" },
+    { value: 13.5, unit: "GB", label: "in dormant worktrees", note: "across 21 worktrees" },
+    { value: 90, unit: "", label: "repositories", note: "130 checkouts measured" },
+    { value: 3, unit: "min", label: "to scan it all", note: "~/Library skipped by design" },
+  ],
+} as const;
+
+/** Tool guarantees, per the tools' own docs and public issues (see the brief). Keep it fair. */
+export const comparison = {
+  columns: ["BranchSpace", "npkill", "Agent auto-cleanup"],
+  rows: [
+    ["Understands Git worktrees", true, false, true],
+    ["Removes only rebuildable data", true, true, false],
+    ["You choose before anything changes", true, true, false],
+    ["Uncommitted work never touched", true, true, false],
+    ["Trash first, Put Back anytime", true, false, false],
+    ["Receipts and restore commands", true, false, false],
+  ] as (readonly [string, boolean, boolean, boolean])[],
+} as const;

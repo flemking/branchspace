@@ -1,40 +1,51 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [pkg, fonts, layout, css, provider, heroDemo, generatedIllustration, lifecycle, product] = await Promise.all([
+const [pkg, fonts, layout, css, home, page, provider, hero, countUp, tilt, reveal, howItWorks] = await Promise.all([
   read("../package.json"), read("../src/app/fonts.ts"), read("../src/app/layout.tsx"), read("../src/app/globals.css"),
-  read("../src/app/components/motion/MotionProvider.tsx"), read("../src/app/components/hero/HeroLifecycleDemo.tsx"),
-  read("../src/app/components/media/GeneratedIllustration.tsx"), read("../src/app/components/sections/LifecycleSection.tsx"),
-  read("../src/app/components/product/ProductDemo.tsx"),
+  read("../src/app/components/home/home.module.css"), read("../src/app/page.tsx"),
+  read("../src/app/components/motion/MotionProvider.tsx"), read("../src/app/components/home/Hero.tsx"),
+  read("../src/app/components/home/CountUp.tsx"), read("../src/app/components/home/Tilt.tsx"),
+  read("../src/app/components/home/Reveal.tsx"), read("../src/app/components/home/HowItWorks.tsx"),
 ]);
 
-test("Liquid Aurora has a pinned motion and Geist foundation", () => {
+test("the site has a pinned motion and Geist foundation", () => {
   assert.equal(JSON.parse(pkg).dependencies.motion, "13.1.0");
   assert.match(fonts, /Geist_Mono/);
   assert.match(layout, /geistSans\.variable/);
-  for (const token of ["--font-sans", "--font-mono", "--aurora-violet", "--aurora-blue", "--aurora-teal"]) assert.match(css, new RegExp(token));
+  for (const token of ["--font-sans", "--font-mono"]) assert.match(css, new RegExp(token));
 });
 
-test("refined depth uses shared glass tokens and accessibility fallbacks", () => {
-  for (const token of ["--glass-fill", "--glass-fill-strong", "--glass-specular", "--glass-rim", "--glass-shadow"]) {
-    assert.match(css, new RegExp(`${token}:`));
-  }
-  assert.match(css, /\.glass-rim/);
+test("the homepage mirrors the app: dark, rounded figures, one purple accent", () => {
+  assert.match(page, /colorScheme: "dark"/);
+  assert.match(home, /ui-rounded/);
+  assert.match(home, /--accent: #9c8cff/);
+  assert.match(home, /backdrop-filter/);
+  for (const token of ["--glass-fill", "--glass-specular", "--glass-rim"]) assert.match(css, new RegExp(`${token}:`), "subpages keep their glass tokens");
   assert.match(css, /prefers-reduced-transparency:reduce/);
 });
 
 test("motion is purposeful and respects user preferences", () => {
   assert.match(provider, /reducedMotion="user"/);
-  assert.match(heroDemo, /useInView/);
-  assert.match(heroDemo, /branchspace-hero-lifecycle\.webp/);
-  assert.match(generatedIllustration, /useMotionValue/);
-  assert.match(generatedIllustration, /useSpring/);
-  assert.match(generatedIllustration, /useReducedMotion/);
-  assert.match(lifecycle, /useScroll/);
-  assert.match(lifecycle, /useTransform/);
-  assert.match(product, /AnimatePresence/);
-  assert.match(css, /prefers-reduced-motion:reduce/);
+  for (const source of [hero, reveal, howItWorks]) assert.match(source, /motion\/react-m/, "LazyMotion strict needs m components");
+  assert.match(hero, /useScroll/);
+  assert.match(hero, /useTransform/);
+  assert.match(hero, /useReducedMotion/);
+  assert.match(countUp, /useInView/);
+  assert.match(countUp, /useReducedMotion/);
+  assert.match(tilt, /useReducedMotion/);
+  assert.match(howItWorks, /AnimatePresence/);
+  assert.match(home, /prefers-reduced-motion: reduce/);
   assert.match(css, /prefers-contrast:more/);
+});
+
+test("the hero recording and product shots ship with the site", async () => {
+  for (const file of ["hero.mp4", "hero.webm", "hero-poster.webp", "01-scanning.webp", "03-worktrees-inspector.webp", "04-review.webp", "05-reclaimed.webp", "06-activity.webp", "00-onboarding.webp"]) {
+    await access(new URL(`../public/app/${file}`, import.meta.url));
+  }
+  assert.match(hero, /playsInline/);
+  assert.match(hero, /muted/);
+  assert.match(hero, /poster="\/app\/hero-poster\.webp"/);
 });

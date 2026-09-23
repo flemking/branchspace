@@ -1,8 +1,8 @@
 export const navItems = [
   { href: "#how-it-works", label: "How it works" },
   { href: "#safety", label: "Safety" },
-  { href: "#product", label: "Product" },
   { href: "#pricing", label: "Pricing" },
+  { href: "#faq", label: "FAQ" },
 ] as const;
 
 export const trustPoints = [
@@ -35,6 +35,10 @@ export const generatedItems = [
 ] as const;
 
 export const faqItems = [
+  [
+    "Does it work with Claude Code, Cursor and Codex worktrees?",
+    "Yes. BranchSpace reads Git's own worktree list, so every checkout an agent creates appears by branch, with how long it has been idle and how much of it is rebuildable — wherever the agent put it.",
+  ],
   [
     "Does BranchSpace delete source code?",
     "No. Source code, Git history, branches, lockfiles, environment files, and project configuration are protected by immutable safety rules.",

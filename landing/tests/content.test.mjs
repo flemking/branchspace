@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [page, hero, product, lifecycle, content, mobileMenu, brandMark, buttonIcon, layout, manifest, styles] = await Promise.all([
+const [page, hero, home, sections, howItWorks, content, mobileMenu, brandMark, buttonIcon, layout, manifest, styles] = await Promise.all([
   read("../src/app/page.tsx"),
-  read("../src/app/components/hero/HeroSection.tsx"),
-  read("../src/app/components/product/ProductDemo.tsx"),
-  read("../src/app/components/sections/LifecycleSection.tsx"),
+  read("../src/app/components/home/Hero.tsx"),
+  read("../src/app/content/home.ts"),
+  read("../src/app/components/home/Sections.tsx"),
+  read("../src/app/components/home/HowItWorks.tsx"),
   read("../src/app/content/product.ts"),
   read("../src/app/components/MobileMenu.tsx"),
   read("../src/app/components/brand/BrandMark.tsx"),
@@ -18,34 +19,52 @@ const [page, hero, product, lifecycle, content, mobileMenu, brandMark, buttonIco
 ]);
 
 test("landing keeps the exact BranchSpace promise and actions", () => {
-  assert.match(hero, /Hibernate inactive worktrees/);
-  assert.match(hero, /Recover the space they actually occupy/);
+  assert.match(home, /Hibernate inactive worktrees/);
+  assert.match(home, /Recover the space they actually occupy/);
+  assert.match(home, /Free and open source/);
+  assert.match(home, /Pro \$29 once/);
   assert.match(hero, /Download for macOS/);
   assert.match(hero, /View on GitHub/);
-  assert.match(hero, /Free and open source/);
-  assert.match(hero, /\$29 once/);
+  assert.match(sections, /Download for macOS/);
 });
 
 test("landing explains the complete lifecycle and protection boundary", () => {
-  for (const step of ["Scan", "Understand", "Review", "Hibernate", "Restore"]) assert.match(content, new RegExp(`\\"${step}\\"`));
-  for (const item of ["Source code", "Git history and branches", "Lockfiles", "Environment files", "Project configuration"]) assert.match(content, new RegExp(item));
-  assert.match(lifecycle, /aria-label="Scan, Understand, Review, Hibernate, Restore"/);
+  for (const step of ["Scan", "Review", "Reclaim", "Put Back"]) assert.match(home, new RegExp(`title: "${step}"`));
+  for (const item of ["Source code", "Git history and branches", "Lockfiles", "Environment files", "Project configuration", "Uncommitted work"]) assert.match(home, new RegExp(item));
+  assert.match(howItWorks, /aria-label="Scan, Review, Reclaim, Put Back"/);
+  for (const question of ["What changes", "Why it's safe", "What stays untouched", "How to restore"]) assert.match(home, new RegExp(question));
 });
 
-test("product preview and mobile navigation are keyboard accessible", () => {
-  assert.match(product, /role="tablist"/);
-  assert.match(product, /aria-selected=\{active === id\}/);
-  for (const tab of ["Overview", "Worktrees", "Review", "Restore"]) assert.match(product, new RegExp(`\\"${tab}\\"`));
-  assert.match(product, /ArrowRight/);
+test("every number on the page is measured or sourced", () => {
+  const sources = [...home.matchAll(/href: "(https:[^"]+)"/g)].map((match) => match[1]);
+  assert.equal(sources.length, 3, "each problem stat links its public source");
+  assert.match(home, /Measured on the founder's Mac/);
+  assert.match(home, /Your numbers will differ/);
+  assert.match(sections, /rel="noopener noreferrer"/);
+  assert.match(hero, /illustrative workspace/);
+});
+
+test("pricing only claims what ships", () => {
+  assert.match(sections, /Coming soon/);
+  assert.match(sections, /No subscription/);
+});
+
+test("navigation, FAQ and the product walkthrough are keyboard accessible", () => {
+  assert.match(sections, /<details/);
+  assert.match(sections, /<summary>/);
+  assert.match(sections, /faqItems\.map/);
+  assert.match(page, /<Faq \/>/);
+  assert.match(sections, /scope="row"/);
   assert.match(mobileMenu, /aria-expanded=\{open\}/);
   assert.match(mobileMenu, /Close navigation/);
   assert.match(mobileMenu, /Escape/);
-  assert.match(page, /<FaqSection/);
+  assert.match(content, /Claude Code, Cursor and Codex/);
 });
 
 test("purple BranchSpace icon is shared by app-facing website surfaces", () => {
   assert.match(brandMark, /assets\/branchspace-icon\.png/);
   assert.match(buttonIcon, /assets\/branchspace-icon\.png/);
+  assert.match(hero, /assets\/branchspace-icon\.png/);
   assert.match(layout, /assets\/branchspace-icon\.png/);
   assert.match(manifest, /assets\/branchspace-icon\.png/);
   assert.match(styles, /button-app-icon/);
