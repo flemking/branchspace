@@ -50,8 +50,13 @@ if ! codesign --force --options runtime \
   exit 1
 fi
 
+# DEBUG QA switches (see Support/ScanDebugOptions.swift) are forwarded to the app when set.
 open_app() {
-  /usr/bin/open -n "$APP_BUNDLE"
+  local env_args=()
+  for name in BRANCHSPACE_SCAN_DELAY_MS BRANCHSPACE_ROOT BRANCHSPACE_FORCE_ONBOARDING; do
+    if [ -n "${!name:-}" ]; then env_args+=(--env "$name=${!name}"); fi
+  done
+  /usr/bin/open -n ${env_args[@]+"${env_args[@]}"} "$APP_BUNDLE" ${BRANCHSPACE_APP_ARGS:+--args $BRANCHSPACE_APP_ARGS}
 }
 
 case "$MODE" in

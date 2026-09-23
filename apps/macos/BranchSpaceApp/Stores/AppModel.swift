@@ -47,7 +47,14 @@ final class AppModel {
     private let workspace = WorkspaceActions()
 
     init() {
+        #if DEBUG
+        scanner = ScanController(
+            rootStore: ScanDebugOptions.rootStore() ?? ProjectRootStore(),
+            work: ScanDebugOptions.work(wrapping: ScanController.liveScan)
+        )
+        #else
         scanner = ScanController()
+        #endif
         history = HistoryStore()
         cleanup = CleanupController(history: history)
         settings = AppSettings()
