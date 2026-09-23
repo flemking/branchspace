@@ -7,6 +7,7 @@ import SwiftUI
 /// the cached volume capacity), so a streaming scan never reloads it mid-click.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
+    @State private var isDropTargeted = false
 
     var body: some View {
         #if DEBUG
@@ -23,28 +24,39 @@ struct SidebarView: View {
                 }
             }
 
-            if let root = model.root {
-                Section("Location") {
-                    Label {
-                        Text(root.lastPathComponent)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    } icon: {
-                        Image(systemName: "folder")
-                    }
-                    .help(branchSpaceCompactPath(root))
-                    .contextMenu {
-                        Button("Change Folder…") { model.chooseRoot() }
-                        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root]) }
-                        Button("Copy Path") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(root.path, forType: .string)
-                        }
-                    }
+            Section {
+                ForEach(model.locations, id: \.self) { location in
+                    LocationRow(location: location, canRemove: model.locations.count > 1)
                 }
+                Button {
+                    model.chooseAdditionalLocations()
+                } label: {
+                    Label("Add Folder…", systemImage: "plus")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Scan another folder too (⌘O). You can also drop folders here.")
+                .accessibilityIdentifier("sidebar-add-folder")
+            } header: {
+                Text("Locations")
             }
         }
         .listStyle(.sidebar)
+        // Drop folders from Finder anywhere on the sidebar to scan them too.
+        .dropDestination(for: URL.self) { urls, _ in
+            model.addLocations(urls)
+            return true
+        } isTargeted: { isDropTargeted = $0 }
+        .overlay {
+            if isDropTargeted {
+                RoundedRectangle(cornerRadius: BSRadius.surface, style: .continuous)
+                    .strokeBorder(BSColor.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .padding(BSSpacing.s)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .bsAnimation(BSMotion.snappy, value: isDropTargeted)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VolumeFooter()
         }
@@ -55,6 +67,35 @@ struct SidebarView: View {
         case .overview: return 0
         case .worktrees: return model.presenter.sidebarBadge
         case .activity: return ReceiptPresentation.attentionCount(model.receipts)
+        }
+    }
+}
+
+/// One scanned folder, with Reveal, Copy Path and Remove in its context menu.
+private struct LocationRow: View {
+    @Environment(AppModel.self) private var model
+    let location: URL
+    let canRemove: Bool
+
+    var body: some View {
+        Label {
+            Text(location.lastPathComponent)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        } icon: {
+            Image(systemName: "folder")
+        }
+        .help(branchSpaceCompactPath(location))
+        .contextMenu {
+            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([location]) }
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(location.path, forType: .string)
+            }
+            Divider()
+            Button("Add Folder…") { model.chooseAdditionalLocations() }
+            Button("Stop Scanning This Folder") { model.removeLocation(location) }
+                .disabled(!canRemove || model.isScanning)
         }
     }
 }

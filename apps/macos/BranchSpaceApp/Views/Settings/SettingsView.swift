@@ -20,8 +20,6 @@ struct SettingsView: View {
 
 private struct GeneralSettingsTab: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var copiedPath = false
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -56,66 +54,60 @@ private struct GeneralSettingsTab: View {
                 }
             }
 
-            Section("Projects folder") {
-                folderPath
-                if let status = folderStatus {
-                    Text(status.text)
-                        .font(.caption)
-                        .foregroundStyle(status.isWarning ? AnyShapeStyle(BSColor.warning) : AnyShapeStyle(.secondary))
+            Section {
+                ForEach(model.locations, id: \.self) { location in
+                    LocationSettingsRow(location: location, canRemove: model.locations.count > 1)
                 }
-                HStack(spacing: 10) {
-                    Button("Change…") { model.chooseRoot() }
-                    Button("Reveal in Finder") { revealInFinder() }
-                        .disabled(!folderExistsOnDisk)
-                    Button(copiedPath ? "Copied" : "Copy Path") { copyPath() }
-                        .disabled(model.root == nil)
+            } header: {
+                Text("Locations")
+            } footer: {
+                HStack {
+                    Text("BranchSpace scans these folders and nothing else.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Add Folder…") { model.chooseAdditionalLocations() }
                 }
             }
         }
         .formStyle(.grouped)
     }
+}
 
-    @ViewBuilder
-    private var folderPath: some View {
-        if let root = model.root {
-            Text(branchSpaceCompactPath(root))
+/// One scanned folder: its path, Reveal in Finder, and Remove (the last folder can't be removed).
+private struct LocationSettingsRow: View {
+    @Environment(AppModel.self) private var model
+    let location: URL
+    let canRemove: Bool
+
+    var body: some View {
+        HStack(spacing: BSSpacing.s) {
+            Image(systemName: "folder").foregroundStyle(.secondary)
+            Text(branchSpaceCompactPath(location))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
-        } else {
-            Text("No folder selected")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var folderExistsOnDisk: Bool {
-        guard let root = model.root else { return false }
-        return FileManager.default.fileExists(atPath: root.path)
-    }
-
-    private var folderStatus: (text: String, isWarning: Bool)? {
-        guard let root = model.root else {
-            return ("No folder selected", false)
-        }
-        if !FileManager.default.fileExists(atPath: root.path) {
-            return ("Folder not found", true)
-        }
-        return nil
-    }
-
-    private func revealInFinder() {
-        guard let root = model.root else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([root])
-    }
-
-    private func copyPath() {
-        guard let root = model.root else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(root.path, forType: .string)
-        withBSAnimation(BSMotion.snappy, reduceMotion: reduceMotion) { copiedPath = true }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.5))
-            withBSAnimation(BSMotion.snappy, reduceMotion: reduceMotion) { copiedPath = false }
+            if !FileManager.default.fileExists(atPath: location.path) {
+                Text("Not found").font(.caption).foregroundStyle(BSColor.warning)
+            }
+            Spacer()
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([location])
+            } label: {
+                Image(systemName: "arrow.right.circle")
+            }
+            .buttonStyle(.borderless)
+            .help("Reveal in Finder")
+            .accessibilityLabel("Reveal \(location.lastPathComponent) in Finder")
+            Button {
+                model.removeLocation(location)
+            } label: {
+                Image(systemName: "minus.circle")
+            }
+            .buttonStyle(.borderless)
+            .disabled(!canRemove || model.isScanning)
+            .help(canRemove ? "Stop scanning this folder" : "BranchSpace needs at least one folder")
+            .accessibilityLabel("Stop scanning \(location.lastPathComponent)")
         }
     }
 }

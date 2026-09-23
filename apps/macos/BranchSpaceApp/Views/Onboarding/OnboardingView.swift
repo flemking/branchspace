@@ -49,7 +49,7 @@ struct OnboardingView: View {
                     VStack(alignment: .leading, spacing: BSSpacing.xxs) {
                         Text("Where do you keep your projects?")
                             .font(.headline)
-                        Text("BranchSpace only reads the folder you choose. macOS may ask once for access.")
+                        Text("Pick one or several folders. BranchSpace only reads what you choose, and macOS may ask once for access.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -61,7 +61,7 @@ struct OnboardingView: View {
                 Button {
                     model.chooseRoot()
                 } label: {
-                    Text("Choose Folder…").frame(minWidth: 180)
+                    Text("Choose Folders…").frame(minWidth: 180)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.extraLarge)

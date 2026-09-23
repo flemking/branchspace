@@ -108,9 +108,9 @@ struct WorktreesView: View {
                 BSEmptyState(
                     title: "No projects found",
                     systemImage: "folder.badge.questionmark",
-                    detail: "Choose a folder that contains Git repositories or JavaScript projects.",
-                    actionTitle: "Choose Folder…",
-                    action: { model.chooseRoot() }
+                    detail: "Add a folder that contains Git repositories or JavaScript projects.",
+                    actionTitle: "Add Folder…",
+                    action: { model.chooseAdditionalLocations() }
                 )
             case .searchEmpty:
                 ContentUnavailableView.search(text: query.trimmedText)

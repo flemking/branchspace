@@ -144,6 +144,29 @@ final class AppModel {
         scanner.chooseRoot(startingAt: suggestedURL)
     }
 
+    /// Every folder BranchSpace scans, primary first.
+    var locations: [URL] { scanner.locations }
+
+    /// Opens the folder picker to add more folders to scan.
+    func chooseAdditionalLocations() {
+        scanner.chooseAdditionalLocations()
+    }
+
+    /// Adds folders to scan (from the picker, or dropped on the window) and rescans.
+    func addLocations(_ urls: [URL]) {
+        let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        guard !folders.isEmpty else {
+            toast = CleanupToast.message("Drop folders, not files, to scan them.")
+            return
+        }
+        scanner.addLocations(folders)
+    }
+
+    /// Stops scanning `url` and rescans the rest.
+    func removeLocation(_ url: URL) {
+        scanner.removeLocation(url)
+    }
+
     func selectRoot(_ url: URL) {
         scanner.selectRoot(url)
     }
@@ -402,6 +425,10 @@ final class AppModel {
             statusMessage = "Scan needs attention."
         case .usageRefreshed:
             break
+        case .locationAlreadyIncluded(let folder, let covering):
+            toast = CleanupToast.message(folder == covering
+                ? "\(folder.lastPathComponent) is already scanned."
+                : "\(folder.lastPathComponent) is already scanned as part of \(covering.lastPathComponent).")
         }
     }
 

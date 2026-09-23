@@ -90,7 +90,8 @@ private struct DetailRouter: View {
             guard count > 0 else { return "No cleanups yet" }
             return "\(count) cleanup\(count == 1 ? "" : "s") · \(branchSpaceFormatBytes(ReceiptPresentation.recoveredBytes(model.receipts))) recovered"
         }
-        let rootName = model.root?.lastPathComponent ?? ""
+        let locations = model.locations
+        let rootName = locations.count > 1 ? "\(locations.count) locations" : (model.root?.lastPathComponent ?? "")
         if model.isScanning { return "Scanning \(rootName)…" }
         guard let scannedAt = model.lastScannedAt else { return rootName }
         return "\(rootName) · Scanned \(scannedAt.formatted(.relative(presentation: .named)))"

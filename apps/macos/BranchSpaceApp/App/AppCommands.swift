@@ -8,7 +8,7 @@ struct BranchSpaceCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Choose Folder…") { model.chooseRoot() }
+            Button("Add Folder…") { model.chooseAdditionalLocations() }
                 .keyboardShortcut("o", modifiers: .command)
             Divider()
             Button("Scan Projects") { model.scan() }

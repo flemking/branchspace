@@ -57,7 +57,7 @@ final class WorkspacePresenter {
             setBadge(0)
         case .usageRefreshed:
             requestSnapshot()
-        case .rootAccessNotSaved, .blockedByCleanup:
+        case .rootAccessNotSaved, .blockedByCleanup, .locationAlreadyIncluded:
             break
         }
     }
