@@ -94,6 +94,7 @@ final class ScanController {
         self.work = work
         self.homeDirectory = homeDirectory
         root = rootStore.resolve()
+        refreshVolumeStorage()
     }
 
     /// Computed once and cached: evaluating this probes the filesystem, and re-evaluating it on every
@@ -152,7 +153,15 @@ final class ScanController {
         return existing + permissionRequired
     }
 
-    var volumeStorage: VolumeStorage? { root.flatMap(VolumeStorage.read(from:)) }
+    /// The root's volume capacity. Stored, not computed: reading it probes the file system, so it is refreshed only
+    /// when the root changes and when a scan or cleanup settles, never on each render.
+    private(set) var volumeStorage: VolumeStorage?
+
+    /// Re-reads the root's volume capacity, for after something moved files (a cleanup, a Put Back).
+    func refreshVolumeStorage() {
+        let fresh = root.flatMap(VolumeStorage.read(from:))
+        if fresh != volumeStorage { volumeStorage = fresh }
+    }
 
     func chooseRoot(startingAt suggestedURL: URL? = nil) {
         let panel = NSOpenPanel()
@@ -180,6 +189,7 @@ final class ScanController {
             return
         }
         root = url
+        refreshVolumeStorage()
         onEvent(.rootSelected)
         scan()
     }
@@ -408,6 +418,7 @@ final class ScanController {
                 lastScannedAt: output.result.scannedAt
             ))
             isScanning = false
+            refreshVolumeStorage()
             refreshProjectUsage(for: output.result.projects)
             onEvent(.completed(output.result, root: root))
         case .failure(is CancellationError):

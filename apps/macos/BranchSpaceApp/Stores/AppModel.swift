@@ -16,7 +16,16 @@ import ScannerCore
 @MainActor
 @Observable
 final class AppModel {
-    var selection: NavigationItem = .overview
+    /// The sidebar's selection, stored as the optional `List(selection:)` expects so the sidebar binds to it directly.
+    /// Deselecting isn't a state the app understands, so reads fall back to Overview.
+    var sidebarSelection: NavigationItem? = .overview
+    var selection: NavigationItem {
+        get { sidebarSelection ?? .overview }
+        set { sidebarSelection = newValue }
+    }
+    /// The Worktrees badge. It changes only at scan boundaries (finished, cancelled, failed, cached results), never
+    /// on each progress drain, so the sidebar isn't rebuilt while a scan streams rows.
+    private(set) var sidebarProjectCount = 0
     var selectedProjectID: String?
     var errorMessage: String?
     var statusMessage = "Select a project folder to begin."
@@ -76,6 +85,7 @@ final class AppModel {
            scanner.showCachedResults(cached.result, savedAt: cached.savedAt) {
             selectedProjectID = Self.preservedSelection(selectedProjectID, in: scanner.projects)
             if let status = cachedResultsStatus() { statusMessage = status }
+            sidebarProjectCount = scanner.projects.count
         }
         if settings.scanOnLaunch, !scanner.isScanning {
             scan()
@@ -332,6 +342,7 @@ final class AppModel {
                 try? await self?.history.saveScanCache(result, savedAt: result.scannedAt)
             }
             isScanningBroadRoot = false
+            sidebarProjectCount = result.projects.count
             selectedProjectID = Self.preservedSelection(selectedProjectID, in: result.projects)
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
@@ -344,9 +355,11 @@ final class AppModel {
             }
         case .cancelled(_, let restoredPrevious):
             isScanningBroadRoot = false
+            sidebarProjectCount = scanner.projects.count
             statusMessage = restoredPrevious ? "Scan canceled. Showing the previous results." : "Scan canceled."
         case .failed(let error):
             isScanningBroadRoot = false
+            sidebarProjectCount = scanner.projects.count
             errorMessage = error.localizedDescription
             statusMessage = "Scan needs attention."
         }

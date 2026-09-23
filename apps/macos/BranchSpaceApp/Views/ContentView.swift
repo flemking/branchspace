@@ -25,7 +25,7 @@ struct ContentView: View {
     private var appShell: some View {
         @Bindable var model = model
         return NavigationSplitView {
-            SidebarView(selection: $model.selection, projectCount: model.visibleProjectCount)
+            SidebarView()
                 .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 300)
         } detail: {
             detailView

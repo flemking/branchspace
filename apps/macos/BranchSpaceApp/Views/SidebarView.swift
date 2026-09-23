@@ -3,33 +3,18 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
-    @Binding var selection: NavigationItem
-    let projectCount: Int
-
-    /// `List(selection:)` needs an optional binding; `selection` itself never goes nil, since deselecting
-    /// a sidebar row isn't a state the rest of the app understands.
-    private var selectionBinding: Binding<NavigationItem?> {
-        Binding(
-            get: { selection },
-            set: { newValue in
-                if let newValue { selection = newValue }
-            }
-        )
-    }
 
     var body: some View {
-        List(selection: selectionBinding) {
+        @Bindable var model = model
+        return List(selection: $model.sidebarSelection) {
             ForEach(NavigationItem.allCases) { item in
                 Label(item.title, systemImage: item.systemImage)
-                    .tag(item)
-                    .badge(item == .worktrees ? projectCount : 0)
+                    .tag(Optional(item))
+                    .badge(item == .worktrees ? model.sidebarProjectCount : 0)
                     .accessibilityIdentifier("sidebar-\(item.rawValue)")
             }
         }
         .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
-        .background(.ultraThinMaterial)
-        .tint(BranchSpacePalette.purple)
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 11) {
                 BranchSpaceMark()
