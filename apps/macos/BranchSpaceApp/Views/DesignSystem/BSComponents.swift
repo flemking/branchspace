@@ -140,7 +140,14 @@ struct StorageBar: View {
                         }
                     }
                 }
+                .overlay {
+                    // A glass sheen: light on the upper half of the pill.
+                    LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.04), .clear], startPoint: .top, endPoint: .bottom)
+                        .blendMode(.plusLighter)
+                        .allowsHitTesting(false)
+                }
                 .clipShape(Capsule())
+                .shadow(color: .black.opacity(0.18), radius: 3, y: 1.5)
             }
             .frame(height: height)
             .accessibilityElement()
@@ -221,10 +228,18 @@ struct StorageDonut<Center: View>: View {
                             angularInset: slices.filter { $0.bytes > 0 }.count > 1 ? 1.2 : 0
                         )
                         .cornerRadius(lineWidth / 4)
-                        .foregroundStyle(slice.color)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [slice.color, slice.color.opacity(0.72)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
                     }
                     .chartLegend(.hidden)
                     .opacity(isIndeterminate ? 0.35 : 1)
+                    // Depth: the ring sits slightly above the surface.
+                    .shadow(color: BSColor.accent.opacity(0.28), radius: lineWidth * 0.8, y: lineWidth * 0.4)
                 }
 
                 if isIndeterminate {
@@ -345,16 +360,20 @@ struct MetricTile: View {
     }
 }
 
-/// Tiles side by side with vertical hairlines between them.
+/// Tiles side by side, each on its own glass card that tilts toward the pointer.
 struct MetricStrip<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        HStack(alignment: .top, spacing: BSSpacing.xl) {
-            Group(subviews: content()) { subviews in
-                ForEach(Array(subviews.enumerated()), id: \.offset) { index, subview in
-                    if index > 0 { Divider() }
-                    subview
+        GlassEffectContainer(spacing: BSSpacing.m) {
+            HStack(alignment: .top, spacing: BSSpacing.m) {
+                Group(subviews: content()) { subviews in
+                    ForEach(subviews) { subview in
+                        subview
+                            .frame(maxHeight: .infinity, alignment: .topLeading)
+                            .bsGlassPanel(cornerRadius: BSRadius.surface + 2, padding: BSSpacing.l)
+                            .bsTilt(maxAngle: 4, cornerRadius: BSRadius.surface + 2)
+                    }
                 }
             }
         }

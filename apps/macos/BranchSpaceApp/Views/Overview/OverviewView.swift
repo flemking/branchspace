@@ -15,9 +15,9 @@ struct OverviewView: View {
                     BSEmptyState(
                         title: "No projects found",
                         systemImage: "folder.badge.questionmark",
-                        detail: "BranchSpace didn't find Git repositories or JavaScript projects in \(model.root?.lastPathComponent ?? "this folder"). Choose the folder where your projects live.",
-                        actionTitle: "Choose Folder…",
-                        action: { model.chooseRoot() }
+                        detail: "BranchSpace didn't find Git repositories or JavaScript projects here. Add the folders where your projects live.",
+                        actionTitle: "Add Folder…",
+                        action: { model.chooseAdditionalLocations() }
                     )
                     .frame(maxWidth: .infinity, minHeight: 420)
                 } else {
@@ -87,12 +87,14 @@ private struct StorageHero: View {
                 }
             }
 
-            StorageBar(segments: stateSegments) { segment in
+            StorageBar(segments: stateSegments, height: 12) { segment in
                 guard let filter = WorktreeFilter(rawValue: segment.id) else { return }
                 model.worktreeFilter = filter
                 model.selection = .worktrees
             }
         }
+        .bsGlassPanel()
+        .bsTilt(maxAngle: 2)
         .bsAnimation(BSMotion.hero, value: totals)
     }
 
