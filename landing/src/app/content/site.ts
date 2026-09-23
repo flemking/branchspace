@@ -4,12 +4,9 @@ export const site = {
   title: "BranchSpace — Hibernate worktrees. Reclaim developer storage.",
   description:
     "BranchSpace is the local-first storage lifecycle manager for Git worktrees and developer projects on macOS.",
-  github: "https://github.com/flemking/branchspace",
-  /** The DMG of the latest release: one click, no GitHub page in between. */
-  download: "https://github.com/flemking/branchspace/releases/latest/download/BranchSpace.dmg",
-  releases: "https://github.com/flemking/branchspace/releases/latest",
+  /** The DMG of the latest release, served next to the site. */
+  download: "https://branchspace.flemking.com/download/BranchSpace.dmg",
   platform: "macOS 26 or later",
-  license: "Apache-2.0",
 } as const;
 
 export const productEditions = {
@@ -17,13 +14,13 @@ export const productEditions = {
     name: "BranchSpace Basic",
     price: 0,
     currency: "USD",
-    summary: "Free forever and open source.",
+    summary: "Free forever. No account.",
   },
   pro: {
     name: "BranchSpace Pro",
-    price: 29,
+    price: 7.99,
     currency: "USD",
-    summary: "One payment. Own it forever. No recurring fees.",
+    summary: "One payment. Every 1.x update. No subscription.",
   },
 } as const;
 

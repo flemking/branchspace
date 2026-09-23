@@ -37,7 +37,7 @@ export const generatedItems = [
 export const faqItems = [
   [
     "macOS says it can't verify BranchSpace. Is it safe to open?",
-    "This early release isn't notarized by Apple yet, so macOS asks you to approve it once. Open the app, then go to System Settings → Privacy & Security and click Open Anyway. The full source is public on GitHub, and BranchSpace never sends anything off your Mac. Notarized builds are on the way.",
+    "This early release isn't notarized by Apple yet, so macOS asks you to approve it once. Open the app, then go to System Settings → Privacy & Security and click Open Anyway. BranchSpace never sends anything off your Mac. Notarized builds are on the way.",
   ],
   [
     "Does it work with Claude Code, Cursor and Codex worktrees?",
@@ -61,6 +61,6 @@ export const faqItems = [
   ],
   [
     "Is Pro a subscription?",
-    "No. BranchSpace Pro is a $29 one-time purchase with no recurring fee. Basic remains free forever and open source.",
+    "No. BranchSpace Pro will be a $7.99 one-time purchase that includes every 1.x update. The free version stays free forever, and during early access every feature is free.",
   ],
 ] as const;

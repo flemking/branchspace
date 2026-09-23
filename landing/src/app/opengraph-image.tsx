@@ -32,7 +32,7 @@ export default async function OpenGraphImage() {
             Reclaim the space dormant Git worktrees use. Review first, Trash first, Put Back anytime.
           </div>
         </div>
-        <div style={{ display: "flex", fontSize: 21, color: "rgba(235,235,245,.5)" }}>Free and open source · macOS 26</div>
+        <div style={{ display: "flex", fontSize: 21, color: "rgba(235,235,245,.5)" }}>Free forever · macOS 26</div>
       </div>
       <img src={overviewSrc} width={900} height={607} style={{ position: "absolute", left: 620, top: 90, borderRadius: 18 }} alt="" />
     </div>,

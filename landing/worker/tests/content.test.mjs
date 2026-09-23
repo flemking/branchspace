@@ -8,6 +8,6 @@ test("release boundary is read-only and cacheable", () => {
   assert.match(worker, /request\.method === "GET"/);
   assert.match(worker, /url\.pathname === "\/api\/release"/);
   assert.match(worker, /cache-control/);
-  assert.match(worker, /github\.com\/flemking\/branchspace\/releases\/latest\/download\/BranchSpace\.dmg/);
+  assert.match(worker, /branchspace\.flemking\.com\/download\/BranchSpace\.dmg/);
   assert.doesNotMatch(worker, /filename|projectData|upload/i);
 });

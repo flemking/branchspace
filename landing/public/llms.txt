@@ -9,8 +9,7 @@ BranchSpace is the local-first storage lifecycle manager for Git worktrees and d
 - [Developer storage analysis](https://branchspace.flemking.com/features/developer-storage-analysis/)
 - [Safety model](https://branchspace.flemking.com/safety/)
 - [Privacy](https://branchspace.flemking.com/privacy/)
-- [Open source](https://branchspace.flemking.com/open-source/)
 - [Pricing](https://branchspace.flemking.com/pricing/)
 - [Developer guides](https://branchspace.flemking.com/guides/)
 
-Basic is free forever and open source. Pro is a $29 one-time purchase with no recurring fee.
+BranchSpace is free forever. BranchSpace Pro will be a $7.99 one-time purchase with every 1.x update and no subscription; during early access every feature is free.

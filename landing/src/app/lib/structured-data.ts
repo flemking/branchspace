@@ -6,7 +6,6 @@ export const organizationSchema = {
   "@type": "Organization",
   name: site.name,
   url: site.origin,
-  sameAs: [site.github],
 };
 
 export const websiteSchema = {

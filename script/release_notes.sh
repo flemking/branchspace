@@ -33,6 +33,6 @@ This early build isn't notarized by Apple yet, so macOS asks you to approve it o
 2. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to BranchSpace.
 3. Confirm with your password or Touch ID. From then on it opens normally.
 
-The full source is in this repository; verify the download with `BranchSpace.dmg.sha256`.
+Verify the download with `BranchSpace.dmg.sha256`.
 NOTES
 fi

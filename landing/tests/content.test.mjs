@@ -21,10 +21,10 @@ const [page, hero, home, sections, howItWorks, content, mobileMenu, brandMark, b
 test("landing keeps the exact BranchSpace promise and actions", () => {
   assert.match(home, /Hibernate inactive worktrees/);
   assert.match(home, /Recover the space they actually occupy/);
-  assert.match(home, /Free and open source/);
-  assert.match(home, /Pro \$29 once/);
+  assert.match(home, /Free forever/);
+  assert.match(home, /Pro \$7\.99 once/);
   assert.match(hero, /Download for macOS/);
-  assert.match(hero, /View on GitHub/);
+  assert.match(hero, /See how it works/);
   assert.match(sections, /Download for macOS/);
 });
 
@@ -47,6 +47,15 @@ test("every number on the page is measured or sourced", () => {
 test("pricing only claims what ships", () => {
   assert.match(sections, /Coming soon/);
   assert.match(sections, /No subscription/);
+  assert.match(sections, /every feature is free until Pro launches/);
+});
+
+test("BranchSpace is not presented as open source, and the private repository is never linked", async () => {
+  const [site, pricing, llms] = await Promise.all([read("../src/app/content/site.ts"), read("../src/app/pricing/page.tsx"), read("../public/llms.txt")]);
+  for (const source of [home, hero, sections, content, site, pricing, llms]) {
+    assert.doesNotMatch(source, /open source|open-source|Apache/i);
+    assert.doesNotMatch(source, /github\.com\/flemking/);
+  }
 });
 
 test("navigation, FAQ and the product walkthrough are keyboard accessible", () => {
@@ -73,7 +82,7 @@ test("purple BranchSpace icon is shared by app-facing website surfaces", () => {
 
 test("download goes straight to the release DMG and the first launch is explained", async () => {
   const site = await read("../src/app/content/site.ts");
-  assert.match(site, /github\.com\/flemking\/branchspace\/releases\/latest\/download\/BranchSpace\.dmg/);
+  assert.match(site, /branchspace\.flemking\.com\/download\/BranchSpace\.dmg/);
   assert.match(home, /Open Anyway/);
   assert.match(content, /isn't notarized by Apple yet/);
   assert.match(hero, /installNote/);

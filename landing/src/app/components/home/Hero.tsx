@@ -40,7 +40,7 @@ export default function Hero() {
             <img className={styles.buttonIcon} src="/assets/branchspace-icon.png" alt="" aria-hidden="true" width="1254" height="1254" />
             Download for macOS
           </a>
-          <a className={`${styles.button} ${styles.buttonSecondary}`} href={site.github}>View on GitHub</a>
+          <a className={`${styles.button} ${styles.buttonSecondary}`} href="#how-it-works">See how it works</a>
         </div>
         <ul {...rise(0.3)} className={`${styles.heroMeta} ${styles.rise}`}>
           {hero.meta.map((item) => <li key={item}>{item}</li>)}

@@ -204,31 +204,34 @@ export function Comparison() {
 
 export function Pricing() {
   const basic = [
-    "Git repository and worktree discovery",
-    "Honest, APFS-aware storage measurement",
-    "One-click cleanup of dormant worktrees",
-    "Trash first, Put Back with ⌘Z",
-    "Receipts and reinstall commands",
-    "Scan several folders at once",
+    "Scan a project folder as often as you like",
+    "Every repository and worktree, measured honestly",
+    "Pick worktrees and clean them — no size limit",
+    "Trash first, Put Back with ⌘Z, receipts",
+    "Reinstall commands for every cleanup",
   ];
   const pro = [
-    "Smart recommendations across projects",
-    "One-click Wake with visible logs",
-    "Scheduled scans and storage limits",
+    "One-click Clean Up of every dormant worktree",
+    "Unlimited folders, scanned together",
+    "One-click Wake: reinstall with visible logs",
+    "Merged-branch and agent-workspace detection",
+    "Menu bar extra with disk-space alerts",
+    "Scheduled scans and automatic rules",
   ];
   return (
     <section className={`${styles.section} ${styles.centered}`} id="pricing" aria-labelledby="pricing-title">
       <div className={styles.shell}>
         <Reveal>
           <span className={styles.eyebrow}>Pricing</span>
-          <h2 className={styles.sectionTitle} id="pricing-title">Free and open source. Pro once, if you want it.</h2>
+          <h2 className={styles.sectionTitle} id="pricing-title">Free forever. Pro once, if you want it.</h2>
+          <p className={styles.sectionLead}>Early access: every feature is free until Pro launches.</p>
         </Reveal>
         <div className={styles.pricing}>
           <Reveal>
             <article className={styles.priceCard}>
               <span className={styles.priceName}>Basic</span>
               <p className={styles.price}>Free<small>forever</small></p>
-              <p className={styles.priceSummary}>Everything you need to find the space and take it back safely. Open source.</p>
+              <p className={styles.priceSummary}>Everything you need to find the space and take it back safely.</p>
               <ul className={styles.features}>{basic.map((item) => <li key={item}><Check />{item}</li>)}</ul>
               <a className={`${styles.button} ${styles.buttonPrimary}`} href={site.download}><AppIcon />Download for macOS</a>
             </article>
@@ -236,10 +239,10 @@ export function Pricing() {
           <Reveal delay={0.08}>
             <article className={`${styles.priceCard} ${styles.priceCardFeatured}`}>
               <span className={styles.priceName}>Pro <span className={styles.soon}>Coming soon</span></span>
-              <p className={styles.price}>$29<small>once</small></p>
+              <p className={styles.price}>$7.99<small>once</small></p>
               <p className={styles.priceSummary}>{productEditions.pro.summary}</p>
               <ul className={styles.features}>{pro.map((item) => <li key={item}><Check />{item}</li>)}</ul>
-              <a className={`${styles.button} ${styles.buttonSecondary}`} href="/pricing/">How Pro works</a>
+              <a className={`${styles.button} ${styles.buttonSecondary}`} href="/pricing/">What's in Pro</a>
             </article>
           </Reveal>
         </div>
@@ -279,9 +282,9 @@ export function FinalCta() {
           <p className={styles.sectionLead}>Scan locally. Review everything. Put it back anytime.</p>
           <div className={styles.buttons} style={{ marginTop: 34 }}>
             <a className={`${styles.button} ${styles.buttonPrimary}`} href={site.download}><AppIcon />Download for macOS</a>
-            <a className={`${styles.button} ${styles.buttonSecondary}`} href={site.github}>View on GitHub</a>
+            <a className={`${styles.button} ${styles.buttonSecondary}`} href="#how-it-works">See how it works</a>
           </div>
-          <p className={styles.caption}>{site.platform} · Free and open source · No account</p>
+          <p className={styles.caption}>{site.platform} · Free forever · No account</p>
           <p className={styles.installNote}>{installNote.lead} {installNote.steps} <a href="#faq">{installNote.why}</a></p>
         </Reveal>
         <Reveal delay={0.1}>
@@ -304,13 +307,12 @@ export function Footer() {
   return (
     <footer className={styles.footer}>
       <div className={`${styles.shell} ${styles.footerInner}`}>
-        <span>© {new Date().getFullYear()} Webxify · BranchSpace is open source under {site.license}.</span>
+        <span>© {new Date().getFullYear()} Webxify. BranchSpace runs entirely on your Mac.</span>
         <nav className={styles.footerNav} aria-label="Footer navigation">
           <a href="/safety/">Safety</a>
           <a href="/privacy/">Privacy</a>
           <a href="/guides/">Guides</a>
-          <a href="/open-source/">Open source</a>
-          <a href={site.github}>GitHub</a>
+          <a href="/pricing/">Pricing</a>
         </nav>
       </div>
     </footer>

@@ -3,3 +3,7 @@
   Content-Type: image/png
 /twitter-image
   Content-Type: image/png
+/download/*
+  Cache-Control: public, max-age=300
+/download/BranchSpace.dmg
+  Content-Type: application/x-apple-diskimage

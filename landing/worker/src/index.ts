@@ -10,7 +10,7 @@ export default {
         channel: env.BRANCHSPACE_DOWNLOAD_CHANNEL || "stable",
         platform: "macos",
         minimumSystemVersion: "26.0",
-        download: "https://github.com/flemking/branchspace/releases/latest/download/BranchSpace.dmg",
+        download: "https://branchspace.flemking.com/download/BranchSpace.dmg",
       }, {
         headers: {
           "cache-control": "public, max-age=300, s-maxage=300",
