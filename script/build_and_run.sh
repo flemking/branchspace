@@ -28,6 +28,10 @@ cp "$BUILD_BINARY" "$APP_BINARY"
 cp "$ROOT_DIR/apps/macos/BranchSpaceApp/Info.plist" "$APP_CONTENTS/Info.plist"
 cp "$ICON_PNG" "$APP_RESOURCES/BranchSpaceIcon.png"
 iconutil -c icns "$ICONSET_DIR" -o "$APP_RESOURCES/BranchSpaceIcon.icns"
+# The asset catalog carries AccentColor (NSAccentColorName), which the sidebar selection and controls follow.
+xcrun actool "$ROOT_DIR/apps/macos/BranchSpaceApp/Resources/Assets.xcassets" --compile "$APP_RESOURCES" \
+  --platform macosx --minimum-deployment-target "$MIN_SYSTEM_VERSION" \
+  --output-partial-info-plist "$DIST_DIR/assetcatalog-info.plist" >/dev/null
 chmod +x "$APP_BINARY"
 
 # Sign with the hardened runtime so this bundle matches what ships, and with a stable identity so

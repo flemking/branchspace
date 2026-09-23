@@ -6,6 +6,8 @@
 	<string>BranchSpaceApp</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.webxify.branchspace</string>
+	<key>NSAccentColorName</key>
+	<string>AccentColor</string>
 	<key>CFBundleIconFile</key>
 	<string>BranchSpaceIcon</string>
 	<key>CFBundleName</key>
