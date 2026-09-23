@@ -15,11 +15,11 @@ struct SidebarView: View {
         @Bindable var model = model
         List(selection: $model.sidebarSelection) {
             Section {
-                ForEach(NavigationItem.allCases) { item in
+                ForEach(NavigationItem.allCases, id: \.self) { item in
                     Label(item.title, systemImage: item.systemImage)
-                        .tag(Optional(item))
                         .badge(badge(for: item))
                         .accessibilityIdentifier("sidebar-\(item.rawValue)")
+                        .tag(Optional(item))
                 }
             }
 
