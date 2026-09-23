@@ -18,7 +18,7 @@ enum NavigationItem: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .overview: return "sparkles"
+        case .overview: return "chart.pie"
         case .worktrees: return "arrow.triangle.branch"
         case .activity: return "clock.arrow.circlepath"
         }

@@ -21,27 +21,14 @@ struct BranchSpaceApp: App {
         Window("BranchSpace", id: "main") {
             ContentView()
                 .environment(model)
-                .frame(minWidth: 860, minHeight: 640)
+                .frame(minWidth: 920, minHeight: 600)
+                .tint(BSColor.accent)
         }
+        .defaultSize(width: 1240, height: 800)
+        .windowResizability(.contentMinSize)
+        .windowToolbarStyle(.unified)
         .commands {
-            CommandGroup(after: .newItem) {
-                Button("Choose Folder…") { model.chooseRoot() }
-                    .keyboardShortcut("o", modifiers: [.command])
-                Divider()
-                Button("Scan Projects") { model.scan() }
-                    .keyboardShortcut("r", modifiers: [.command])
-                Button("Cancel Scan") { model.cancelScan() }
-                    .keyboardShortcut(".", modifiers: [.command])
-                    .disabled(!model.isScanning)
-            }
-            CommandGroup(after: .toolbar) {
-                Button("Overview") { model.selection = .overview }
-                    .keyboardShortcut("1", modifiers: [.command])
-                Button("Worktrees") { model.selection = .worktrees }
-                    .keyboardShortcut("2", modifiers: [.command])
-                Button("Activity") { model.selection = .activity }
-                    .keyboardShortcut("3", modifiers: [.command])
-            }
+            BranchSpaceCommands(model: model)
         }
 
         Settings {

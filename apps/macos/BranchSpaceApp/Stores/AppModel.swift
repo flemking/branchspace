@@ -25,7 +25,17 @@ final class AppModel {
     }
     /// The worktrees selected in the Worktrees table, by project id.
     var worktreeSelection = Set<String>()
-    var isWorktreeInspectorPresented = true
+    /// Whether the trailing inspector shows, in Worktrees and in Activity.
+    var isInspectorPresented = true
+    /// How the Worktrees table groups rows; remembered across launches.
+    var worktreeGrouping: WorktreeGrouping = WorktreeGrouping(rawValue: UserDefaults.standard.string(forKey: AppModel.groupingKey) ?? "") ?? .repository {
+        didSet { UserDefaults.standard.set(worktreeGrouping.rawValue, forKey: Self.groupingKey) }
+    }
+    private static let groupingKey = "BranchSpace.worktrees.grouping"
+    /// True while a toolbar search field has focus, so ⌘⌫ deletes text instead of starting a cleanup review.
+    var isSearchFieldFocused = false
+    /// Bumped by Find (⌘F); the visible screen focuses its search field when it changes.
+    var searchFocusRequest = 0
     /// The Worktrees state filter, here rather than in the view so Overview can open Worktrees already filtered.
     var worktreeFilter: WorktreeFilter = .all
     /// The receipt selected in Activity.

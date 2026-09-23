@@ -1,0 +1,93 @@
+import SwiftUI
+
+/// The main window: first-run onboarding until a folder is chosen, then the split-view shell.
+///
+/// This view and the shell read only values that change at boundaries — the root, the selection, the cleanup sheet,
+/// the alert — never the scan's streaming state, so nothing here re-renders while a scan runs.
+struct ContentView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Group {
+            if model.root == nil {
+                OnboardingView()
+            } else {
+                AppShell()
+            }
+        }
+        .alert("BranchSpace needs attention", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } }
+        )) {
+            Button("OK") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "Unknown error")
+        }
+    }
+}
+
+private struct AppShell: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        #if DEBUG
+        let _ = RenderProbe.tick("Shell")
+        #endif
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
+        } detail: {
+            DetailRouter()
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                ScanToolbarControl()
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        // The review lives here, not in one section, so a prepared review appears whatever section is visible.
+        // The setter closes only the sheet this render presented: a late nil written back after a programmatic
+        // dismissal (say, Review Again) can never discard a newer review.
+        .sheet(item: Binding(
+            get: { model.cleanupSheet },
+            set: { [presentedID = model.cleanupSheet?.id] newValue in
+                if newValue == nil, let presentedID { model.closeCleanupSheet(id: presentedID) }
+            }
+        )) { sheet in
+            ReviewCleanupView(review: sheet.review, results: sheet.results)
+                .environment(model)
+        }
+    }
+}
+
+/// The detail column: the selected section, titled in the toolbar, with the cleanup toast floating over it.
+private struct DetailRouter: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TimelineView(.everyMinute) { _ in
+            content
+                .navigationTitle(model.selection.title)
+                .navigationSubtitle(subtitle)
+        }
+        .overlay(alignment: .bottom) {
+            ToastOverlay()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.selection {
+        case .overview: OverviewView()
+        case .worktrees: WorktreesView()
+        case .activity: HistoryView()
+        }
+    }
+
+    private var subtitle: String {
+        let rootName = model.root?.lastPathComponent ?? ""
+        if model.isScanning { return "Scanning \(rootName)…" }
+        guard let scannedAt = model.lastScannedAt else { return rootName }
+        return "\(rootName) · Scanned \(scannedAt.formatted(.relative(presentation: .named)))"
+    }
+}
