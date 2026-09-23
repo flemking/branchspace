@@ -13,7 +13,7 @@ It discovers real repositories, branches, worktrees, package managers, and gener
 
 Requirements:
 
-- macOS 14 or newer
+- macOS 26 or newer
 - Xcode 26 or a compatible Swift 6 toolchain
 - Node.js 24 or newer for the landing site
 
