@@ -40,7 +40,6 @@ final class AppModel {
     var worktreeFilter: WorktreeFilter = .all
     /// The receipt selected in Activity.
     var activitySelection: CleanupReceipt.ID?
-    var selectedProjectID: String?
     var errorMessage: String?
     var statusMessage = "Select a project folder to begin."
     /// The toast at the bottom of the main window, after a cleanup or a Put Back.
@@ -100,7 +99,7 @@ final class AppModel {
         // The controller refuses the cache if a scan started or finished while it loaded, so it never replaces newer rows.
         if let cached = await history.cachedScan(root: root), scanner.root == root,
            scanner.showCachedResults(cached.result, savedAt: cached.savedAt) {
-            selectedProjectID = Self.preservedSelection(selectedProjectID, in: scanner.projects)
+            worktreeSelection = Self.prunedSelection(worktreeSelection, keeping: scanner.projects)
             if let status = cachedResultsStatus() { statusMessage = status }
             presenter.publishBoundary()
         }
@@ -112,12 +111,8 @@ final class AppModel {
     // MARK: - View-facing state
 
     var root: URL? { scanner.root }
-    var repositories: [RepositoryRecord] { scanner.repositories }
     var projects: [ProjectRecord] { scanner.projects }
-    var scanIssues: [ScanIssue] { scanner.scanIssues }
-    var recommendations: [Recommendation] { scanner.recommendations }
     var isScanning: Bool { scanner.isScanning }
-    var scanProgress: ScanProgress? { scanner.scanProgress }
     var lastScannedAt: Date? { scanner.lastScannedAt }
     var suggestedLocations: [SuggestedLocation] { scanner.suggestedLocations }
     var volumeStorage: VolumeStorage? { scanner.volumeStorage }
@@ -142,17 +137,6 @@ final class AppModel {
     var selectedWorktrees: [ProjectRecord] {
         presenter.snapshot.rows.compactMap { worktreeSelection.contains($0.id) ? presenter.snapshot.projectsByID[$0.id] : nil }
     }
-
-    var selectedProject: ProjectRecord? {
-        if let selectedProjectID { return projects.first { $0.id == selectedProjectID } }
-        return projects.first
-    }
-
-    var totalBytes: UInt64 { projects.reduce(0) { $0 + $1.totalBytes } }
-    var reclaimableBytes: UInt64 { projects.reduce(0) { $0 + $1.reclaimableBytes } }
-    var dormantCount: Int { projects.filter { $0.state == .dormant }.count }
-    var visibleProjectCount: Int { max(projects.count, scanProgress?.measuredProjects ?? 0) }
-    var visibleRepositoryCount: Int { max(repositories.count, scanProgress?.discoveredRepositories ?? 0) }
 
     // MARK: - View-facing actions
 
@@ -324,10 +308,12 @@ final class AppModel {
     /// Whether the running scan covers `/` or the home folder; its discovery status then keeps the broad-root advice.
     private var isScanningBroadRoot = false
 
-    /// The project to keep selected after a scan: the current one while it still exists, otherwise the first.
-    static func preservedSelection(_ current: String?, in projects: [ProjectRecord]) -> String? {
-        if let current, projects.contains(where: { $0.id == current }) { return current }
-        return projects.first?.id
+    /// The worktree selection to keep after new results: the selected ids that still exist. Unchanged when nothing
+    /// disappeared, so an unaffected selection isn't rewritten (and the table isn't invalidated).
+    static func prunedSelection(_ current: Set<String>, keeping projects: [ProjectRecord]) -> Set<String> {
+        guard !current.isEmpty else { return current }
+        let remaining = current.intersection(projects.map(\.id))
+        return remaining.count == current.count ? current : remaining
     }
 
     /// "Showing results from <relative time>." while idle with results, or nil when nothing has been scanned.
@@ -371,9 +357,8 @@ final class AppModel {
                 try? await self?.history.saveScanCache(result, savedAt: result.scannedAt)
             }
             isScanningBroadRoot = false
-            selectedProjectID = Self.preservedSelection(selectedProjectID, in: result.projects)
-            let remaining = Set(result.projects.map(\.id))
-            if !worktreeSelection.isSubset(of: remaining) { worktreeSelection.formIntersection(remaining) }
+            let pruned = Self.prunedSelection(worktreeSelection, keeping: result.projects)
+            if pruned != worktreeSelection { worktreeSelection = pruned }
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
                     ? "No projects found in \(root.lastPathComponent). Choose a focused repository folder to scan."
