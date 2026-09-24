@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import BranchSpaceModels
 import BranchSpacePersistence
+import DeveloperData
 import ProServices
 import SafetyEngine
 import ScannerCore
@@ -83,6 +84,8 @@ final class AppModel {
     let developerData = DeveloperDataController()
     /// True while BranchSpace's own items are being deleted from the Trash.
     private(set) var isEmptyingTrash = false
+    /// A Developer Data cleanup on screen: reviewing, running or finished.
+    var devDataCleaning: DevDataCleaningSession?
     /// What the window renders about the workspace, paced for the UI. Views read this, not the raw scan state.
     let presenter: WorkspacePresenter
 
@@ -511,6 +514,23 @@ final class AppModel {
                 ? CleanupToast.message("Freed \(branchSpaceFormatBytes(outcome.freedBytes)) — BranchSpace's folders are gone from the Trash.")
                 : CleanupToast.message("Freed \(branchSpaceFormatBytes(outcome.freedBytes)). \(outcome.failures.count) item\(outcome.failures.count == 1 ? "" : "s") couldn't be deleted.")
             self.isEmptyingTrash = false
+        }
+    }
+
+    /// Opens the review for cleaning a Developer Data target with its own commands (Pro).
+    func cleanDeveloperData(_ measurement: DevDataMeasurement, level: DevDataCleanLevel) {
+        guard requirePro(.devData) else { return }
+        guard devDataCleaning?.isRunning != true else { return }
+        devDataCleaning = DevDataCleaningSession(measurement: measurement, level: level, history: history) { [weak self] session in
+            guard let self else { return }
+            self.developerData.remeasure(session.target.id)
+            Task { @MainActor in
+                await self.history.reloadReceipts()
+                await self.refreshDiskState()
+            }
+            if case .finished(let freed) = session.state {
+                AccessibilityNotification.Announcement("Freed \(branchSpaceFormatBytes(freed)) from \(session.target.name).").post()
+            }
         }
     }
 

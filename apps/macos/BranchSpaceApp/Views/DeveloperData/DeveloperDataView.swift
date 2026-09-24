@@ -225,8 +225,9 @@ private struct DevDataRow: View {
     }
 
     private var caption: String {
-        switch measurement.target.cleaning {
-        case .toolCommand: "Its own clean command"
+        if let note = measurement.note, measurement.freeableBytes == 0 { return note }
+        return switch measurement.target.cleaning {
+        case .toolCommands: "Its own clean command"
         case .trash: "To the Trash, with Put Back"
         case .informational: "Your data · shown only"
         }
@@ -234,6 +235,35 @@ private struct DevDataRow: View {
 }
 
 // MARK: - Inspector
+
+/// One cleaning level in the inspector: its commands, and Run (Pro) or copy (Free).
+private struct DevDataLevelRow: View {
+    @Environment(AppModel.self) private var model
+    let measurement: DevDataMeasurement
+    let level: DevDataCleanLevel
+    let commands: [ToolCommand]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BSSpacing.xs) {
+            HStack {
+                Text(commands.count == 1 && measurement.target.cleaning.commands(for: .keepInUse) == nil ? "Clean" : level.title)
+                    .font(.subheadline.weight(.medium))
+                Spacer()
+                Button {
+                    model.cleanDeveloperData(measurement, level: level)
+                } label: {
+                    HStack(spacing: BSSpacing.xs) {
+                        Text("Run…")
+                        if !model.isPro { ProBadge() }
+                    }
+                }
+                .controlSize(.small)
+                .disabled(model.developerData.isScanning && measurement.freeableBytes == 0)
+            }
+            CommandField(command: commands.map(\.display).joined(separator: "\n"))
+        }
+    }
+}
 
 private struct DevDataInspector: View {
     let measurement: DevDataMeasurement
@@ -262,6 +292,12 @@ private struct DevDataInspector: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if let note = measurement.note {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if measurement.isPartial {
                     Text("Some folders inside couldn't be read, so these figures may be low.")
                         .font(.caption)
@@ -274,24 +310,17 @@ private struct DevDataInspector: View {
             }
 
             switch target.cleaning {
-            case .toolCommand(let prune, let full):
+            case .toolCommands:
                 Section {
-                    if let prune {
-                        VStack(alignment: .leading, spacing: BSSpacing.xs) {
-                            Text("Keep what's in use").font(.subheadline.weight(.medium))
-                            CommandField(command: prune.display)
-                        }
-                    }
-                    if let full {
-                        VStack(alignment: .leading, spacing: BSSpacing.xs) {
-                            Text(prune == nil ? "Clean" : "Clean everything").font(.subheadline.weight(.medium))
-                            CommandField(command: full.display)
+                    ForEach(DevDataCleanLevel.allCases, id: \.self) { level in
+                        if let commands = target.cleaning.commands(for: level) {
+                            DevDataLevelRow(measurement: measurement, level: level, commands: commands)
                         }
                     }
                 } header: {
                     Text("How to clean")
                 } footer: {
-                    Text("Permanent — it downloads again when needed. Run it in Terminal; one-click cleaning is coming to BranchSpace Pro.")
+                    Text("Permanent — it downloads again when needed. You can also copy the commands and run them in Terminal.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

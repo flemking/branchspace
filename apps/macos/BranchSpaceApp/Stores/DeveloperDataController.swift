@@ -91,6 +91,18 @@ final class DeveloperDataController {
         }
     }
 
+    /// Measures one target again (after it was cleaned); drops it when its folders are gone.
+    func remeasure(_ targetID: DevDataTarget.ID) {
+        guard let target = DevDataCatalog.target(id: targetID) else { return }
+        let scanner = self.scanner
+        let owner = self
+        Task {
+            let fresh = try? await scanner.remeasure(target)
+            if let fresh { owner.upsert(fresh) } else { owner.measurements.removeAll { $0.id == targetID } }
+        }
+        refreshMemory()
+    }
+
     private func upsert(_ measurement: DevDataMeasurement) {
         if let index = measurements.firstIndex(where: { $0.id == measurement.id }) {
             measurements[index] = measurement

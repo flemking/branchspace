@@ -7,6 +7,8 @@ enum ProGate: String, Identifiable, CaseIterable {
     case locations
     case wake
     case menuBar
+    /// Cleaning Developer Data (caches, Docker, Xcode…) from BranchSpace.
+    case devData
     /// No specific feature: "Enter License Key…" or "Buy BranchSpace Pro…" from the menu.
     case upgrade
 
@@ -18,6 +20,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         case .locations: "Scan all your project folders"
         case .wake: "Wake worktrees in one click"
         case .menuBar: "Keep an eye on your disk from the menu bar"
+        case .devData: "Clean developer data in one click"
         case .upgrade: "Unlock BranchSpace Pro"
         }
     }
@@ -28,6 +31,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         case .locations: "Free scans one folder. Pro scans every folder where your projects and agent worktrees live, together."
         case .wake: "Pro reinstalls a worktree's dependencies from its lockfile for you, with the log in view. Free gives you the command to copy."
         case .menuBar: "Pro keeps the recoverable total and Scan Now in the menu bar, even with the window closed."
+        case .devData: "Pro runs each tool's own clean command for you — uv, npm, pnpm, Docker and more — and shows exactly what came back. Free shows the commands to copy."
         case .upgrade: "One payment of \(LicenseConfiguration.price) unlocks everything below on your Macs, with every 1.x update."
         }
     }
@@ -38,6 +42,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         case .locations: "folder.badge.plus"
         case .wake: "sunrise"
         case .menuBar: "menubar.rectangle"
+        case .devData: "internaldrive"
         case .upgrade: "key.fill"
         }
     }
@@ -48,6 +53,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         ("folder.badge.plus", "Unlimited folders, scanned together"),
         ("sunrise", "One-click Wake, with the install log in view"),
         ("menubar.rectangle", "Menu bar extra with the recoverable total"),
+        ("internaldrive", "One-click cleaning of caches, Docker and Xcode data"),
         ("arrow.triangle.2.circlepath", "Every 1.x update, including scheduled scans and automatic rules as they ship")
     ]
 }

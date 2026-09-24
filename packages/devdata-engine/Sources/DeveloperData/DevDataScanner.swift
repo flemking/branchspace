@@ -13,14 +13,22 @@ public struct DevDataMeasurement: Identifiable, Equatable, Sendable {
     /// Folders inside that couldn't be read, so the figures may be low.
     public let isPartial: Bool
     public let measuredAt: Date
+    /// A caveat to show with the figure ("Start Docker to see what can be cleaned").
+    public let note: String?
 
-    public init(target: DevDataTarget, locations: [URL], onDiskBytes: UInt64, freeableBytes: UInt64, isPartial: Bool, measuredAt: Date) {
+    public init(target: DevDataTarget, locations: [URL], onDiskBytes: UInt64, freeableBytes: UInt64, isPartial: Bool, measuredAt: Date, note: String? = nil) {
         self.target = target
         self.locations = locations
         self.onDiskBytes = onDiskBytes
         self.freeableBytes = freeableBytes
         self.isPartial = isPartial
         self.measuredAt = measuredAt
+        self.note = note
+    }
+
+    /// The same measurement with "could come back" taken from somewhere better than the folders.
+    public func replacingFreeable(_ bytes: UInt64, note: String?) -> DevDataMeasurement {
+        DevDataMeasurement(target: target, locations: locations, onDiskBytes: onDiskBytes, freeableBytes: bytes, isPartial: isPartial, measuredAt: measuredAt, note: note)
     }
 }
 
@@ -31,17 +39,21 @@ public struct DevDataScanner: Sendable {
     public let catalog: [DevDataTarget]
     /// Targets measured at the same time. Measuring is disk-bound, so more doesn't help.
     public let concurrency: Int
+    /// Asks Docker what it could reclaim; injectable for tests.
+    public let dockerProbe: @Sendable () async -> DockerUsage?
 
     public init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         catalog: [DevDataTarget] = DevDataCatalog.targets,
-        concurrency: Int = 3
+        concurrency: Int = 3,
+        dockerProbe: @escaping @Sendable () async -> DockerUsage? = { await DockerUsage.read() }
     ) {
         self.home = home
         self.environment = environment
         self.catalog = catalog
         self.concurrency = max(1, concurrency)
+        self.dockerProbe = dockerProbe
     }
 
     /// The targets with at least one existing folder, with those folders.
@@ -57,10 +69,12 @@ public struct DevDataScanner: Sendable {
         let detected = detect()
         return try await withThrowingTaskGroup(of: DevDataMeasurement.self) { group in
             var results: [DevDataMeasurement] = []
+            let dockerProbe = self.dockerProbe
             var iterator = detected.makeIterator()
             func addNext() {
                 guard let next = iterator.next() else { return }
-                group.addTask { try Self.measure(next.target, locations: next.locations) }
+                let probe = dockerProbe
+                group.addTask { try await Self.measure(next.target, locations: next.locations, dockerProbe: probe) }
             }
             for _ in 0..<concurrency { addNext() }
             while let measurement = try await group.next() {
@@ -70,6 +84,33 @@ public struct DevDataScanner: Sendable {
             }
             return results.sorted { $0.freeableBytes > $1.freeableBytes }
         }
+    }
+
+    /// Measures one target again, e.g. right after it was cleaned. Nil when its folders are gone.
+    public func remeasure(_ target: DevDataTarget) async throws -> DevDataMeasurement? {
+        let locations = target.existingLocations(home: home, environment: environment)
+        guard !locations.isEmpty else { return nil }
+        return try await Self.measure(target, locations: locations, dockerProbe: dockerProbe)
+    }
+
+    /// Measures a target, asking Docker for what's reclaimable when its data lives in a virtual disk.
+    static func measure(_ target: DevDataTarget, locations: [URL], dockerProbe: @Sendable () async -> DockerUsage?) async throws -> DevDataMeasurement {
+        let measured = try measure(target, locations: locations)
+        guard target.probe == .docker else { return measured }
+        guard let usage = await dockerProbe() else {
+            return measured.replacingFreeable(0, note: "Start Docker to see what can be cleaned.")
+        }
+        let format = { (bytes: UInt64) in ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+        let images = format(usage.imagesReclaimable)
+        let cache = format(usage.buildCacheReclaimable)
+        // Docker counts space inside its virtual disk, which is compressed and sparse: your Mac can't get back more
+        // than that disk occupies.
+        let comesBack = min(usage.cleanableBytes, measured.onDiskBytes)
+        var note = "Docker can remove \(images) of unused images and \(cache) of build cache. Containers and volumes are never touched."
+        if usage.cleanableBytes > measured.onDiskBytes {
+            note += " Its virtual disk takes \(format(measured.onDiskBytes)) on your Mac, so that's the most that can come back."
+        }
+        return measured.replacingFreeable(comesBack, note: note)
     }
 
     /// Measures one target's folders in a single walk: allocated and freeable bytes, hard links once, symlinks skipped.

@@ -61,6 +61,9 @@ private struct AppShell: View {
             PaywallView(gate: gate)
                 .environment(model)
         }
+        .sheet(item: Binding(get: { model.devDataCleaning }, set: { model.devDataCleaning = $0 })) { session in
+            DevDataCleanSheet(session: session)
+        }
     }
 }
 
