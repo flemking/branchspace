@@ -42,16 +42,19 @@ struct DevDataCleaningPlan {
         )
     }
 
-    /// Removing unused Docker images. Images a container uses are never included.
+    /// Removing unused Docker images. Pass every name of each image (`DockerInventory.allNames(of:)`): an image with
+    /// several names is removed by all of them. Images a container uses are never included.
     static func dockerImages(_ images: [DockerInventory.Image]) -> DevDataCleaningPlan? {
         let removable = images.filter { !$0.isInUse }
         guard let command = DockerInventory.removeCommand(for: removable) else { return nil }
-        let count = removable.count
+        let count = Set(removable.map(\.imageID)).count
+        let multiNamed = count < removable.count || removable.contains { $0.names.count > 1 }
         return DevDataCleaningPlan(
             receiptID: "docker-images", name: "Docker images",
             title: "Remove \(count) unused image\(count == 1 ? "" : "s")", commands: [command],
-            estimatedBytes: removable.reduce(0) { $0 + $1.uniqueBytes },
-            whySafe: "No container uses \(count == 1 ? "it" : "them"). Layers other images share stay.",
+            estimatedBytes: DockerInventory.uniqueBytes(of: removable),
+            whySafe: "No container uses \(count == 1 ? "it" : "them"). Layers other images share stay."
+                + (multiNamed ? " An image with more than one name is removed by every name." : ""),
             untouched: ["Images a container uses"] + dockerKeeps + projectsAndSettings,
             restore: "`docker pull` or rebuild an image when you need it again.",
             locations: [], guardNames: [], freed: .dockerImages(removable), isDocker: true, remeasureTargetID: nil
@@ -82,7 +85,8 @@ final class DevDataCleaningSession: Identifiable {
         /// Waiting for confirmation. `blockingReason` is set when something in use would stop it.
         case review(blockingReason: String?)
         case running
-        case finished(freedBytes: UInt64)
+        /// `problem` is set when part of it didn't work but some space still came back (say, one image of 53).
+        case finished(freedBytes: UInt64, problem: String?)
         case failed(String)
     }
 
@@ -152,7 +156,13 @@ final class DevDataCleaningSession: Identifiable {
         let status: CleanupStatus = outcome.succeeded ? .completed : (outcome.freedBytes > 0 ? .partial : .failed)
         try? await history.finalizeReceipt(id: receiptID, status: status, paths: plan.locations.map(\.path), estimatedBytes: outcome.freedBytes)
 
-        state = outcome.succeeded ? .finished(freedBytes: outcome.freedBytes) : .failed(outcome.failureReason ?? "It didn't finish.")
+        if outcome.succeeded {
+            state = .finished(freedBytes: outcome.freedBytes, problem: nil)
+        } else if outcome.freedBytes > 0 {
+            state = .finished(freedBytes: outcome.freedBytes, problem: outcome.failureReason ?? "Part of it didn't finish.")
+        } else {
+            state = .failed(outcome.failureReason ?? "It didn't finish.")
+        }
         onFinished(self)
     }
 

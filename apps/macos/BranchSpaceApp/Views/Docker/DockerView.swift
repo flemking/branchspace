@@ -96,7 +96,7 @@ private struct DockerHero: View {
                 .fixedSize(horizontal: false, vertical: true)
             MetricStrip {
                 MetricTile(label: "Images", value: "\(inventory.images.count)", numericValue: Double(inventory.images.count),
-                           footnote: "\(inventory.unusedImages.count) unused · \(branchSpaceFormatBytes(inventory.unusedImageBytes))")
+                           footnote: "\(Set(inventory.unusedImages.map(\.imageID)).count) unused · \(branchSpaceFormatBytes(inventory.unusedImageBytes))")
                 MetricTile(label: "Build cache", value: branchSpaceFormatBytes(inventory.buildCache.totalBytes), numericValue: Double(inventory.buildCache.totalBytes),
                            footnote: "\(branchSpaceFormatBytes(inventory.buildCache.reclaimableBytes)) unused")
                 MetricTile(label: "Containers", value: "\(inventory.containers.count)", numericValue: Double(inventory.containers.count),
@@ -122,7 +122,11 @@ private struct DockerImagesTable: View {
             TableColumn("Image", value: \.displayName) { image in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(image.displayName).lineLimit(1).truncationMode(.middle)
-                    Text(image.shortID).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(image.otherNames.isEmpty ? image.shortID : "\(image.shortID) · also \(image.otherNames.joined(separator: ", "))")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
             }
             TableColumn("Created", value: \.createdSince) { image in
@@ -153,8 +157,8 @@ private struct DockerImagesTable: View {
             HStack(spacing: BSSpacing.m) {
                 let selected = docker.selectedRemovableImages
                 Text(selected.isEmpty
-                     ? "\(inventory.unusedImages.count) unused images · \(branchSpaceFormatBytes(inventory.unusedImageBytes))"
-                     : "\(selected.count) selected · frees \(branchSpaceFormatBytes(selected.reduce(0) { $0 + $1.uniqueBytes }))")
+                     ? "\(Set(inventory.unusedImages.map(\.imageID)).count) unused images · \(branchSpaceFormatBytes(inventory.unusedImageBytes))"
+                     : "\(docker.selectedImageCount) selected · frees \(branchSpaceFormatBytes(DockerInventory.uniqueBytes(of: selected)))")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -165,7 +169,7 @@ private struct DockerImagesTable: View {
                     if let plan = DevDataCleaningPlan.dockerImages(selected) { model.reviewDeveloperDataCleanup(plan) }
                 } label: {
                     HStack(spacing: BSSpacing.xs) {
-                        Text(selected.isEmpty ? "Remove…" : "Remove \(selected.count)…")
+                        Text(selected.isEmpty ? "Remove…" : "Remove \(docker.selectedImageCount)…")
                         if !model.isPro { ProBadge() }
                     }
                 }

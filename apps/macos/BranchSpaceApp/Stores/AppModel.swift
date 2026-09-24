@@ -541,7 +541,7 @@ final class AppModel {
                 await self.history.reloadReceipts()
                 await self.refreshDiskState()
             }
-            if case .finished(let freed) = session.state {
+            if case .finished(let freed, _) = session.state {
                 AccessibilityNotification.Announcement("Freed \(branchSpaceFormatBytes(freed)) from \(session.plan.name).").post()
             }
         }

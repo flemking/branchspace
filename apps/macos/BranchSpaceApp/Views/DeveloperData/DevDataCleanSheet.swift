@@ -14,8 +14,8 @@ struct DevDataCleanSheet: View {
                 review(blockingReason: blockingReason)
             case .running:
                 running
-            case .finished(let freed):
-                finished(freed: freed)
+            case .finished(let freed, let problem):
+                finished(freed: freed, problem: problem)
             case .failed(let reason):
                 failed(reason)
             }
@@ -102,7 +102,7 @@ struct DevDataCleanSheet: View {
 
     // MARK: Finished
 
-    private func finished(freed: UInt64) -> some View {
+    private func finished(freed: UInt64, problem: String?) -> some View {
         VStack(spacing: 0) {
             VStack(spacing: BSSpacing.m) {
                 Image(systemName: "checkmark.circle.fill")
@@ -113,11 +113,19 @@ struct DevDataCleanSheet: View {
                     .font(.title.weight(.semibold))
                     .bsRounded()
                     .monospacedDigit()
-                Text(freed > 0
-                     ? "\(session.plan.name) is lighter. What projects need downloads again when they need it."
-                     : "\(session.plan.name) had nothing that could be removed.")
+                Text(freed == 0 ? "\(session.plan.name) had nothing that could be removed."
+                     : session.plan.isDocker ? "Pull or rebuild an image when you need it again."
+                     : "\(session.plan.name) is lighter. What projects need downloads again when they need it.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(BSColor.warning)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 480)
+                }
                 if session.plan.isDocker {
                     Text("OrbStack and Docker hand freed space back to macOS over a few moments.")
                         .font(.caption)

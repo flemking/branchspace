@@ -55,10 +55,15 @@ final class DockerController {
         }
     }
 
-    /// The selected images that can be removed (never one a container uses).
+    /// The selected images that can be removed (never one a container uses), with every name of each: removing an
+    /// image removes all its names.
     var selectedRemovableImages: [DockerInventory.Image] {
-        inventory?.images.filter { imageSelection.contains($0.id) && !$0.isInUse } ?? []
+        guard let inventory else { return [] }
+        return inventory.allNames(of: inventory.images.filter { imageSelection.contains($0.id) && !$0.isInUse })
     }
+
+    /// How many images the selection removes, each counted once however many names it has.
+    var selectedImageCount: Int { Set(selectedRemovableImages.map(\.imageID)).count }
 
     func selectAllUnused() {
         imageSelection = Set(inventory?.unusedImages.map(\.id) ?? [])

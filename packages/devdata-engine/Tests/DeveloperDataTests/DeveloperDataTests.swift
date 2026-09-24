@@ -362,6 +362,51 @@ struct DockerInventoryTests {
         #expect(DockerInventory.removeCommand(for: inventory.images.filter(\.isInUse)) == nil)
     }
 
+    @Test("an image with two names is removed by both, never forced, and counted once")
+    func multiNamedImage() throws {
+        let json = """
+        {"Images":[
+          {"Containers":"0","ID":"sha256:9d0bd9ee8be3aaaa","Repository":"cloudflare-dev/backend","Tag":"8bbb1143","Size":"323MB","UniqueSize":"322.9MB","SharedSize":"0B","CreatedSince":"2 weeks ago"},
+          {"Containers":"0","ID":"sha256:9d0bd9ee8be3aaaa","Repository":"registry.example.com/waabloo-backend","Tag":"592bf8e7","Size":"323MB","UniqueSize":"322.9MB","SharedSize":"0B","CreatedSince":"2 weeks ago"},
+          {"Containers":"0","ID":"sha256:cccc3333dddd4444","Repository":"<none>","Tag":"<none>","Size":"10MB","UniqueSize":"10MB","SharedSize":"0B","CreatedSince":"7 weeks ago"}
+        ],"Containers":[],"Volumes":[],"BuildCache":[]}
+        """
+        let inventory = try #require(DockerInventory.parse(json))
+        #expect(Set(inventory.images.map(\.id)).count == 3, "each row has its own id")
+        #expect(inventory.unusedImageBytes == 322_900_000 + 10_000_000, "the two-name image counts once")
+
+        // Selecting one name selects the image: every name goes into the command.
+        let selection = inventory.allNames(of: [inventory.images[0]])
+        #expect(selection.count == 2)
+        let command = try #require(DockerInventory.removeCommand(for: selection + [inventory.images[2]]))
+        #expect(command.arguments == ["image", "rm", "cloudflare-dev/backend:8bbb1143", "registry.example.com/waabloo-backend:592bf8e7", "sha256:cccc3333dddd4444"])
+        #expect(!command.arguments.contains("-f") && !command.arguments.contains("--force"))
+
+        let output = """
+        Untagged: cloudflare-dev/backend:8bbb1143
+        Untagged: registry.example.com/waabloo-backend:592bf8e7
+        Deleted: sha256:9d0bd9ee8be3aaaa
+        """
+        #expect(DockerInventory.freed(by: output, images: selection) == 322_900_000)
+    }
+
+    @Test("names Docker's disk report leaves out come from the image list")
+    func namesFromImageList() throws {
+        let json = """
+        {"Images":[{"Containers":"0","ID":"sha256:9d0bd9ee8be3aaaa","Repository":"cloudflare-dev/backend","Tag":"8bbb1143","Size":"323MB","UniqueSize":"322.9MB","SharedSize":"0B","CreatedSince":"2 weeks ago"}],
+         "Containers":[],"Volumes":[],"BuildCache":[]}
+        """
+        let list = """
+        sha256:9d0bd9ee8be3aaaa\tcloudflare-dev/backend:8bbb1143
+        sha256:9d0bd9ee8be3aaaa\tregistry.example.com/waabloo-backend:592bf8e7
+        sha256:cccc3333dddd4444\t<none>:<none>
+        """
+        let inventory = try #require(DockerInventory.parse(json)).withNames(fromImageList: list)
+        #expect(inventory.images[0].otherNames == ["registry.example.com/waabloo-backend:592bf8e7"])
+        let command = try #require(DockerInventory.removeCommand(for: inventory.images))
+        #expect(command.arguments == ["image", "rm", "cloudflare-dev/backend:8bbb1143", "registry.example.com/waabloo-backend:592bf8e7"])
+    }
+
     @Test func freedCountsOnlyImagesDockerReportsDeleted() throws {
         let inventory = try #require(DockerInventory.parse(Self.sample))
         let output = """
