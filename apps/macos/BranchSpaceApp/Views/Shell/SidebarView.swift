@@ -79,6 +79,7 @@ struct SidebarView: View {
         case .overview: return 0
         case .worktrees: return model.presenter.sidebarBadge
         case .activity: return ReceiptPresentation.attentionCount(model.receipts)
+        case .developerData: return 0
         }
     }
 }

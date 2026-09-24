@@ -79,6 +79,10 @@ final class AppModel {
     let settings: AppSettings
     /// Free or Pro, the saved license, and the free one-click Clean Up.
     let license: LicenseStore
+    /// Developer data outside projects: package caches, Xcode, containers, toolchains, AI models, memory on disk.
+    let developerData = DeveloperDataController()
+    /// True while BranchSpace's own items are being deleted from the Trash.
+    private(set) var isEmptyingTrash = false
     /// What the window renders about the workspace, paced for the UI. Views read this, not the raw scan state.
     let presenter: WorkspacePresenter
 
@@ -441,7 +445,7 @@ final class AppModel {
     /// folder came back is marked "Put back"; the lists are rescanned and a toast says what happened.
     func putBack(_ receipts: [CleanupReceipt]) {
         guard !isPuttingBack, !cleanup.isExecuting else { return }
-        let targets = receipts.filter { $0.status != .reverted }
+        let targets = receipts.filter { $0.status != .reverted && $0.status != .emptied }
         guard !targets.isEmpty else { return }
         isPuttingBack = true
         toast = nil
@@ -484,9 +488,30 @@ final class AppModel {
     /// Put Backs, and whenever BranchSpace becomes active, since the Trash is usually emptied from Finder.
     func refreshDiskState() async {
         scanner.refreshVolumeStorage()
-        let receipts = history.receipts.filter { $0.status != .reverted }
+        let receipts = history.receipts.filter { $0.status != .reverted && $0.status != .emptied }
         let bytes = await Task.detached(priority: .utility) { TrashedData.bytesStillInTrash(receipts) }.value
         if bytes != trashedBytes { trashedBytes = bytes }
+    }
+
+    /// Permanently deletes, from the Trash, the folders BranchSpace's cleanups put there — each only if it is still the
+    /// very same item — and leaves the rest of the Trash alone. Their receipts become "Emptied from the Trash".
+    func emptyBranchSpaceTrash() {
+        guard !isEmptyingTrash, !cleanup.isExecuting, !isPuttingBack else { return }
+        let receipts = history.receipts.filter { $0.status != .reverted && $0.status != .emptied }
+        isEmptyingTrash = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await Task.detached(priority: .userInitiated) { TrashedData.empty(receipts) }.value
+            for id in outcome.emptiedReceiptIDs {
+                try? await self.history.updateReceiptStatus(id: id, status: .emptied)
+            }
+            await self.history.reloadReceipts()
+            await self.refreshDiskState()
+            self.toast = outcome.failures.isEmpty
+                ? CleanupToast.message("Freed \(branchSpaceFormatBytes(outcome.freedBytes)) — BranchSpace's folders are gone from the Trash.")
+                : CleanupToast.message("Freed \(branchSpaceFormatBytes(outcome.freedBytes)). \(outcome.failures.count) item\(outcome.failures.count == 1 ? "" : "s") couldn't be deleted.")
+            self.isEmptyingTrash = false
+        }
     }
 
     /// Opens the Trash in Finder, where it can be emptied.
@@ -669,6 +694,44 @@ enum TrashedData {
 
     /// Whether the trashed item is still there and still the same file. Without a recorded identity it can't be
     /// confirmed, so it doesn't count.
+    struct EmptyOutcome: Equatable {
+        var emptiedReceiptIDs: [String] = []
+        var freedBytes: UInt64 = 0
+        var failures: [String] = []
+    }
+
+    /// Deletes the receipts' items still in the Trash, re-checking each one's identity just before. A receipt counts as
+    /// emptied once none of its items is left; its bytes count as freed when something of it was deleted.
+    nonisolated static func empty(
+        _ receipts: [CleanupReceipt],
+        isPresent: (Item) -> Bool = TrashedData.isPresent,
+        remove: (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+    ) -> EmptyOutcome {
+        var outcome = EmptyOutcome()
+        for receipt in receipts {
+            let items = receipt.results.compactMap { result -> Item? in
+                if case .trashed(let path, let device, let inode) = result.outcome { return Item(path: path, device: device, inode: inode) }
+                return nil
+            }
+            var deletedAny = false
+            var failed = false
+            // Each item is re-checked right before it's deleted, never from an earlier look.
+            for item in items where isPresent(item) {
+                do {
+                    try remove(URL(fileURLWithPath: item.path))
+                    deletedAny = true
+                } catch {
+                    failed = true
+                    outcome.failures.append(item.path)
+                }
+            }
+            guard deletedAny || failed else { continue }
+            if !failed { outcome.emptiedReceiptIDs.append(receipt.id) }
+            if deletedAny { outcome.freedBytes += receipt.estimatedBytes }
+        }
+        return outcome
+    }
+
     nonisolated static func isPresent(_ item: Item) -> Bool {
         guard let device = item.device, let inode = item.inode else { return false }
         var info = stat()

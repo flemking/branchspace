@@ -88,10 +88,17 @@ private struct DetailRouter: View {
         case .overview: OverviewView()
         case .worktrees: WorktreesView()
         case .activity: ActivityView()
+        case .developerData: DeveloperDataView()
         }
     }
 
     private var subtitle: String {
+        if model.selection == .developerData {
+            let data = model.developerData
+            if data.isScanning && data.measurements.isEmpty { return "Measuring…" }
+            let found = "\(branchSpaceFormatBytes(data.totalOnDiskBytes)) outside your projects"
+            return data.isScanning ? "\(found) · measuring…" : found
+        }
         if model.selection == .activity {
             let count = model.receipts.count
             guard count > 0 else { return "No cleanups yet" }

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.10.0
+
+- **Developer Data.** A new section (⌘4) that finds what developer tools keep outside your projects — package caches (uv, npm, npx, pnpm, Yarn, Bun, pip, Homebrew, Go, Cargo, Gradle, Maven, CocoaPods, SwiftPM), Xcode data, Docker and OrbStack, Node/Python/Rust versions, test browsers, AI models and AI agent logs — and measures what each could honestly give back. Folders that hold your settings or history are shown but never counted as cleanable.
+- **Memory on your disk, explained.** When apps need more memory than your Mac has, macOS writes the overflow to swap files that rarely shrink. BranchSpace now shows how much, which apps use the most memory, and that a restart gives it back.
+- **Delete BranchSpace's folders from the Trash.** Free the space from your cleanups right away without emptying the rest of your Trash. Only the exact folders BranchSpace moved are deleted.
+- Each item shows why cleaning it is safe, the exact command to clean it (keep-what's-in-use first), and where it lives.
+
 ## 0.9.3
 
 - **Agent worktrees, found for you.** BranchSpace now scans the folders where AI agents keep their worktrees — Codex, Cursor, Windsurf and Conductor — as soon as they exist, and names them after the agent. Remove one and it stays removed.

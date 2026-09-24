@@ -146,7 +146,7 @@ public struct StorageMeasurer: Sendable {
 
     /// The bytes deleting `url` would free: its allocated blocks not shared with any APFS clone
     /// (`ATTR_CMNEXT_PRIVATESIZE`). Nil when the volume can't say (not APFS), so callers fall back to allocated size.
-    static func privateSize(of url: URL) -> UInt64? {
+    public static func privateSize(of url: URL) -> UInt64? {
         var request = attrlist()
         request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         request.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS)

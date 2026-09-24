@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import SafetyEngine
 import BranchSpaceModels
+import DeveloperData
 @testable import BranchSpaceApp
 
 // MARK: - Fakes
@@ -468,5 +469,87 @@ struct AgentWorktreesTests {
         #expect(AgentWorktrees.branchLabel(for: elsewhere, home: home) == "Detached HEAD")
         let named = project(at: home.appendingPathComponent(".windsurf/worktrees/x/y"), branch: "cascade/fix")
         #expect(AgentWorktrees.branchLabel(for: named, home: home) == "cascade/fix")
+    }
+}
+
+// MARK: - Emptying BranchSpace's items from the Trash
+
+@Suite("Emptying BranchSpace's items from the Trash")
+struct EmptyTrashTests {
+    private func receipt(_ id: String, bytes: UInt64, items: [(String, UInt64)]) -> CleanupReceipt {
+        CleanupReceipt(
+            id: id, projectID: "p-\(id)", mode: .trash, createdAt: Date(), paths: items.map(\.0), estimatedBytes: bytes,
+            status: .completed, wakeCommand: nil,
+            results: items.map { CandidateResult(path: "/project/\($0.0)", outcome: .trashed(trashPath: $0.0, device: 1, inode: $0.1)) }
+        )
+    }
+
+    @Test("deletes only items that are still the same file, and reports what was freed")
+    func emptiesPresentItems() {
+        let receipts = [
+            receipt("a", bytes: 2_000, items: [("/Trash/node_modules", 10), ("/Trash/.next", 11)]),
+            receipt("b", bytes: 500, items: [("/Trash/dist", 12)]),       // already emptied by the user
+        ]
+        var deleted: [String] = []
+        let outcome = TrashedData.empty(receipts, isPresent: { $0.inode == 10 || $0.inode == 11 }, remove: { deleted.append($0.path) })
+        #expect(deleted == ["/Trash/node_modules", "/Trash/.next"])
+        #expect(outcome.emptiedReceiptIDs == ["a"])
+        #expect(outcome.freedBytes == 2_000)
+        #expect(outcome.failures.isEmpty)
+    }
+
+    @Test("a same-named item that isn't the original is never deleted")
+    func identityProtects() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let path = folder.url.appendingPathComponent("node_modules").path
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
+        var info = stat()
+        _ = lstat(path, &info)
+        let stale = receipt("old", bytes: 1_000, items: [(path, UInt64(info.st_ino) &+ 7)])
+
+        let outcome = TrashedData.empty([stale], remove: { try FileManager.default.removeItem(at: $0) })
+        #expect(FileManager.default.fileExists(atPath: path), "a newer folder that reused the name stays")
+        #expect(outcome.emptiedReceiptIDs.isEmpty)
+        #expect(outcome.freedBytes == 0)
+    }
+
+    @Test("a deletion that fails keeps the receipt open")
+    func failureKeepsReceipt() {
+        struct Denied: Error {}
+        let outcome = TrashedData.empty([receipt("a", bytes: 100, items: [("/Trash/x", 1)])], isPresent: { _ in true }, remove: { _ in throw Denied() })
+        #expect(outcome.emptiedReceiptIDs.isEmpty)
+        #expect(outcome.failures == ["/Trash/x"])
+        #expect(outcome.freedBytes == 0)
+    }
+}
+
+// MARK: - Developer Data map
+
+@MainActor
+@Suite("Developer Data map", .serialized)
+struct DeveloperDataMapTests {
+    @Test("the headline and the bar count only what can be cleaned, and agree")
+    func totalsAgree() async throws {
+        let home = try TemporaryFolder("devdata-map")
+        defer { home.remove() }
+        for (path, size) in [(".cache/uv/a.bin", 300_000), (".gemini/profile.bin", 900_000), ("Library/Caches/ms-playwright/chromium-1/b.bin", 200_000)] {
+            let file = home.url.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            var bytes = [UInt8](repeating: 0, count: size)
+            for index in bytes.indices { bytes[index] = UInt8.random(in: 0...255) }
+            try Data(bytes).write(to: file)
+        }
+        let memory = SystemMemorySnapshot(swapUsedBytes: 0, swapFileBytes: 0, swapFileCount: 0, sleepImageBytes: 0, physicalMemoryBytes: 1, pressure: .normal, topApps: [])
+        let controller = DeveloperDataController(scanner: DevDataScanner(home: home.url, environment: [:]), memoryReader: { memory })
+
+        controller.refresh()
+        #expect(await eventually(timeout: .seconds(10)) { !controller.isScanning && controller.measurements.count == 3 })
+
+        let gemini = try #require(controller.measurements.first { $0.id == "gemini" })
+        #expect(controller.totalOnDiskBytes >= gemini.onDiskBytes + 500_000, "the total includes everything found")
+        #expect(controller.cleanableBytes == controller.bytesByCategory.reduce(0) { $0 + $1.bytes }, "the bar sums to the headline")
+        #expect(!controller.bytesByCategory.contains { $0.category == .agentData }, "your settings and history never count as cleanable")
+        #expect(controller.sections.map(\.category) == [.packageCaches, .testBrowsers, .agentData], "catalog order")
     }
 }

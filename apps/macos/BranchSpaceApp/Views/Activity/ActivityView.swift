@@ -128,6 +128,7 @@ private struct ReceiptRow: View {
         let folders = "\(receipt.paths.count) folder\(receipt.paths.count == 1 ? "" : "s")"
         switch receipt.status {
         case .reverted: return "Put back · \(folders)"
+        case .emptied: return "Freed \(branchSpaceFormatBytes(receipt.estimatedBytes)) · \(folders)"
         case .completed: return "Moved \(branchSpaceFormatBytes(receipt.estimatedBytes)) · \(folders)"
         default: return "\(receipt.status.displayName) · \(branchSpaceFormatBytes(receipt.estimatedBytes)) · \(folders)"
         }
@@ -139,6 +140,7 @@ extension CleanupStatus {
         switch self {
         case .completed: return "checkmark.circle.fill"
         case .reverted: return "arrow.uturn.backward.circle.fill"
+        case .emptied: return "checkmark.seal.fill"
         case .partial, .failed: return "exclamationmark.triangle.fill"
         case .planned, .canceled: return "circle.dashed"
         }
@@ -148,6 +150,7 @@ extension CleanupStatus {
         switch self {
         case .completed: return BSColor.active
         case .reverted: return BSColor.recent
+        case .emptied: return BSColor.active
         case .partial, .failed: return BSColor.warning
         case .planned, .canceled: return BSColor.protected
         }
@@ -236,7 +239,7 @@ private struct ReceiptDetail: View {
                 .padding(.vertical, BSSpacing.xs)
             }
 
-            Section(receipt.status == .reverted ? "Put back" : "Moved to the Trash") {
+            Section(receipt.status == .reverted ? "Put back" : receipt.status == .emptied ? "Removed from the Trash" : "Moved to the Trash") {
                 if receipt.paths.isEmpty {
                     Text("No folders were moved.").foregroundStyle(.secondary)
                 } else {

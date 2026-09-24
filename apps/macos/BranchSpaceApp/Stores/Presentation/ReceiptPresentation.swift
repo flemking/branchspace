@@ -29,12 +29,12 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
 extension CleanupReceipt {
     /// Partial, failed, canceled or still-planned receipts. Completed and put-back ones need nothing.
     var needsAttention: Bool {
-        status != .completed && status != .reverted
+        status != .completed && status != .reverted && status != .emptied
     }
 
     /// Put Back and Show in Trash apply while the receipt has trashed results and hasn't been put back.
     var canPutBack: Bool {
-        status != .reverted && !PutBackOutcome.trashURLs(in: [self]).isEmpty
+        status != .reverted && status != .emptied && !PutBackOutcome.trashURLs(in: [self]).isEmpty
     }
 
     /// "repository · branch", from the receipt itself or, for older receipts, the project it names.

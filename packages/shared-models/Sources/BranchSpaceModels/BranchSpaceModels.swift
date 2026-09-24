@@ -40,6 +40,8 @@ public enum CleanupStatus: String, Codable, Sendable {
     case canceled
     /// Every trashed item of the receipt was put back where it was.
     case reverted
+    /// The receipt's items were deleted from the Trash, so their space is back and Put Back no longer applies.
+    case emptied
 
     /// The status as the app shows it.
     public var displayName: String {
@@ -50,6 +52,7 @@ public enum CleanupStatus: String, Codable, Sendable {
         case .failed: return "Failed"
         case .canceled: return "Canceled"
         case .reverted: return "Put back"
+        case .emptied: return "Emptied from the Trash"
         }
     }
 }
