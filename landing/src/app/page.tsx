@@ -3,13 +3,13 @@ import JsonLd from "./components/seo/JsonLd";
 import HomeHeader from "./components/home/HomeHeader";
 import Hero from "./components/home/Hero";
 import HowItWorks from "./components/home/HowItWorks";
-import { Agents, Comparison, Faq, FinalCta, Footer, Pricing, Problem, RealNumbers, Trust } from "./components/home/Sections";
+import { Agents, Comparison, DeveloperData, Faq, FinalCta, Footer, Pricing, Problem, RealNumbers, Trust } from "./components/home/Sections";
 import styles from "./components/home/home.module.css";
 import { faqSchema, organizationSchema, softwareSchema, websiteSchema } from "./lib/structured-data";
 
 export const viewport: Viewport = {
   colorScheme: "dark",
-  themeColor: "#07070c",
+  themeColor: "#212121",
 };
 
 export default function Home() {
@@ -27,6 +27,7 @@ export default function Home() {
         <Trust />
         <Agents />
         <RealNumbers />
+        <DeveloperData />
         <Comparison />
         <Pricing />
         <Faq />

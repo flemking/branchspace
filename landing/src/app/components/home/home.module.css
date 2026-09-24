@@ -5,20 +5,22 @@
  */
 
 .page {
-  --bg: #07070c;
-  --bg-raised: #0e0e16;
+  /* Graphite, not black: #212121 matches the app's dark window and keeps shadows and glass readable. */
+  --bg: #212121;
+  --bg-raised: #2a2a2a;
+  --bg-sunken: #1a1a1a;
   --text: #f5f5f7;
-  --text-2: rgba(235, 235, 245, 0.64);
-  --text-3: rgba(235, 235, 245, 0.42);
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
+  --text-2: rgba(235, 235, 245, 0.7);
+  --text-3: rgba(235, 235, 245, 0.54);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
   --accent: #9c8cff;
   --accent-strong: #6e5bea;
   --accent-soft: rgba(156, 140, 255, 0.14);
   --active: #3fd6c2;
   --warning: #ffb84d;
-  --glass: rgba(255, 255, 255, 0.045);
-  --glass-strong: rgba(255, 255, 255, 0.075);
+  --glass: rgba(255, 255, 255, 0.05);
+  --glass-strong: rgba(255, 255, 255, 0.085);
   --display: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, var(--font-geist-sans), system-ui, sans-serif;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-geist-sans), system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", var(--font-geist-mono), Menlo, monospace;
@@ -36,7 +38,7 @@
 
 :global(html):has(.page),
 :global(body):has(.page) {
-  background: #07070c;
+  background: #212121;
   color-scheme: dark;
 }
 
@@ -182,7 +184,7 @@
 }
 
 .headerScrolled {
-  background: rgba(7, 7, 12, 0.72);
+  background: rgba(33, 33, 33, 0.78);
   box-shadow: 0 1px 0 var(--line);
   backdrop-filter: blur(20px) saturate(170%);
 }
@@ -362,7 +364,7 @@
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.1),
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 60px 120px -30px rgba(0, 0, 0, 0.8),
+    0 60px 120px -30px rgba(0, 0, 0, 0.6),
     0 30px 80px -40px rgba(110, 91, 234, 0.55);
   transform-origin: 50% 0%;
   will-change: transform;
@@ -373,7 +375,7 @@
   overflow: hidden;
   border-radius: clamp(12px, 1.5vw, 18px);
   aspect-ratio: 2480 / 1600;
-  background: #151519;
+  background: var(--bg-sunken);
 }
 
 .stageScreen video,
@@ -743,6 +745,263 @@
   font-size: 13px;
 }
 
+/* ---------- Developer Data ---------- */
+
+.devIntro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr);
+  gap: 56px;
+  align-items: end;
+}
+
+.proof {
+  padding-top: 22px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.proofFigures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 14px;
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(2.6rem, 4.6vw, 4rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.proofBefore {
+  color: var(--text-3);
+}
+
+.proofBefore .statUnit {
+  color: inherit;
+}
+
+.proofArrow {
+  align-self: center;
+  color: var(--text-3);
+}
+
+.proofAfter {
+  color: var(--text);
+}
+
+.proofNote {
+  margin: 14px 0 0;
+  color: var(--text-2);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.devGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  gap: 18px;
+  margin-top: 64px;
+}
+
+.devGrid > * {
+  display: grid;
+}
+
+.panelLabel {
+  margin: 0;
+  color: var(--text-2);
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mapPanel {
+  margin: 0;
+  padding: clamp(24px, 3vw, 34px);
+  border-radius: 26px;
+  background: linear-gradient(180deg, rgba(156, 140, 255, 0.09), rgba(255, 255, 255, 0.025) 60%);
+  box-shadow: inset 0 0 0 1px rgba(156, 140, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.mapTotal {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0 0;
+}
+
+.mapUpTo,
+.mapSub {
+  color: var(--text-2);
+  font-size: 16px;
+}
+
+.mapFigure {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--display);
+  font-size: clamp(3rem, 5.4vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mapBar {
+  display: flex;
+  gap: 4px;
+  height: 14px;
+  margin: 30px 0 18px;
+}
+
+.mapSegment {
+  min-width: 6px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tone);
+}
+
+.toneViolet { --tone: #9c8cff; }
+.toneBlue { --tone: #6ea8ff; }
+.toneTeal { --tone: #3fd6c2; }
+.toneAmber { --tone: #ffb84d; }
+.toneCyan { --tone: #82dcea; }
+.toneGray { --tone: rgba(235, 235, 245, 0.4); }
+
+.mapLegend {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapRow {
+  display: grid;
+  grid-template-columns: 10px auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.mapDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.mapName {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mapHow {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mapValue {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dockerPanel {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(24px, 3vw, 30px);
+  border-radius: 26px;
+  background: var(--bg-raised);
+  box-shadow: inset 0 0 0 1px var(--line), 0 24px 60px -30px rgba(0, 0, 0, 0.5);
+}
+
+.dockerHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.dockerSource {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.dockerRows {
+  display: grid;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dockerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dockerName {
+  display: grid;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dockerName small {
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.dockerValue {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dockerKept {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.dockerCommand {
+  display: block;
+  margin-top: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: var(--mono);
+  font-size: 13.5px;
+}
+
+.dockerRows + .dockerCommand {
+  margin-top: 20px;
+}
+
+.dockerNote {
+  margin: 12px 0 0;
+  color: var(--text-3);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
 /* ---------- Comparison ---------- */
 
 .tableWrap {
@@ -1054,8 +1313,14 @@
   }
 
   .how,
-  .trustLayout {
+  .trustLayout,
+  .devIntro,
+  .devGrid {
     grid-template-columns: 1fr;
+  }
+
+  .devIntro {
+    gap: 40px;
   }
 
   .howStage {
@@ -1078,6 +1343,22 @@
 @media (max-width: 560px) {
   .realGrid {
     grid-template-columns: 1fr;
+  }
+
+  .mapRow {
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+
+  .mapHow {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    white-space: normal;
+  }
+
+  .mapValue {
+    grid-row: 1;
+    grid-column: 3;
   }
 
   .button {

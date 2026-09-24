@@ -17,7 +17,7 @@ export default async function OpenGraphImage() {
   const iconSrc = `data:image/png;base64,${icon.toString("base64")}`;
 
   return new ImageResponse(
-    <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", overflow: "hidden", background: "radial-gradient(ellipse 60% 70% at 78% 60%, rgba(110,91,234,.38), transparent 70%), #07070c", color: "#f5f5f7", fontFamily: "Arial, sans-serif" }}>
+    <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", overflow: "hidden", background: "radial-gradient(ellipse 60% 70% at 78% 60%, rgba(110,91,234,.38), transparent 70%), #212121", color: "#f5f5f7", fontFamily: "Arial, sans-serif" }}>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "64px 0 64px 72px", width: 560 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 30, fontWeight: 700 }}>
           <img src={iconSrc} width={52} height={52} style={{ borderRadius: 12 }} alt="" />

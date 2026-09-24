@@ -3,6 +3,7 @@ import { isProOnSale } from "./site";
 export const navItems = [
   { href: "#how-it-works", label: "How it works" },
   { href: "#safety", label: "Safety" },
+  { href: "#developer-data", label: "Caches & Docker" },
   { href: "#pricing", label: "Pricing" },
   { href: "#faq", label: "FAQ" },
 ] as const;
@@ -44,6 +45,10 @@ export const faqItems = [
   [
     "Does it work with Claude Code, Cursor and Codex worktrees?",
     "Yes. BranchSpace reads Git's own worktree list, so every checkout an agent creates appears by branch, with how long it has been idle and how much of it is rebuildable — wherever the agent put it.",
+  ],
+  [
+    "Can it clean npm, uv and Docker too?",
+    "Yes. Developer Data maps what tools keep outside your projects — package caches, Xcode data, AI models, agent logs, toolchains and Docker — and cleans each with the tool's own command, such as uv cache prune or docker builder prune, keeping what's in use first. Nothing runs while the tool is open. Docker containers and volumes are never removed.",
   ],
   [
     "Does BranchSpace delete source code?",

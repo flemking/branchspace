@@ -133,3 +133,36 @@ export const comparison = {
     ["Receipts and restore commands", true, false, false],
   ] as (readonly [string, boolean, boolean, boolean])[],
 } as const;
+
+/**
+ * Developer Data and Docker, measured on the founder's Mac with BranchSpace 0.11, 24 September 2026. The categories
+ * are what the map said could come back; the Docker rows are what Docker reported before cleaning; the free-space
+ * figures were read from macOS before and after that evening's cleanup. Your numbers will differ.
+ */
+export const developerData = {
+  total: 46.2,
+  categories: [
+    { label: "Docker", value: 16.98, how: "unused images and build cache", tone: "violet" },
+    { label: "Package caches", value: 9.83, how: "uv, npm, pnpm, Go, Cargo…", tone: "blue" },
+    { label: "AI agent data", value: 7.91, how: "old Codex and Claude sessions", tone: "teal" },
+    { label: "AI models", value: 5.51, how: "Hugging Face, Whisper, Ollama", tone: "amber" },
+    { label: "Toolchains", value: 3.28, how: "Node, Python and Rust versions", tone: "cyan" },
+    { label: "Test browsers", value: 2.28, how: "old Playwright revisions", tone: "gray" },
+  ],
+  docker: [
+    { label: "Unused images", detail: "64 of 98", value: "11.28 GB", removable: true },
+    { label: "Unused build cache", detail: "299 entries", value: "5.69 GB", removable: true },
+    { label: "Containers", detail: "43, 26 running", value: "Never removed", removable: false },
+    { label: "Volumes", detail: "66 · 3.26 GB", value: "Never removed", removable: false },
+  ],
+  freeBefore: 9,
+  freeAfter: 29,
+  proof: "Free space on our Mac, before and after one evening of cleaning uv’s cache and 52 unused Docker images.",
+  caption: "Measured on the founder's Mac with BranchSpace 0.11, September 2026. Your numbers will differ.",
+  principles: [
+    "Keeps what’s in use first",
+    "Waits while the tool is open",
+    "Each tool’s own command",
+    "A receipt for every run",
+  ],
+} as const;

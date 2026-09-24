@@ -1,8 +1,9 @@
-import { agentBranches, comparison, installNote, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
+import { agentBranches, comparison, developerData, installNote, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
 import { faqItems } from "../../content/product";
 import { checkoutURL, isProOnSale, productEditions, site } from "../../content/site";
 import CountUp from "./CountUp";
 import Reveal from "./Reveal";
+import SpaceMap from "./SpaceMap";
 import Tilt from "./Tilt";
 import styles from "./home.module.css";
 
@@ -15,6 +16,13 @@ const Check = () => (
 const Plus = () => (
   <svg className={styles.faqToggle} width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
     <path d="M9 3v12M3 9h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
+
+const Lock = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M5.5 7V5.2a2.5 2.5 0 015 0V7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 
@@ -159,6 +167,66 @@ export function RealNumbers() {
   );
 }
 
+export function DeveloperData() {
+  return (
+    <section className={styles.section} id="developer-data" aria-labelledby="devdata-title">
+      <div className={styles.shell}>
+        <div className={styles.devIntro}>
+          <Reveal>
+            <span className={styles.eyebrow}>Beyond your projects · New in 0.11</span>
+            <h2 className={styles.sectionTitle} id="devdata-title">Caches, models, Docker. The rest of your disk, explained.</h2>
+            <p className={styles.sectionLead}>
+              Package caches, Xcode data, AI models, agent logs and Docker images pile up outside every project. BranchSpace
+              measures what each could honestly give back, then cleans it with the tool’s own command, keeping what’s in use.
+            </p>
+          </Reveal>
+          <Reveal className={styles.proof} delay={0.1}>
+            <p className={styles.proofFigures} aria-label={`${developerData.freeBefore} GB free before, ${developerData.freeAfter} GB free after`}>
+              <span className={styles.proofBefore} aria-hidden="true">{developerData.freeBefore}<span className={styles.statUnit}>GB</span></span>
+              <svg className={styles.proofArrow} width="40" height="16" viewBox="0 0 40 16" fill="none" aria-hidden="true">
+                <path d="M1 8h36m0 0l-6-6m6 6l-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className={styles.proofAfter} aria-hidden="true"><CountUp value={developerData.freeAfter} /><span className={styles.statUnit}>GB free</span></span>
+            </p>
+            <p className={styles.proofNote}>{developerData.proof}</p>
+          </Reveal>
+        </div>
+
+        <div className={styles.devGrid}>
+          <Reveal>
+            <SpaceMap />
+          </Reveal>
+          <Reveal delay={0.08}>
+            <section className={styles.dockerPanel} aria-labelledby="docker-title">
+              <div className={styles.dockerHead}>
+                <h3 className={styles.panelLabel} id="docker-title">Docker</h3>
+                <span className={styles.dockerSource}>Figures from Docker itself</span>
+              </div>
+              <ul className={styles.dockerRows}>
+                {developerData.docker.map((row) => (
+                  <li className={styles.dockerRow} key={row.label}>
+                    <span className={styles.dockerName}>{row.label}<small>{row.detail}</small></span>
+                    {row.removable
+                      ? <span className={styles.dockerValue}>{row.value}</span>
+                      : <span className={styles.dockerKept}><Lock />{row.value}</span>}
+                  </li>
+                ))}
+              </ul>
+              <code className={styles.dockerCommand}>docker builder prune -f</code>
+              <p className={styles.dockerNote}>Only images no container uses and unused build cache. Containers and volumes hold your data, so they’re never touched, and Docker is never forced.</p>
+            </section>
+          </Reveal>
+        </div>
+
+        <ul className={styles.chips} aria-label="How Developer Data is cleaned">
+          {developerData.principles.map((item) => <li className={styles.chip} key={item}><Check />{item}</li>)}
+        </ul>
+        <p className={styles.caption}>{developerData.caption}</p>
+      </div>
+    </section>
+  );
+}
+
 export function Comparison() {
   const [first, ...others] = comparison.columns;
   return (
@@ -209,9 +277,11 @@ export function Pricing() {
     "Pick worktrees and clean them — no size limit",
     "Trash first, Put Back with ⌘Z, receipts",
     "Reinstall commands for every cleanup",
+    "Map every cache, model and Docker image",
   ];
   const pro = [
     "One-click Clean Up of every dormant worktree",
+    "Clean caches and Docker with each tool’s own command",
     "Unlimited folders, scanned together",
     "One-click Wake: reinstall with visible logs",
     "Merged-branch and agent-workspace detection",

@@ -7,6 +7,7 @@ import styles from "./home.module.css";
 const links = [
   ["How it works", "#how-it-works"],
   ["Safety", "#safety"],
+  ["Caches & Docker", "#developer-data"],
   ["Pricing", "#pricing"],
   ["FAQ", "#faq"],
 ] as const;
