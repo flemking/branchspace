@@ -562,21 +562,22 @@
 .howProgress {
   display: flex;
   justify-content: center;
-  gap: 8px;
   margin-top: 8px;
 }
 
+/* Every dot keeps a 44px box; the inactive ones are clipped to a centered 28px pill. Animating the clip instead of
+   the width means the neighbors never reflow while the active dot grows. */
 .howDot {
-  width: 28px;
+  width: 44px;
   height: 4px;
-  border-radius: 99px;
   background: var(--line-strong);
-  transition: background-color 0.4s ease, width 0.4s var(--ease);
+  clip-path: inset(0 8px round 99px);
+  transition: background-color 0.4s ease, clip-path 0.4s var(--ease);
 }
 
 .howDotActive {
-  width: 44px;
   background: var(--accent);
+  clip-path: inset(0 0 round 99px);
 }
 
 /* ---------- Trust ---------- */
