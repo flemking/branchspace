@@ -273,6 +273,8 @@ public struct ProjectScanner: Sendable {
         let generatedPaths = eligibleItems.map { path.appendingPathComponent($0.relativePath, isDirectory: true) }
         let generatedBytes = eligibleItems.reduce(UInt64(0)) { $0 + $1.bytes }
         var storageUncertainty: [StorageUncertainty] = measurement.allocatedSizeWasUnavailable ? [.allocatedSizeUnavailable] : []
+        // Some rebuildable files share blocks with APFS clones; the recoverable figure already leaves those out.
+        if measurement.generatedCloneSharedBytes > 0 { storageUncertainty.append(.apfsSharing) }
         if packageManager == .pnpm && measurement.hardLinkCount > 0 {
             storageUncertainty.append(.sharedPackageStore)
         }

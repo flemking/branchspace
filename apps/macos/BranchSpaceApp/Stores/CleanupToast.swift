@@ -26,7 +26,7 @@ struct CleanupToast: Identifiable, Equatable {
         let bytes = receipts.reduce(UInt64(0)) { $0 + $1.estimatedBytes }
         return CleanupToast(
             title: "Moved \(branchSpaceFormatBytes(bytes)) to the Trash",
-            subtitle: "Disk space returns when the Trash is emptied.",
+            subtitle: "The space comes back when you empty the Trash.",
             receipts: receipts,
             actions: [.putBack, .showInTrash]
         )

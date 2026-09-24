@@ -52,6 +52,8 @@ final class AppModel {
     var paywall: ProGate?
     /// A Wake on screen: reinstalling one worktree's dependencies.
     var wakeSession: WakeSession?
+    /// What cleanups moved to the Trash that's still there: disk space that returns only when the Trash is emptied.
+    private(set) var trashedBytes: UInt64 = 0
     /// Set while a one-click Clean Up's review is being prepared, so its review can be recognized.
     private var isPreparingOneClickReview = false
     /// The review a one-click Clean Up produced; running it uses up the free one-click.
@@ -322,6 +324,7 @@ final class AppModel {
         }
 
         await history.reloadReceipts()
+        await refreshDiskState()
 
         // The free one-click Clean Up counts once it has actually moved something.
         if reviewID != nil, reviewID == oneClickReviewID, outcome.receipts.contains(where: { !$0.paths.isEmpty }) {
@@ -408,6 +411,7 @@ final class AppModel {
                 }
             }
             await self.history.reloadReceipts()
+            await self.refreshDiskState()
             if outcome.restored > 0 {
                 self.scan()
             }
@@ -426,6 +430,20 @@ final class AppModel {
                 self.toast = CleanupToast.message("These folders are no longer in the Trash.")
             }
         }
+    }
+
+    /// Re-reads how much cleaned-up data still sits in the Trash, and the disk's free space. Called after cleanups and
+    /// Put Backs, and whenever BranchSpace becomes active, since the Trash is usually emptied from Finder.
+    func refreshDiskState() async {
+        scanner.refreshVolumeStorage()
+        let receipts = history.receipts.filter { $0.status != .reverted }
+        let bytes = await Task.detached(priority: .utility) { TrashedData.bytesStillInTrash(receipts) }.value
+        if bytes != trashedBytes { trashedBytes = bytes }
+    }
+
+    /// Opens the Trash in Finder, where it can be emptied.
+    func openTrash() {
+        workspace.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true))
     }
 
     func copyWakeCommand(for receipt: CleanupReceipt) {
@@ -579,6 +597,25 @@ final class AppModel {
                 ? "No safe generated data found."
                 : "Review the proposed cleanup before continuing."
         }
+    }
+}
+
+/// Cleaned-up data still in the Trash, from the receipts. The Trash's contents can't be listed without Full Disk Access,
+/// but each receipt knows exactly where its folders went, and looking those up is allowed.
+enum TrashedData {
+    nonisolated static func bytesStillInTrash(_ receipts: [CleanupReceipt], exists: (String) -> Bool = TrashedData.exists) -> UInt64 {
+        receipts.reduce(0) { total, receipt in
+            let trashPaths = receipt.results.compactMap { result -> String? in
+                if case .trashed(let path, _, _) = result.outcome { return path }
+                return nil
+            }
+            return trashPaths.contains(where: exists) ? total + receipt.estimatedBytes : total
+        }
+    }
+
+    nonisolated static func exists(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0
     }
 }
 

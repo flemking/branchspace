@@ -140,6 +140,18 @@ private struct VolumeFooter: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
+                    if model.trashedBytes > 0 {
+                        // Cleanups go to the Trash; the space only comes back once it's emptied.
+                        Button {
+                            model.openTrash()
+                        } label: {
+                            Label("\(branchSpaceFormatBytes(model.trashedBytes)) in the Trash", systemImage: "trash")
+                                .font(.caption)
+                                .monospacedDigit()
+                        }
+                        .buttonStyle(.link)
+                        .help("Disk space from cleanups returns when you empty the Trash. Click to open it in Finder.")
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 .bsAnimation(BSMotion.hero, value: storage.availableBytes)
@@ -152,5 +164,10 @@ private struct VolumeFooter: View {
         .padding(.horizontal, BSSpacing.l)
         .padding(.vertical, BSSpacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task { await model.refreshDiskState() }
+        // The Trash is usually emptied in Finder: re-check when BranchSpace comes back to the front.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.refreshDiskState() }
+        }
     }
 }

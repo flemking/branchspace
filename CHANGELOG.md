@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.2
+
+- **Honest numbers for cloned files.** Some tools — Bun, `cp -c`, Finder duplicates — share disk blocks between copies (APFS clones). Removing one of those copies frees nothing, so BranchSpace no longer counts them as recoverable, and says so on the worktree.
+- **See what's waiting in the Trash.** Cleanups go to the Trash, and the space only comes back once it's emptied. The sidebar now shows how much is still there, with a click to open the Trash in Finder, and updates when you come back to BranchSpace.
+
 ## 0.9.1
 
 - **Automatic updates.** BranchSpace now keeps itself up to date: it checks for new versions (after asking you once), and every update is verified before it installs. Or choose BranchSpace → Check for Updates….

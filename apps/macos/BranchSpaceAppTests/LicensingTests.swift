@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import SafetyEngine
+import BranchSpaceModels
 @testable import BranchSpaceApp
 
 // MARK: - Fakes
@@ -384,5 +385,39 @@ struct WakeSessionTests {
             return
         }
         #expect(reason.contains("isn't installed"))
+    }
+}
+
+// MARK: - Trash
+
+@Suite("Cleaned-up data in the Trash")
+struct TrashedDataTests {
+    private func receipt(_ id: String, bytes: UInt64, trashPaths: [String], status: CleanupStatus = .completed) -> CleanupReceipt {
+        CleanupReceipt(
+            id: id, projectID: "p-\(id)", mode: .trash, createdAt: Date(), paths: trashPaths, estimatedBytes: bytes,
+            status: status, wakeCommand: nil,
+            results: trashPaths.map { CandidateResult(path: "/project/\($0)", outcome: .trashed(trashPath: $0, device: nil, inode: nil)) }
+        )
+    }
+
+    @Test("counts a cleanup while any of its folders is still in the Trash, and stops once it's emptied")
+    func tally() {
+        let receipts = [
+            receipt("a", bytes: 2_000, trashPaths: ["/Trash/node_modules 1", "/Trash/.next 1"]),
+            receipt("b", bytes: 500, trashPaths: ["/Trash/dist 2"]),
+        ]
+        #expect(TrashedData.bytesStillInTrash(receipts, exists: { _ in true }) == 2_500)
+        #expect(TrashedData.bytesStillInTrash(receipts, exists: { $0 == "/Trash/.next 1" }) == 2_000)
+        #expect(TrashedData.bytesStillInTrash(receipts, exists: { _ in false }) == 0, "an emptied Trash holds nothing")
+    }
+
+    @Test("a real file is found and a missing one isn't")
+    func existence() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let file = folder.url.appendingPathComponent("node_modules 3")
+        try Data("x".utf8).write(to: file)
+        #expect(TrashedData.exists(file.path))
+        #expect(!TrashedData.exists(folder.url.appendingPathComponent("gone").path))
     }
 }
