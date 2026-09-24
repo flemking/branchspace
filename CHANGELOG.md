@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.9.3
+
+- **Agent worktrees, found for you.** BranchSpace now scans the folders where AI agents keep their worktrees — Codex, Cursor, Windsurf and Conductor — as soon as they exist, and names them after the agent. Remove one and it stays removed.
+- **Clearer names for agent runs.** Worktrees an agent checked out without a branch show as "Codex · 6362" instead of "HEAD".
+- **Reviews promise only what you'll get back.** The review, its button and the confirmation now show what moving each folder actually frees — the same figure as the Overview — even for dependencies cloned from a package manager's store.
+- **An accurate Trash total.** The sidebar's "in the Trash" figure only counts folders that are really still there, even when the Trash reuses a name like node_modules.
+
 ## 0.9.2
 
 - **Honest numbers for cloned files.** Some tools — Bun, `cp -c`, Finder duplicates — share disk blocks between copies (APFS clones). Removing one of those copies frees nothing, so BranchSpace no longer counts them as recoverable, and says so on the worktree.
