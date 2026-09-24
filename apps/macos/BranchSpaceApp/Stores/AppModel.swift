@@ -54,6 +54,11 @@ final class AppModel {
     var wakeSession: WakeSession?
     /// What cleanups moved to the Trash that's still there: disk space that returns only when the Trash is emptied.
     private(set) var trashedBytes: UInt64 = 0
+    /// Agent worktree folders that exist on this Mac (`~/.codex/worktrees`…), re-read when the app becomes active.
+    private(set) var detectedAgentLocations: [URL] = AgentWorktrees.existing()
+    /// Agent folders the user stopped scanning; Pro never adds them back on its own.
+    private var dismissedAgentLocations: Set<String> = Set(UserDefaults.standard.stringArray(forKey: AppModel.dismissedAgentKey) ?? [])
+    private static let dismissedAgentKey = "BranchSpace.dismissedAgentLocations"
     /// Set while a one-click Clean Up's review is being prepared, so its review can be recognized.
     private var isPreparingOneClickReview = false
     /// The review a one-click Clean Up produced; running it uses up the free one-click.
@@ -132,9 +137,48 @@ final class AppModel {
             if let status = cachedResultsStatus() { statusMessage = status }
             presenter.publishBoundary()
         }
+        // Pro picks up agent worktree folders by itself; adding them starts the scan that covers everything.
+        if addAgentLocationsIfNeeded() { return }
         if settings.scanOnLaunch, !scanner.isScanning {
             scan()
         }
+    }
+
+    // MARK: - Agent worktrees
+
+    /// Detected agent folders that no location covers yet and the user hasn't dismissed.
+    var uncoveredAgentLocations: [URL] {
+        detectedAgentLocations.filter { agent in
+            !dismissedAgentLocations.contains(LocationSet.canonical(agent).path)
+                && !locations.contains { LocationSet.path($0, contains: agent) }
+        }
+    }
+
+    /// What Free users see instead: the agent folders Pro would scan, as locked suggestions.
+    var agentLocationSuggestions: [URL] { isPro || root == nil ? [] : uncoveredAgentLocations }
+
+    /// With Pro, adds the agent worktree folders that exist and aren't scanned yet. Returns whether that started a scan.
+    @discardableResult
+    func addAgentLocationsIfNeeded() -> Bool {
+        guard isPro, root != nil, !cleanup.isExecuting else { return false }
+        let additions = uncoveredAgentLocations
+        guard !additions.isEmpty else { return false }
+        scanner.addLocations(additions)
+        let names = additions.map { AgentWorktrees.displayName(for: $0) }.joined(separator: " and ")
+        toast = CleanupToast.message("Now scanning \(names) worktrees too.")
+        return true
+    }
+
+    /// Stops suggesting (and, with Pro, auto-adding) an agent folder.
+    func dismissAgentLocation(_ url: URL) {
+        dismissedAgentLocations.insert(LocationSet.canonical(url).path)
+        UserDefaults.standard.set(Array(dismissedAgentLocations), forKey: Self.dismissedAgentKey)
+    }
+
+    /// Re-reads which agent folders exist (an agent may have created one since launch).
+    func refreshAgentLocations() {
+        let fresh = AgentWorktrees.existing()
+        if fresh != detectedAgentLocations { detectedAgentLocations = fresh }
     }
 
     // MARK: - View-facing state
@@ -206,6 +250,7 @@ final class AppModel {
     private func editionChanged() {
         let before = scanner.scannedLocations
         applyEdition()
+        if addAgentLocationsIfNeeded() { return }
         if scanner.scannedLocations != before, root != nil, !isScanning { scan() }
     }
 
@@ -250,8 +295,11 @@ final class AppModel {
         scanner.addLocations(folders)
     }
 
-    /// Stops scanning `url` and rescans the rest.
+    /// Stops scanning `url` and rescans the rest. An agent folder removed here stays removed.
     func removeLocation(_ url: URL) {
+        if AgentWorktrees.agent(for: url) != nil, detectedAgentLocations.contains(where: { LocationSet.canonical($0) == LocationSet.canonical(url) }) {
+            dismissAgentLocation(url)
+        }
         scanner.removeLocation(url)
     }
 
@@ -530,6 +578,8 @@ final class AppModel {
             }
             isScanningBroadRoot = false
             pruneWorktreeSelection(keeping: result.projects)
+            // Once a folder has been scanned (first run included), Pro adds agent folders; covered ones add nothing.
+            Task { @MainActor [weak self] in self?.addAgentLocationsIfNeeded() }
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
                     ? "No projects found in \(root.lastPathComponent). Choose a focused repository folder to scan."
@@ -601,21 +651,28 @@ final class AppModel {
 }
 
 /// Cleaned-up data still in the Trash, from the receipts. The Trash's contents can't be listed without Full Disk Access,
-/// but each receipt knows exactly where its folders went, and looking those up is allowed.
+/// but each receipt knows exactly where its folders went, and looking those up is allowed. Trash names repeat once the
+/// Trash is emptied (a new `node_modules` lands where an old one was), so an item only counts when it is the very same
+/// file: same device and inode, as Put Back requires.
 enum TrashedData {
-    nonisolated static func bytesStillInTrash(_ receipts: [CleanupReceipt], exists: (String) -> Bool = TrashedData.exists) -> UInt64 {
+    struct Item: Equatable { let path: String; let device: Int64?; let inode: UInt64? }
+
+    nonisolated static func bytesStillInTrash(_ receipts: [CleanupReceipt], isPresent: (Item) -> Bool = TrashedData.isPresent) -> UInt64 {
         receipts.reduce(0) { total, receipt in
-            let trashPaths = receipt.results.compactMap { result -> String? in
-                if case .trashed(let path, _, _) = result.outcome { return path }
+            let items = receipt.results.compactMap { result -> Item? in
+                if case .trashed(let path, let device, let inode) = result.outcome { return Item(path: path, device: device, inode: inode) }
                 return nil
             }
-            return trashPaths.contains(where: exists) ? total + receipt.estimatedBytes : total
+            return items.contains(where: isPresent) ? total + receipt.estimatedBytes : total
         }
     }
 
-    nonisolated static func exists(_ path: String) -> Bool {
+    /// Whether the trashed item is still there and still the same file. Without a recorded identity it can't be
+    /// confirmed, so it doesn't count.
+    nonisolated static func isPresent(_ item: Item) -> Bool {
+        guard let device = item.device, let inode = item.inode else { return false }
         var info = stat()
-        return lstat(path, &info) == 0
+        return lstat(item.path, &info) == 0 && Int64(info.st_dev) == device && UInt64(info.st_ino) == inode
     }
 }
 

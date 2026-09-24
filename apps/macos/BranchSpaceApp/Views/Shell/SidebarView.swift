@@ -29,6 +29,10 @@ struct SidebarView: View {
                 ForEach(model.locations, id: \.self) { location in
                     LocationRow(location: location, canRemove: model.locations.count > 1, isLocked: locked.contains(location))
                 }
+                // Free: agent worktree folders found on this Mac, which Pro scans automatically.
+                ForEach(model.agentLocationSuggestions, id: \.self) { folder in
+                    AgentSuggestionRow(folder: folder)
+                }
                 Button {
                     model.chooseAdditionalLocations()
                 } label: {
@@ -88,15 +92,16 @@ private struct LocationRow: View {
     var isLocked = false
 
     var body: some View {
+        let isAgent = AgentWorktrees.agent(for: location) != nil
         Label {
             HStack(spacing: BSSpacing.xs) {
-                Text(location.lastPathComponent)
+                Text(AgentWorktrees.displayName(for: location))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if isLocked { ProBadge() }
             }
         } icon: {
-            Image(systemName: isLocked ? "lock" : "folder")
+            Image(systemName: isLocked ? "lock" : isAgent ? "cpu" : "folder")
         }
         .foregroundStyle(isLocked ? .secondary : .primary)
         .help(isLocked ? "Not scanned — Free scans one folder. Pro scans them all." : branchSpaceCompactPath(location))
@@ -111,6 +116,30 @@ private struct LocationRow: View {
             Button("Add Folder…") { model.chooseAdditionalLocations() }
             Button("Stop Scanning This Folder") { model.removeLocation(location) }
                 .disabled(!canRemove || model.isScanning)
+        }
+    }
+}
+
+/// An agent worktree folder found on this Mac that Free doesn't scan: a click shows what Pro adds.
+private struct AgentSuggestionRow: View {
+    @Environment(AppModel.self) private var model
+    let folder: URL
+
+    var body: some View {
+        Label {
+            HStack(spacing: BSSpacing.xs) {
+                Text(AgentWorktrees.displayName(for: folder))
+                    .lineLimit(1)
+                ProBadge()
+            }
+        } icon: {
+            Image(systemName: "cpu")
+        }
+        .foregroundStyle(.secondary)
+        .help("\(AgentWorktrees.displayName(for: folder)) keeps worktrees in \(branchSpaceCompactPath(folder)). BranchSpace Pro scans agent folders automatically.")
+        .onTapGesture { model.paywall = .locations }
+        .contextMenu {
+            Button("Don't Suggest This Folder") { model.dismissAgentLocation(folder) }
         }
     }
 }
@@ -168,6 +197,8 @@ private struct VolumeFooter: View {
         // The Trash is usually emptied in Finder: re-check when BranchSpace comes back to the front.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refreshDiskState() }
+            model.refreshAgentLocations()
+            model.addAgentLocationsIfNeeded()
         }
     }
 }

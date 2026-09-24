@@ -43,7 +43,7 @@ private struct ProjectInspector: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: BSSpacing.s) {
-                    Text(project.branchName)
+                    Text(AgentWorktrees.branchLabel(for: project))
                         .font(.title3.weight(.semibold))
                         .bsRounded()
                         .lineLimit(2)

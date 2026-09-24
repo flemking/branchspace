@@ -392,32 +392,81 @@ struct WakeSessionTests {
 
 @Suite("Cleaned-up data in the Trash")
 struct TrashedDataTests {
-    private func receipt(_ id: String, bytes: UInt64, trashPaths: [String], status: CleanupStatus = .completed) -> CleanupReceipt {
+    private func receipt(_ id: String, bytes: UInt64, items: [(String, UInt64)]) -> CleanupReceipt {
         CleanupReceipt(
-            id: id, projectID: "p-\(id)", mode: .trash, createdAt: Date(), paths: trashPaths, estimatedBytes: bytes,
-            status: status, wakeCommand: nil,
-            results: trashPaths.map { CandidateResult(path: "/project/\($0)", outcome: .trashed(trashPath: $0, device: nil, inode: nil)) }
+            id: id, projectID: "p-\(id)", mode: .trash, createdAt: Date(), paths: items.map(\.0), estimatedBytes: bytes,
+            status: .completed, wakeCommand: nil,
+            results: items.map { CandidateResult(path: "/project/\($0.0)", outcome: .trashed(trashPath: $0.0, device: 1, inode: $0.1)) }
         )
     }
 
     @Test("counts a cleanup while any of its folders is still in the Trash, and stops once it's emptied")
     func tally() {
         let receipts = [
-            receipt("a", bytes: 2_000, trashPaths: ["/Trash/node_modules 1", "/Trash/.next 1"]),
-            receipt("b", bytes: 500, trashPaths: ["/Trash/dist 2"]),
+            receipt("a", bytes: 2_000, items: [("/Trash/node_modules 1", 10), ("/Trash/.next 1", 11)]),
+            receipt("b", bytes: 500, items: [("/Trash/dist 2", 12)]),
         ]
-        #expect(TrashedData.bytesStillInTrash(receipts, exists: { _ in true }) == 2_500)
-        #expect(TrashedData.bytesStillInTrash(receipts, exists: { $0 == "/Trash/.next 1" }) == 2_000)
-        #expect(TrashedData.bytesStillInTrash(receipts, exists: { _ in false }) == 0, "an emptied Trash holds nothing")
+        #expect(TrashedData.bytesStillInTrash(receipts, isPresent: { _ in true }) == 2_500)
+        #expect(TrashedData.bytesStillInTrash(receipts, isPresent: { $0.path == "/Trash/.next 1" }) == 2_000)
+        #expect(TrashedData.bytesStillInTrash(receipts, isPresent: { _ in false }) == 0, "an emptied Trash holds nothing")
     }
 
-    @Test("a real file is found and a missing one isn't")
-    func existence() throws {
+    @Test("a reused Trash name doesn't bring back an old cleanup: only the same file counts")
+    func identity() throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
-        let file = folder.url.appendingPathComponent("node_modules 3")
-        try Data("x".utf8).write(to: file)
-        #expect(TrashedData.exists(file.path))
-        #expect(!TrashedData.exists(folder.url.appendingPathComponent("gone").path))
+        let path = folder.url.appendingPathComponent("node_modules").path
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
+        var info = stat()
+        #expect(lstat(path, &info) == 0)
+        let same = TrashedData.Item(path: path, device: Int64(info.st_dev), inode: UInt64(info.st_ino))
+        let older = TrashedData.Item(path: path, device: Int64(info.st_dev), inode: UInt64(info.st_ino) &+ 1)
+        #expect(TrashedData.isPresent(same))
+        #expect(!TrashedData.isPresent(older), "same name, different file: an earlier cleanup that was emptied")
+        #expect(!TrashedData.isPresent(TrashedData.Item(path: path, device: nil, inode: nil)), "unconfirmed identity doesn't count")
+    }
+}
+
+// MARK: - Agent worktree folders
+
+@Suite("Agent worktree folders")
+struct AgentWorktreesTests {
+    private func project(at path: URL, branch: String) -> ProjectRecord {
+        ProjectRecord(
+            id: path.path, repositoryName: path.lastPathComponent, branchName: branch, path: path,
+            packageManager: .pnpm, lastSourceActivity: Date(), state: .dormant, totalBytes: 0, reclaimableBytes: 0
+        )
+    }
+
+    @Test("only agent folders that exist are detected")
+    func detection() throws {
+        let home = try TemporaryFolder("agent-home")
+        defer { home.remove() }
+        _ = try home.child(".codex/worktrees")
+        _ = try home.child(".windsurf/worktrees")
+        try Data().write(to: home.url.appendingPathComponent(".cursor"))   // a file, not the folder
+
+        let found = AgentWorktrees.existing(in: home.url).map { $0.path.replacingOccurrences(of: home.url.path + "/", with: "") }
+        #expect(found.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) } == [".codex/worktrees", ".windsurf/worktrees"])
+    }
+
+    @Test("an agent folder is named after its agent; ordinary folders keep their name")
+    func names() {
+        let home = URL(fileURLWithPath: "/Users/ada", isDirectory: true)
+        #expect(AgentWorktrees.displayName(for: home.appendingPathComponent(".codex/worktrees"), home: home) == "Codex")
+        #expect(AgentWorktrees.displayName(for: home.appendingPathComponent("Developer"), home: home) == "Developer")
+        #expect(AgentWorktrees.agent(for: home.appendingPathComponent(".codex/worktrees/6362/app"), home: home)?.agent == "Codex")
+        #expect(AgentWorktrees.agent(for: home.appendingPathComponent(".codex-backup/worktrees"), home: home) == nil, "no prefix matches")
+    }
+
+    @Test("a detached HEAD says which agent run it is, instead of \"HEAD\"")
+    func branchLabels() {
+        let home = URL(fileURLWithPath: "/Users/ada", isDirectory: true)
+        let run = project(at: home.appendingPathComponent(".codex/worktrees/6362/webxify-whatsapp-platform"), branch: "HEAD")
+        #expect(AgentWorktrees.branchLabel(for: run, home: home) == "Codex · 6362")
+        let elsewhere = project(at: home.appendingPathComponent("Developer/app"), branch: "HEAD")
+        #expect(AgentWorktrees.branchLabel(for: elsewhere, home: home) == "Detached HEAD")
+        let named = project(at: home.appendingPathComponent(".windsurf/worktrees/x/y"), branch: "cascade/fix")
+        #expect(AgentWorktrees.branchLabel(for: named, home: home) == "cascade/fix")
     }
 }

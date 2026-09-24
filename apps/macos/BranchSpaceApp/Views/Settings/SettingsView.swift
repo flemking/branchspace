@@ -98,7 +98,9 @@ private struct LocationSettingsRow: View {
     var body: some View {
         HStack(spacing: BSSpacing.s) {
             Image(systemName: isLocked ? "lock" : "folder").foregroundStyle(.secondary)
-            Text(branchSpaceCompactPath(location))
+            Text(AgentWorktrees.agent(for: location) != nil
+                ? "\(AgentWorktrees.displayName(for: location)) — \(branchSpaceCompactPath(location))"
+                : branchSpaceCompactPath(location))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)

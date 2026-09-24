@@ -32,7 +32,7 @@ struct WorktreeRow: Identifiable, Equatable {
 
     init(project: ProjectRecord, groupID: String, usage: ProjectUsage?) {
         id = project.id
-        branchName = project.branchName
+        branchName = AgentWorktrees.branchLabel(for: project)
         repositoryName = project.repositoryName
         self.groupID = groupID
         path = project.path
@@ -47,7 +47,7 @@ struct WorktreeRow: Identifiable, Equatable {
         gitBadge = project.gitState.rowBadge(isGitWorktree: project.isGitWorktree)
         usageBadge = usage?.rowBadge
         wakeCommand = (try? WakeCommandBuilder().make(for: project.packageManager, workingDirectory: project.path))?.displayCommand
-        searchKey = [project.repositoryName, project.branchName, project.path.path].joined(separator: "\n").lowercased()
+        searchKey = [project.repositoryName, branchName, project.path.path].joined(separator: "\n").lowercased()
     }
 
     static func rank(of state: ProjectState) -> Int {

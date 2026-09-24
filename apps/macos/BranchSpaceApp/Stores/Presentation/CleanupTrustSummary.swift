@@ -155,7 +155,7 @@ struct CleanupTrustSummary: Equatable {
     }
 
     static func title(for project: ProjectRecord) -> String {
-        "\(project.repositoryName) · \(project.branchName)"
+        "\(project.repositoryName) · \(AgentWorktrees.branchLabel(for: project))"
     }
 
     /// The candidate's path relative to its project ("node_modules", "apps/web/.next"), or its last component when

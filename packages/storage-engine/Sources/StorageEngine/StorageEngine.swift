@@ -169,6 +169,32 @@ public struct StorageMeasurer: Sendable {
         }
     }
 
+    /// What moving `root` away would actually free: each file's allocated size less the blocks it shares with APFS
+    /// clones elsewhere, hard links counted once. This is the number a cleanup review should promise — a folder of
+    /// clones (Bun, pnpm on APFS, `cp -c`) can be large and still free almost nothing.
+    public func freeableBytes(root: URL, isCancelled: @Sendable () -> Bool = { false }) throws -> UInt64 {
+        ThreadDiagnostics.assertOffMain("StorageMeasurer.freeableBytes")
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileAllocatedSizeKey, .totalFileAllocatedSizeKey, .fileResourceIdentifierKey]
+        let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: []) { _, _ in true }
+        var seen = Set<String>()
+        var total: UInt64 = 0
+        while let item = enumerator?.nextObject() as? URL {
+            if isCancelled() { throw CancellationError() }
+            guard let values = try? item.resourceValues(forKeys: keys) else { continue }
+            if values.isSymbolicLink == true {
+                if values.isDirectory == true { enumerator?.skipDescendants() }
+                continue
+            }
+            guard values.isDirectory != true else { continue }
+            if let identifier = values.fileResourceIdentifier {
+                guard seen.insert(String(describing: identifier)).inserted else { continue }
+            }
+            let allocated = UInt64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+            total += min(allocated, Self.privateSize(of: item) ?? allocated)
+        }
+        return total
+    }
+
     /// True for `.git` in any case: on a case-insensitive volume `.GIT` is a working repository too.
     static func isGitMetadataName(_ name: String) -> Bool {
         name.lowercased() == ".git"
