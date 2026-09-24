@@ -82,6 +82,8 @@ final class AppModel {
     let license: LicenseStore
     /// Developer data outside projects: package caches, Xcode, containers, toolchains, AI models, memory on disk.
     let developerData = DeveloperDataController()
+    /// Docker's images, build cache, containers and volumes.
+    let docker = DockerController()
     /// True while BranchSpace's own items are being deleted from the Trash.
     private(set) var isEmptyingTrash = false
     /// A Developer Data cleanup on screen: reviewing, running or finished.
@@ -519,17 +521,28 @@ final class AppModel {
 
     /// Opens the review for cleaning a Developer Data target with its own commands (Pro).
     func cleanDeveloperData(_ measurement: DevDataMeasurement, level: DevDataCleanLevel) {
+        guard let plan = DevDataCleaningPlan.target(measurement, level: level) else { return }
+        reviewDeveloperDataCleanup(plan)
+    }
+
+    /// Opens the review for a Developer Data cleanup plan (Pro). Afterwards the map, Docker, receipts and the disk
+    /// figure refresh.
+    func reviewDeveloperDataCleanup(_ plan: DevDataCleaningPlan) {
         guard requirePro(.devData) else { return }
         guard devDataCleaning?.isRunning != true else { return }
-        devDataCleaning = DevDataCleaningSession(measurement: measurement, level: level, history: history) { [weak self] session in
+        devDataCleaning = DevDataCleaningSession(plan: plan, history: history) { [weak self] session in
             guard let self else { return }
-            self.developerData.remeasure(session.target.id)
+            if let target = session.plan.remeasureTargetID { self.developerData.remeasure(target) }
+            if session.plan.isDocker {
+                self.docker.refresh()
+                self.developerData.remeasureDocker()
+            }
             Task { @MainActor in
                 await self.history.reloadReceipts()
                 await self.refreshDiskState()
             }
             if case .finished(let freed) = session.state {
-                AccessibilityNotification.Announcement("Freed \(branchSpaceFormatBytes(freed)) from \(session.target.name).").post()
+                AccessibilityNotification.Announcement("Freed \(branchSpaceFormatBytes(freed)) from \(session.plan.name).").post()
             }
         }
     }

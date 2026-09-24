@@ -8,25 +8,50 @@ public struct DockerUsage: Equatable, Sendable {
     public let containersReclaimable: UInt64
     public let volumesReclaimable: UInt64
 
+    /// Everything inside Docker's virtual disk: images, containers, volumes and build cache.
+    public let totalBytes: UInt64
+
     /// What BranchSpace's Docker cleaning can give back at most: unused images and build cache.
     public var cleanableBytes: UInt64 { imagesReclaimable + buildCacheReclaimable }
+
+    public init(imagesReclaimable: UInt64, buildCacheReclaimable: UInt64, containersReclaimable: UInt64, volumesReclaimable: UInt64, totalBytes: UInt64 = 0) {
+        self.imagesReclaimable = imagesReclaimable
+        self.buildCacheReclaimable = buildCacheReclaimable
+        self.containersReclaimable = containersReclaimable
+        self.volumesReclaimable = volumesReclaimable
+        self.totalBytes = totalBytes
+    }
+
+    /// The same figures the Docker section shows, so the map and the section agree.
+    public init(inventory: DockerInventory) {
+        self.init(
+            imagesReclaimable: inventory.unusedImageBytes,
+            buildCacheReclaimable: inventory.buildCache.reclaimableBytes,
+            containersReclaimable: 0,
+            volumesReclaimable: inventory.volumes.filter { !$0.isInUse }.reduce(0) { $0 + $1.sizeBytes },
+            totalBytes: inventory.totalBytes
+        )
+    }
 
     /// Reads `docker system df --format '{{json .}}'` output (one JSON object per line).
     public static func parse(_ output: String) -> DockerUsage? {
         var values: [String: UInt64] = [:]
+        var total: UInt64 = 0
         for line in output.split(separator: "\n") {
             guard let data = line.data(using: .utf8),
                   let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let type = object["Type"] as? String,
                   let reclaimable = object["Reclaimable"] as? String else { continue }
             values[type] = DockerSize.bytes(reclaimable)
+            total += DockerSize.bytes(object["Size"] as? String ?? "")
         }
         guard !values.isEmpty else { return nil }
         return DockerUsage(
             imagesReclaimable: values["Images"] ?? 0,
             buildCacheReclaimable: values["Build Cache"] ?? 0,
             containersReclaimable: values["Containers"] ?? 0,
-            volumesReclaimable: values["Local Volumes"] ?? 0
+            volumesReclaimable: values["Local Volumes"] ?? 0,
+            totalBytes: total
         )
     }
 
@@ -118,6 +143,16 @@ public struct DevDataCleaner: Sendable {
         guardian.check(names: target.inUseProcesses, paths: locations).blockingReason
     }
 
+    /// How to tell what a cleanup freed.
+    public enum FreedMeasure: Sendable {
+        /// Measure the target's folders before (unless given) and after.
+        case measure(DevDataTarget, locations: [URL], before: UInt64?)
+        /// Docker prints what each prune reclaimed.
+        case dockerReported
+        /// `docker image rm`: the unique size of each image it deleted.
+        case dockerImages([DockerInventory.Image])
+    }
+
     /// Runs the level's commands in order, stopping at the first failure. `bytesBefore` can come from a fresh scan to
     /// save a walk; it's measured when nil.
     public func runCommands(
@@ -128,17 +163,31 @@ public struct DevDataCleaner: Sendable {
         onOutput: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws(Refusal) -> DevDataCommandOutcome {
         guard let commands = target.cleaning.commands(for: level) else { throw .noCommands }
-        if let reason = blockingReason(for: target, locations: locations) { throw .inUse(reason) }
+        return try await run(
+            commands,
+            guardNames: target.inUseProcesses,
+            guardPaths: locations,
+            freed: target.probe == .docker ? .dockerReported : .measure(target, locations: locations, before: bytesBefore),
+            onOutput: onOutput
+        )
+    }
 
-        let measure = self.measure
-        let isDocker = target.probe == .docker
-        let before: UInt64
-        if isDocker {
-            before = 0
-        } else if let bytesBefore {
-            before = bytesBefore
-        } else {
-            before = await Task.detached { measure(target, locations) }.value
+    /// Runs reviewed commands in order after the in-use check, stopping at the first failure, and measures what
+    /// actually came back.
+    public func run(
+        _ commands: [ToolCommand],
+        guardNames: [String],
+        guardPaths: [URL],
+        freed measure: FreedMeasure,
+        onOutput: @escaping @Sendable (String) -> Void = { _ in }
+    ) async throws(Refusal) -> DevDataCommandOutcome {
+        guard !commands.isEmpty else { throw .noCommands }
+        if let reason = guardian.check(names: guardNames, paths: guardPaths).blockingReason { throw .inUse(reason) }
+
+        let measureFolders = self.measure
+        var before: UInt64 = 0
+        if case .measure(let target, let locations, let given) = measure {
+            if let given { before = given } else { before = await Task.detached { measureFolders(target, locations) }.value }
         }
         var results: [ToolCommandResult] = []
         for command in commands {
@@ -148,11 +197,14 @@ public struct DevDataCleaner: Sendable {
             if !result.succeeded { break }
         }
         let freed: UInt64
-        if isDocker {
-            freed = results.reduce(0) { $0 + DockerSize.reclaimed(in: $1.output) }
-        } else {
-            let after = await Task.detached { measure(target, locations) }.value
+        switch measure {
+        case .measure(let target, let locations, _):
+            let after = await Task.detached { measureFolders(target, locations) }.value
             freed = before > after ? before - after : 0
+        case .dockerReported:
+            freed = results.reduce(0) { $0 + DockerSize.reclaimed(in: $1.output) }
+        case .dockerImages(let images):
+            freed = DockerInventory.freed(by: results.map(\.output).joined(separator: "\n"), images: images)
         }
         return DevDataCommandOutcome(commands: commands, results: results, freedBytes: freed)
     }

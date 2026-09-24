@@ -28,30 +28,34 @@ struct DevDataCleanSheet: View {
     // MARK: Review
 
     private func review(blockingReason: String?) -> some View {
-        let target = session.target
+        let plan = session.plan
         return VStack(spacing: 0) {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: BSSpacing.xs) {
-                        Text("\(session.level.title): \(target.name)")
+                        Text(plan.title)
                             .font(.title2.weight(.semibold))
                             .bsRounded()
-                        Text(target.probe == .docker
-                             ? "Up to \(branchSpaceFormatBytes(session.measurement.freeableBytes)) could come back."
-                             : "Up to \(branchSpaceFormatBytes(session.measurement.freeableBytes)) could come back — what the tool keeps stays.")
+                        Text(plan.isDocker
+                             ? "Up to \(branchSpaceFormatBytes(plan.estimatedBytes)) could come back."
+                             : "Up to \(branchSpaceFormatBytes(plan.estimatedBytes)) could come back — what the tool keeps stays.")
                             .foregroundStyle(.secondary)
                     }
                 }
                 TrustSection(question: .whatChanges) {
-                    ForEach(session.commands, id: \.display) { command in
-                        CommandField(command: command.display)
+                    ForEach(plan.commands, id: \.display) { command in
+                        CommandField(command: Self.shortened(command), onCopy: {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(command.display, forType: .string)
+                        })
                     }
-                    Label("Permanent: it downloads again when a project needs it.", systemImage: "arrow.down.circle")
+                    Label(plan.isDocker ? "Permanent: pull or rebuild an image to get it back." : "Permanent: it downloads again when a project needs it.",
+                          systemImage: "arrow.down.circle")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 TrustSection(question: .whySafe) {
-                    EvidenceRow(evidence: SafetyEvidence(kind: .good, text: target.whySafe))
+                    EvidenceRow(evidence: SafetyEvidence(kind: .good, text: plan.whySafe))
                     if let blockingReason {
                         EvidenceRow(evidence: SafetyEvidence(kind: .warning, text: blockingReason))
                     } else {
@@ -59,12 +63,12 @@ struct DevDataCleanSheet: View {
                     }
                 }
                 TrustSection(question: .untouched) {
-                    ForEach(untouched, id: \.self) { item in
+                    ForEach(plan.untouched, id: \.self) { item in
                         EvidenceRow(evidence: SafetyEvidence(kind: .good, text: item))
                     }
                 }
                 TrustSection(question: .restore) {
-                    Text(target.restore).fixedSize(horizontal: false, vertical: true)
+                    Text(plan.restore).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .formStyle(.grouped)
@@ -74,21 +78,12 @@ struct DevDataCleanSheet: View {
                 if blockingReason != nil {
                     Button("Check Again") { session.recheck() }
                 }
-                Button(session.commands.count == 1 ? "Run \(session.commands[0].display)" : "Run \(session.commands.count) Commands") { session.run() }
+                Button(plan.commands.count == 1 && plan.commands[0].arguments.count < 5 ? "Run \(plan.commands[0].display)" : plan.commands.count == 1 ? "Run" : "Run \(plan.commands.count) Commands") { session.run() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(blockingReason != nil)
             }
         }
-    }
-
-    private var untouched: [String] {
-        var items = ["Your projects, source code and uncommitted work", "Settings and history of every tool"]
-        if session.target.probe == .docker {
-            items.insert("Containers — running or stopped — and their data", at: 0)
-            items.insert("Volumes (databases, uploads) and Linux machines", at: 1)
-        }
-        return items
     }
 
     // MARK: Running
@@ -97,7 +92,7 @@ struct DevDataCleanSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: BSSpacing.s) {
                 ProgressView().controlSize(.small)
-                Text("Cleaning \(session.target.name)…").font(.headline)
+                Text("Cleaning \(session.plan.name)…").font(.headline)
             }
             .padding(BSSpacing.l)
             logView
@@ -119,11 +114,11 @@ struct DevDataCleanSheet: View {
                     .bsRounded()
                     .monospacedDigit()
                 Text(freed > 0
-                     ? "\(session.target.name) is lighter. It downloads again only what projects need."
-                     : "\(session.target.name) had nothing its tool could remove.")
+                     ? "\(session.plan.name) is lighter. What projects need downloads again when they need it."
+                     : "\(session.plan.name) had nothing that could be removed.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                if session.target.probe == .docker {
+                if session.plan.isDocker {
                     Text("OrbStack and Docker hand freed space back to macOS over a few moments.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -182,5 +177,16 @@ struct DevDataCleanSheet: View {
             .padding(BSSpacing.l)
             .background(.bar)
             .overlay(alignment: .top) { Divider() }
+    }
+}
+
+extension DevDataCleanSheet {
+    /// A long command (say, removing 64 images) shortened for reading: 12-character image IDs, the first few, then a
+    /// count. Copy still copies the exact command that runs.
+    static func shortened(_ command: ToolCommand) -> String {
+        let arguments = command.arguments.map { $0.hasPrefix("sha256:") ? String($0.dropFirst("sha256:".count).prefix(12)) : $0 }
+        let shown = 8
+        guard arguments.count > shown + 2 else { return ([command.executable] + arguments).joined(separator: " ") }
+        return ([command.executable] + arguments.prefix(shown)).joined(separator: " ") + " … and \(arguments.count - shown) more"
     }
 }

@@ -92,10 +92,15 @@ private struct DetailRouter: View {
         case .worktrees: WorktreesView()
         case .activity: ActivityView()
         case .developerData: DeveloperDataView()
+        case .docker: DockerView()
         }
     }
 
     private var subtitle: String {
+        if model.selection == .docker {
+            guard let inventory = model.docker.inventory else { return model.docker.isAvailable == false ? "Not running" : "Asking Docker…" }
+            return "\(inventory.images.count) images · \(inventory.containers.count) containers · \(inventory.volumes.count) volumes"
+        }
         if model.selection == .developerData {
             let data = model.developerData
             if data.isScanning && data.measurements.isEmpty { return "Measuring…" }

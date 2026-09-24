@@ -70,19 +70,25 @@ public struct ToolCommandResult: Equatable, Sendable {
 /// never wait on a prompt), no colors or spinners, from a temporary folder, with a time limit.
 public struct ToolCommandRunner: Sendable {
     public var timeout: TimeInterval
-    public init(timeout: TimeInterval = 15 * 60) { self.timeout = timeout }
+    /// How much output to keep, in bytes (the most recent). Reports that are parsed need all of theirs.
+    public var outputLimit: Int
+    public init(timeout: TimeInterval = 15 * 60, outputLimit: Int = 256 * 1024) {
+        self.timeout = timeout
+        self.outputLimit = outputLimit
+    }
 
     public func run(_ command: ToolCommand, onOutput: @escaping @Sendable (String) -> Void = { _ in }) async -> ToolCommandResult {
         let path = await ShellEnvironment.path()
         let timeout = self.timeout
+        let limit = outputLimit
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: Self.runBlocking(command, path: path, timeout: timeout, onOutput: onOutput))
+                continuation.resume(returning: Self.runBlocking(command, path: path, timeout: timeout, outputLimit: limit, onOutput: onOutput))
             }
         }
     }
 
-    static func runBlocking(_ command: ToolCommand, path: String, timeout: TimeInterval, onOutput: @escaping @Sendable (String) -> Void) -> ToolCommandResult {
+    static func runBlocking(_ command: ToolCommand, path: String, timeout: TimeInterval, outputLimit: Int = 256 * 1024, onOutput: @escaping @Sendable (String) -> Void) -> ToolCommandResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [command.executable] + command.arguments
@@ -97,12 +103,13 @@ public struct ToolCommandRunner: Sendable {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
-        let collected = OutputBuffer()
+        let collected = OutputBuffer(limit: outputLimit)
+        // Bytes are kept as they come and decoded once at the end: a chunk can end mid-character.
         pipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
-            collected.append(text)
-            onOutput(text)
+            guard !data.isEmpty else { return }
+            collected.append(data)
+            onOutput(String(decoding: data, as: UTF8.self))
         }
         do { try process.run() } catch {
             pipe.fileHandleForReading.readabilityHandler = nil
@@ -116,9 +123,10 @@ public struct ToolCommandRunner: Sendable {
         }
         process.waitUntilExit()
         pipe.fileHandleForReading.readabilityHandler = nil
-        if let rest = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8), !rest.isEmpty {
+        let rest = pipe.fileHandleForReading.readDataToEndOfFile()
+        if !rest.isEmpty {
             collected.append(rest)
-            onOutput(rest)
+            onOutput(String(decoding: rest, as: UTF8.self))
         }
         return ToolCommandResult(exitStatus: process.terminationStatus, output: collected.text, timedOut: timedOut)
     }
@@ -126,12 +134,14 @@ public struct ToolCommandRunner: Sendable {
 
 private final class OutputBuffer: @unchecked Sendable {
     private let lock = NSLock()
-    private var value = ""
-    var text: String { lock.withLock { value } }
-    func append(_ chunk: String) {
+    private let limit: Int
+    private var value = Data()
+    init(limit: Int) { self.limit = limit }
+    var text: String { lock.withLock { String(decoding: value, as: UTF8.self) } }
+    func append(_ chunk: Data) {
         lock.withLock {
-            value += chunk
-            if value.count > 200_000 { value = String(value.suffix(200_000)) }
+            value.append(chunk)
+            if value.count > limit { value = Data(value.suffix(limit)) }
         }
     }
 }

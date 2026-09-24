@@ -285,9 +285,11 @@ private struct DevDataInspector: View {
                 }
                 LabeledContent("Could come back", value: branchSpaceFormatBytes(measurement.freeableBytes))
                     .monospacedDigit()
-                LabeledContent("On disk", value: branchSpaceFormatBytes(measurement.onDiskBytes))
+                // Docker reports what's inside its virtual disk; its folder is never measured.
+                LabeledContent(measurement.target.probe == .docker ? "Inside Docker's disk" : "On disk",
+                               value: branchSpaceFormatBytes(measurement.onDiskBytes))
                     .monospacedDigit()
-                if measurement.onDiskBytes > measurement.freeableBytes + 50_000_000 {
+                if measurement.target.probe != .docker, measurement.onDiskBytes > measurement.freeableBytes + 50_000_000 {
                     Text("Some of it shares disk blocks with copies elsewhere (APFS clones), so removing it frees less than its size.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

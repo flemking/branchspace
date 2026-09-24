@@ -270,25 +270,131 @@ private final class SizeSequence: @unchecked Sendable {
 
 @Suite("Docker figures on the Mac")
 struct DockerFigureTests {
-    @Test("what comes back is capped at what Docker's virtual disk occupies on the Mac")
-    func capped() async throws {
+    @Test("Docker's figures come from Docker; the engine's folder is never walked, and only one engine is listed")
+    func fromDocker() async throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("docker-home-\(UUID().uuidString)")
-        let disk = home.appendingPathComponent("OrbStack/data.img")
-        try FileManager.default.createDirectory(at: disk.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let orbstack = home.appendingPathComponent("Library/Group Containers/HUAQ24HBR6.dev.orbstack")
+        let desktop = home.appendingPathComponent("Library/Containers/com.docker.docker")
+        for folder in [orbstack, desktop] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         defer { try? FileManager.default.removeItem(at: home) }
-        var bytes = [UInt8](repeating: 0, count: 1_048_576)
-        for index in bytes.indices { bytes[index] = UInt8.random(in: 0...255) }
-        try Data(bytes).write(to: disk)
+        // A file inside that a walk would count.
+        try Data(repeating: 7, count: 1_048_576).write(to: orbstack.appendingPathComponent("data.img"))
 
-        let usage = DockerUsage(imagesReclaimable: 10_000_000_000, buildCacheReclaimable: 5_000_000_000, containersReclaimable: 0, volumesReclaimable: 0)
+        let usage = DockerUsage(imagesReclaimable: 10_000_000_000, buildCacheReclaimable: 5_000_000_000, containersReclaimable: 0,
+                                volumesReclaimable: 0, totalBytes: 40_000_000_000)
         let scanner = DevDataScanner(home: home, environment: [:], dockerProbe: { usage })
-        let orb = try #require(try await scanner.scan().first { $0.id == "orbstack" })
-        #expect(orb.freeableBytes == orb.onDiskBytes, "never more than the disk takes")
-        #expect(orb.note?.contains("the most that can come back") == true)
+        let docker = try await scanner.scan().filter { $0.target.probe == .docker }
+        #expect(docker.map(\.id) == ["orbstack"], "one engine, so images aren't counted twice")
+        let orb = try #require(docker.first)
+        #expect(orb.onDiskBytes == 40_000_000_000)
+        #expect(orb.freeableBytes == 15_000_000_000)
+        #expect(orb.note?.contains("virtual disk") == true)
 
         let stopped = DevDataScanner(home: home, environment: [:], dockerProbe: { nil })
         let off = try #require(try await stopped.scan().first { $0.id == "orbstack" })
-        #expect(off.freeableBytes == 0)
-        #expect(off.note == "Start Docker to see what can be cleaned.")
+        #expect(off.onDiskBytes == 0 && off.freeableBytes == 0, "the 1 MB file inside was never walked")
+        #expect(off.note == "Start Docker to see what it holds and what can be cleaned.")
+    }
+
+    @Test func summaryTotalsEverythingDockerHolds() throws {
+        let output = """
+        {"Active":"34","Reclaimable":"10.56GB (27%)","Size":"37.95GB","TotalCount":"98","Type":"Images"}
+        {"Active":"26","Reclaimable":"1.461GB (98%)","Size":"1.478GB","TotalCount":"43","Type":"Containers"}
+        {"Active":"30","Reclaimable":"1.249GB (38%)","Size":"3.255GB","TotalCount":"66","Type":"Local Volumes"}
+        {"Active":"0","Reclaimable":"5.694GB","Size":"6.57GB","TotalCount":"299","Type":"Build Cache"}
+        """
+        let usage = try #require(DockerUsage.parse(output))
+        #expect(usage.totalBytes == 37_950_000_000 + 1_478_000_000 + 3_255_000_000 + 6_570_000_000)
+        #expect(usage.cleanableBytes == 10_560_000_000 + 5_694_000_000)
+    }
+
+    @Test func mapAndDockerSectionShareFigures() throws {
+        let inventory = try #require(DockerInventory.parse(DockerInventoryTests.sample))
+        let usage = DockerUsage(inventory: inventory)
+        #expect(usage.cleanableBytes == inventory.cleanableBytes)
+        #expect(usage.totalBytes == inventory.totalBytes)
+    }
+}
+
+@Suite("Docker inventory")
+struct DockerInventoryTests {
+    static let sample = """
+    {"Images":[
+      {"Containers":"1","CreatedAt":"2026-09-24 21:38:31 +0100 WAT","CreatedSince":"48 minutes ago","ID":"sha256:aaaa1111bbbb2222","Repository":"web","SharedSize":"55.45MB","Size":"81.1MB","Tag":"latest","UniqueSize":"25.68MB"},
+      {"Containers":"0","CreatedAt":"2026-08-01 10:00:00 +0000 UTC","CreatedSince":"7 weeks ago","ID":"sha256:cccc3333dddd4444","Repository":"<none>","SharedSize":"10MB","Size":"1.2GB","Tag":"<none>","UniqueSize":"1.19GB"},
+      {"Containers":"0","CreatedAt":"2026-08-02 10:00:00 +0000 UTC","CreatedSince":"7 weeks ago","ID":"sha256:eeee5555ffff6666","Repository":"postgres","SharedSize":"0B","Size":"400MB","Tag":"16","UniqueSize":"400MB"}
+    ],
+    "Containers":[{"ID":"88fc","Image":"web","Names":"web-1","Size":"254kB","State":"running","Status":"Up 47 minutes"},
+                  {"ID":"99ab","Image":"old","Names":"old-1","Size":"0B","State":"exited","Status":"Exited (0) 2 days ago"}],
+    "Volumes":[{"Links":"0","Name":"3905afb9f3611a02f9a209cdb8e7ecc296ff45b0f53b55c0f8c4ac38db2567bc","Size":"0B"},
+               {"Links":"1","Name":"pgdata","Size":"300MB"}],
+    "BuildCache":[{"ID":"a","InUse":"false","Shared":"false","Size":"136MB"},
+                  {"ID":"b","InUse":"true","Shared":"false","Size":"50MB"},
+                  {"ID":"c","InUse":"false","Shared":"true","Size":"20MB"}]}
+    """
+
+    @Test func parsesEverythingDockerHolds() throws {
+        let inventory = try #require(DockerInventory.parse(Self.sample))
+        #expect(inventory.images.count == 3)
+        #expect(inventory.containers.count == 2)
+        #expect(inventory.containers.filter(\.isRunning).count == 1)
+        #expect(inventory.volumes.first?.isAnonymous == true)
+        #expect(inventory.volumes.last?.isAnonymous == false)
+        #expect(inventory.buildCache.entries == 3)
+        #expect(inventory.buildCache.reclaimableBytes == 136_000_000)
+        #expect(inventory.images[0].createdAt != nil)
+        #expect(inventory.images[1].displayName == "Untagged image")
+        #expect(inventory.images[2].displayName == "postgres:16")
+    }
+
+    @Test func onlyUnusedImagesCountAsCleanable() throws {
+        let inventory = try #require(DockerInventory.parse(Self.sample))
+        #expect(inventory.unusedImages.map(\.repository) == ["<none>", "postgres"])
+        #expect(inventory.unusedImageBytes == 1_190_000_000 + 400_000_000)
+        #expect(inventory.cleanableBytes == inventory.unusedImageBytes + 136_000_000)
+    }
+
+    @Test func removeCommandNeverIncludesAnImageInUse() throws {
+        let inventory = try #require(DockerInventory.parse(Self.sample))
+        let command = try #require(DockerInventory.removeCommand(for: inventory.images))
+        #expect(command.arguments == ["image", "rm", "sha256:cccc3333dddd4444", "sha256:eeee5555ffff6666"])
+        #expect(!command.arguments.contains("-f") && !command.arguments.contains("--force"))
+        #expect(DockerInventory.removeCommand(for: inventory.images.filter(\.isInUse)) == nil)
+    }
+
+    @Test func freedCountsOnlyImagesDockerReportsDeleted() throws {
+        let inventory = try #require(DockerInventory.parse(Self.sample))
+        let output = """
+        Untagged: postgres:16
+        Deleted: sha256:eeee5555ffff6666
+        Deleted: sha256:0123456789ab
+        Error response from daemon: conflict: unable to delete cccc3333dddd (cannot be forced)
+        """
+        #expect(DockerInventory.freed(by: output, images: inventory.unusedImages) == 400_000_000)
+    }
+
+    @Test func notRunningIsNil() {
+        #expect(DockerInventory.parse("Cannot connect to the Docker daemon") == nil)
+    }
+}
+
+@Suite("Command output")
+struct ToolCommandOutputTests {
+    @Test func keepsLargeReportsWholeAndMultibyteCharactersIntact() {
+        // 400,000 "é" (800,000 bytes) crosses many pipe chunks, so some end mid-character.
+        let command = ToolCommand("sh", ["-c", "printf '{'; yes é | head -n 400000 | tr -d '\\n'; printf '}'"])
+        let result = ToolCommandRunner.runBlocking(command, path: "/usr/bin:/bin", timeout: 30, outputLimit: 4 * 1024 * 1024) { _ in }
+        #expect(result.succeeded)
+        #expect(result.output.hasPrefix("{") && result.output.hasSuffix("}"))
+        #expect(result.output.count == 400_002)
+        #expect(result.output.dropFirst().prefix(3) == "ééé")
+        #expect(!result.output.contains("\u{FFFD}"))
+    }
+
+    @Test func keepsOnlyTheMostRecentOutputPastTheLimit() {
+        let command = ToolCommand("sh", ["-c", "yes a | head -n 10000 | tr -d '\\n'; printf END"])
+        let result = ToolCommandRunner.runBlocking(command, path: "/usr/bin:/bin", timeout: 30, outputLimit: 1000) { _ in }
+        #expect(result.output.utf8.count == 1000)
+        #expect(result.output.hasSuffix("END"))
     }
 }

@@ -288,7 +288,9 @@ public enum DevDataCatalog {
 
         // MARK: Containers
         DevDataTarget(
-            id: "orbstack", name: "OrbStack", category: .containers, paths: ["OrbStack"],
+            id: "orbstack", name: "OrbStack", category: .containers,
+            // Only checked to exist, never read: its contents are another app's data, and ~/OrbStack is a network mount.
+            paths: ["Library/Group Containers/HUAQ24HBR6.dev.orbstack"],
             summary: "The disk of OrbStack's Docker engine and Linux machines.",
             cleaning: DevDataCatalog.dockerCleaning,
             whySafe: "Only build cache and images no container uses. Containers, volumes and Linux machines are never touched.",

@@ -103,6 +103,11 @@ final class DeveloperDataController {
         refreshMemory()
     }
 
+    /// Measures the Docker engine listed in the map again, whichever it is (OrbStack or Docker Desktop).
+    func remeasureDocker() {
+        for measurement in measurements where measurement.target.probe == .docker { remeasure(measurement.id) }
+    }
+
     private func upsert(_ measurement: DevDataMeasurement) {
         if let index = measurements.firstIndex(where: { $0.id == measurement.id }) {
             measurements[index] = measurement

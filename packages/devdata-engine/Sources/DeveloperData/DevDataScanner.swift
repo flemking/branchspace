@@ -47,7 +47,7 @@ public struct DevDataScanner: Sendable {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         catalog: [DevDataTarget] = DevDataCatalog.targets,
         concurrency: Int = 3,
-        dockerProbe: @escaping @Sendable () async -> DockerUsage? = { await DockerUsage.read() }
+        dockerProbe: @escaping @Sendable () async -> DockerUsage? = { await DockerInventory.read().map(DockerUsage.init(inventory:)) }
     ) {
         self.home = home
         self.environment = environment
@@ -57,10 +57,18 @@ public struct DevDataScanner: Sendable {
     }
 
     /// The targets with at least one existing folder, with those folders.
+    /// Only one Docker engine is listed: the `docker` command talks to one at a time, so a second would count the
+    /// same images twice.
     public func detect() -> [(target: DevDataTarget, locations: [URL])] {
-        catalog.compactMap { target in
+        var sawDocker = false
+        return catalog.compactMap { target in
             let locations = target.existingLocations(home: home, environment: environment)
-            return locations.isEmpty ? nil : (target, locations)
+            guard !locations.isEmpty else { return nil }
+            if target.probe == .docker {
+                guard !sawDocker else { return nil }
+                sawDocker = true
+            }
+            return (target, locations)
         }
     }
 
@@ -93,24 +101,20 @@ public struct DevDataScanner: Sendable {
         return try await Self.measure(target, locations: locations, dockerProbe: dockerProbe)
     }
 
-    /// Measures a target, asking Docker for what's reclaimable when its data lives in a virtual disk.
+    /// Measures a target. A Docker engine's data lives in a virtual disk (and OrbStack's folder in your home is a network
+    /// mount of its Linux file systems), so its folders are never walked: Docker itself says what it holds.
     static func measure(_ target: DevDataTarget, locations: [URL], dockerProbe: @Sendable () async -> DockerUsage?) async throws -> DevDataMeasurement {
-        let measured = try measure(target, locations: locations)
-        guard target.probe == .docker else { return measured }
+        guard target.probe == .docker else { return try measure(target, locations: locations) }
         guard let usage = await dockerProbe() else {
-            return measured.replacingFreeable(0, note: "Start Docker to see what can be cleaned.")
+            return DevDataMeasurement(target: target, locations: locations, onDiskBytes: 0, freeableBytes: 0, isPartial: true, measuredAt: Date(),
+                                      note: "Start Docker to see what it holds and what can be cleaned.")
         }
         let format = { (bytes: UInt64) in ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
-        let images = format(usage.imagesReclaimable)
-        let cache = format(usage.buildCacheReclaimable)
-        // Docker counts space inside its virtual disk, which is compressed and sparse: your Mac can't get back more
-        // than that disk occupies.
-        let comesBack = min(usage.cleanableBytes, measured.onDiskBytes)
-        var note = "Docker can remove \(images) of unused images and \(cache) of build cache. Containers and volumes are never touched."
-        if usage.cleanableBytes > measured.onDiskBytes {
-            note += " Its virtual disk takes \(format(measured.onDiskBytes)) on your Mac, so that's the most that can come back."
-        }
-        return measured.replacingFreeable(comesBack, note: note)
+        let note = "Inside Docker's virtual disk, Docker can remove \(format(usage.imagesReclaimable)) of unused images and "
+            + "\(format(usage.buildCacheReclaimable)) of build cache. Your Mac gets the space back as that disk shrinks, usually "
+            + "within a few minutes. Containers and volumes are never touched."
+        return DevDataMeasurement(target: target, locations: locations, onDiskBytes: usage.totalBytes, freeableBytes: usage.cleanableBytes,
+                                  isPartial: false, measuredAt: Date(), note: note)
     }
 
     /// Measures one target's folders in a single walk: allocated and freeable bytes, hard links once, symlinks skipped.

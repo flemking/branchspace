@@ -3,8 +3,78 @@ import Observation
 import BranchSpaceModels
 import DeveloperData
 
-/// One Developer Data cleanup with a tool's own commands: reviewed first, run with its log in view, recorded in a
-/// receipt, and measured afterwards so the figure shown is what actually came back.
+/// What a Developer Data cleanup will do, described for its review and its receipt.
+struct DevDataCleaningPlan {
+    /// The receipt's `devdata:<id>`.
+    let receiptID: String
+    let name: String
+    let title: String
+    let commands: [ToolCommand]
+    let estimatedBytes: UInt64
+    let whySafe: String
+    let untouched: [String]
+    let restore: String
+    let locations: [URL]
+    let guardNames: [String]
+    let freed: DevDataCleaner.FreedMeasure
+    let isDocker: Bool
+    /// The catalog target to measure again afterwards. Docker cleanups measure Docker again instead.
+    let remeasureTargetID: String?
+
+    static let projectsAndSettings = ["Your projects, source code and uncommitted work", "Settings and history of every tool"]
+    static let dockerKeeps = ["Containers — running or stopped — and their data", "Volumes (databases, uploads) and Linux machines"]
+
+    /// Cleaning a catalog target at a level with its own commands.
+    static func target(_ measurement: DevDataMeasurement, level: DevDataCleanLevel) -> DevDataCleaningPlan? {
+        let target = measurement.target
+        guard let commands = target.cleaning.commands(for: level) else { return nil }
+        let isDocker = target.probe == .docker
+        // A fresh map measurement saves walking the folders twice.
+        let before = Date().timeIntervalSince(measurement.measuredAt) < 10 * 60 ? measurement.freeableBytes : nil
+        return DevDataCleaningPlan(
+            receiptID: target.id, name: target.name, title: "\(level.title): \(target.name)", commands: commands,
+            estimatedBytes: measurement.freeableBytes, whySafe: target.whySafe,
+            untouched: (isDocker ? dockerKeeps : []) + projectsAndSettings, restore: target.restore,
+            // A Docker engine's folder is never touched or checked: Docker itself refuses to remove what's in use.
+            locations: isDocker ? [] : measurement.locations, guardNames: target.inUseProcesses,
+            freed: isDocker ? .dockerReported : .measure(target, locations: measurement.locations, before: before),
+            isDocker: isDocker, remeasureTargetID: isDocker ? nil : target.id
+        )
+    }
+
+    /// Removing unused Docker images. Images a container uses are never included.
+    static func dockerImages(_ images: [DockerInventory.Image]) -> DevDataCleaningPlan? {
+        let removable = images.filter { !$0.isInUse }
+        guard let command = DockerInventory.removeCommand(for: removable) else { return nil }
+        let count = removable.count
+        return DevDataCleaningPlan(
+            receiptID: "docker-images", name: "Docker images",
+            title: "Remove \(count) unused image\(count == 1 ? "" : "s")", commands: [command],
+            estimatedBytes: removable.reduce(0) { $0 + $1.uniqueBytes },
+            whySafe: "No container uses \(count == 1 ? "it" : "them"). Layers other images share stay.",
+            untouched: ["Images a container uses"] + dockerKeeps + projectsAndSettings,
+            restore: "`docker pull` or rebuild an image when you need it again.",
+            locations: [], guardNames: [], freed: .dockerImages(removable), isDocker: true, remeasureTargetID: nil
+        )
+    }
+
+    /// Pruning Docker's build cache.
+    static func dockerBuildCache(everything: Bool, estimatedBytes: UInt64) -> DevDataCleaningPlan {
+        DevDataCleaningPlan(
+            receiptID: "docker-build-cache", name: "Docker build cache",
+            title: everything ? "Clean all build cache" : "Clean unused build cache",
+            commands: [ToolCommand("docker", everything ? ["builder", "prune", "-a", "-f"] : ["builder", "prune", "-f"])],
+            estimatedBytes: estimatedBytes,
+            whySafe: everything ? "Builds recreate their cache; the next build of each image takes longer." : "Only cache no build references is removed.",
+            untouched: ["Images and the cache builds are using"] + dockerKeeps + projectsAndSettings,
+            restore: "The next build recreates what it needs.",
+            locations: [], guardNames: [], freed: .dockerReported, isDocker: true, remeasureTargetID: nil
+        )
+    }
+}
+
+/// One Developer Data cleanup: reviewed first, run with its log in view, recorded in a receipt, and measured afterwards
+/// so the figure shown is what actually came back.
 @MainActor
 @Observable
 final class DevDataCleaningSession: Identifiable {
@@ -17,9 +87,7 @@ final class DevDataCleaningSession: Identifiable {
     }
 
     let id = UUID()
-    let measurement: DevDataMeasurement
-    let level: DevDataCleanLevel
-    let commands: [ToolCommand]
+    let plan: DevDataCleaningPlan
     private(set) var state: State
     private(set) var log = ""
 
@@ -27,30 +95,20 @@ final class DevDataCleaningSession: Identifiable {
     private let history: ReceiptWriting
     private let onFinished: @MainActor (DevDataCleaningSession) -> Void
 
-    init?(
-        measurement: DevDataMeasurement,
-        level: DevDataCleanLevel,
-        cleaner: DevDataCleaner = DevDataCleaner(),
-        history: ReceiptWriting,
-        onFinished: @escaping @MainActor (DevDataCleaningSession) -> Void
-    ) {
-        guard let commands = measurement.target.cleaning.commands(for: level) else { return nil }
-        self.measurement = measurement
-        self.level = level
-        self.commands = commands
+    init(plan: DevDataCleaningPlan, cleaner: DevDataCleaner = DevDataCleaner(), history: ReceiptWriting, onFinished: @escaping @MainActor (DevDataCleaningSession) -> Void) {
+        self.plan = plan
         self.cleaner = cleaner
         self.history = history
         self.onFinished = onFinished
-        state = .review(blockingReason: cleaner.blockingReason(for: measurement.target, locations: measurement.locations))
+        state = .review(blockingReason: cleaner.guardian.check(names: plan.guardNames, paths: plan.locations).blockingReason)
     }
 
-    var target: DevDataTarget { measurement.target }
     var isRunning: Bool { state == .running }
 
     /// Checks again whether something in use blocks it (the user may have quit the app since).
     func recheck() {
         guard case .review = state else { return }
-        state = .review(blockingReason: cleaner.blockingReason(for: target, locations: measurement.locations))
+        state = .review(blockingReason: cleaner.guardian.check(names: plan.guardNames, paths: plan.locations).blockingReason)
     }
 
     func run() {
@@ -62,11 +120,10 @@ final class DevDataCleaningSession: Identifiable {
 
     private func perform() async {
         let receiptID = UUID().uuidString
-        let display = commands.map(\.display).joined(separator: " && ")
         let planned = CleanupReceipt(
-            id: receiptID, projectID: "devdata:\(target.id)", mode: .toolCommand, createdAt: Date(),
-            paths: measurement.locations.map(\.path), estimatedBytes: 0, status: .planned, wakeCommand: nil,
-            repositoryName: target.name, command: display
+            id: receiptID, projectID: "devdata:\(plan.receiptID)", mode: .toolCommand, createdAt: Date(),
+            paths: plan.locations.map(\.path), estimatedBytes: 0, status: .planned, wakeCommand: nil,
+            repositoryName: plan.name, command: plan.commands.map(\.display).joined(separator: " && ")
         )
         // The receipt exists before anything changes, so even an interrupted cleanup is on record.
         do {
@@ -76,11 +133,9 @@ final class DevDataCleaningSession: Identifiable {
             return
         }
 
-        // A fresh map measurement saves walking the folders twice.
-        let before = Date().timeIntervalSince(measurement.measuredAt) < 10 * 60 ? measurement.freeableBytes : nil
         let outcome: DevDataCommandOutcome
         do {
-            outcome = try await cleaner.runCommands(for: target, locations: measurement.locations, level: level, bytesBefore: before) { [weak self] text in
+            outcome = try await cleaner.run(plan.commands, guardNames: plan.guardNames, guardPaths: plan.locations, freed: plan.freed) { [weak self] text in
                 Task { @MainActor in self?.append(text) }
             }
         } catch {
@@ -90,12 +145,12 @@ final class DevDataCleaningSession: Identifiable {
         }
 
         let result = CandidateResult(
-            path: measurement.locations.first?.path ?? target.name,
+            path: plan.locations.first?.path ?? plan.name,
             outcome: outcome.succeeded ? .removed : .failed(message: outcome.failureReason ?? "It didn't finish.")
         )
         try? await history.appendResult(receiptID: receiptID, ordinal: 0, result: result)
         let status: CleanupStatus = outcome.succeeded ? .completed : (outcome.freedBytes > 0 ? .partial : .failed)
-        try? await history.finalizeReceipt(id: receiptID, status: status, paths: measurement.locations.map(\.path), estimatedBytes: outcome.freedBytes)
+        try? await history.finalizeReceipt(id: receiptID, status: status, paths: plan.locations.map(\.path), estimatedBytes: outcome.freedBytes)
 
         state = outcome.succeeded ? .finished(freedBytes: outcome.freedBytes) : .failed(outcome.failureReason ?? "It didn't finish.")
         onFinished(self)
