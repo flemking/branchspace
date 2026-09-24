@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.11.0
+
+- **Clean developer data in one click.** Each item in Developer Data can now be cleaned right from its inspector, with the tool's own command — `uv cache prune`, `pnpm store prune`, `brew cleanup` and more. Keeping what's in use comes first; cleaning everything is a separate choice. You review exactly what will run first, watch its log, and see the space that actually came back. Every cleanup is recorded in Activity.
+- **Nothing runs while it's in use.** If the tool — or anything using its files — is running, BranchSpace tells you what, and you can check again once you've quit it.
+- **Docker.** A new section shows your images, build cache, containers and volumes, and what removing each unused image would free. Remove the images you pick, or unused build cache, in one step. Containers and volumes hold your data, so BranchSpace never removes them, and it never forces Docker to remove anything.
+- **Docker sizes straight from Docker.** OrbStack's figures are now read from Docker itself, and the Docker section and Developer Data show the same numbers.
+
 ## 0.10.0
 
 - **Developer Data.** A new section (⌘4) that finds what developer tools keep outside your projects — package caches (uv, npm, npx, pnpm, Yarn, Bun, pip, Homebrew, Go, Cargo, Gradle, Maven, CocoaPods, SwiftPM), Xcode data, Docker and OrbStack, Node/Python/Rust versions, test browsers, AI models and AI agent logs — and measures what each could honestly give back. Folders that hold your settings or history are shown but never counted as cleanable.
