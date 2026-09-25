@@ -32,7 +32,8 @@ Buy a license yourself with a 100% discount code to test activation end to end b
 2. Create a **Developer ID Application** certificate (Xcode → Settings → Accounts → Manage Certificates → + ).
 3. Export it from Keychain Access as a `.p12` with a password.
 4. Create an app-specific password at account.apple.com → Sign-In and Security.
-5. Add these as GitHub secrets on `flemking/branchspace` (Settings → Secrets and variables → Actions):
+5. Run `script/set_ci_secrets.sh` — it sets all of these from your keychain and `~/.branchspace-signing`, asking only
+   for the app-specific password. Or add them by hand (Settings → Secrets and variables → Actions):
 
 | Secret | Value |
 |---|---|
