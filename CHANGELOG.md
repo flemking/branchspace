@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.0.0
+
+- **BranchSpace Pro is here.** Everything that finds and measures your space stays free forever. Pro — $7.99 once, no subscription — adds one-click Clean Up of every dormant worktree, cleaning developer caches and Docker with each tool's own command, unlimited folders, one-click Wake and more. Your first one-click Clean Up is free. Buy it from the website, then paste your key in Settings → License; each key activates one Mac, and you can move it anytime.
+- **Signed and notarized by Apple.** BranchSpace now opens like any other Mac app — no more "Open Anyway" in Privacy & Security.
+
 ## 0.11.0
 
 - **Clean developer data in one click.** Each item in Developer Data can now be cleaned right from its inspector, with the tool's own command — `uv cache prune`, `pnpm store prune`, `brew cleanup` and more. Keeping what's in use comes first; cleaning everything is a separate choice. You review exactly what will run first, watch its log, and see the space that actually came back. Every cleanup is recorded in Activity.
