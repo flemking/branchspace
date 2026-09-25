@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.0.1
+
+- **Send us feedback.** Help → Send Feedback… (or Settings → About) opens an email to the developer with your BranchSpace and macOS versions filled in. You write it and send it yourself; nothing is sent automatically.
+- **Help → BranchSpace Website** opens the site, with guides on reclaiming Docker and developer-cache space.
+
 ## 1.0.0
 
 - **BranchSpace Pro is here.** Everything that finds and measures your space stays free forever. Pro — $7.99 once, no subscription — adds one-click Clean Up of every dormant worktree, cleaning developer caches and Docker with each tool's own command, unlimited folders, one-click Wake and more. Your first one-click Clean Up is free. Buy it from the website, then paste your key in Settings → License; each key activates one Mac, and you can move it anytime.
