@@ -61,9 +61,13 @@ Store the file's contents somewhere safe, then delete the file. The public half 
 
 ## Releasing, every time
 
+Releases are built on this Mac — free, since Developer ID signing and notarization need no CI (macOS Actions
+minutes cost 10x and ran out on the free plan).
+
 1. Bump `CFBundleShortVersionString`; add a `## <version>` section to `CHANGELOG.md` (it becomes the release notes in
-   GitHub and in the in-app update window).
-2. Commit, push, `git tag v<version> && git push origin v<version>` — CI tests, builds a universal DMG, and attaches it
-   to a (private) GitHub release. The build number is the commit count, so it always increases.
-3. `gh release download v<version> -p "BranchSpace.dmg"` then `script/deploy_site.sh BranchSpace.dmg` — publishes the
-   DMG, a versioned copy and the signed `appcast.xml` from this Mac (the signing key never leaves it).
+   GitHub and in the in-app update window). Commit.
+2. `script/release.sh <version>` — tests, builds a universal DMG signed with the Developer ID, notarizes and staples
+   it, tags and pushes, deploys the site with the DMG and the signed `appcast.xml`, and creates the GitHub release.
+   Nothing is published unless notarization succeeds. The build number is the commit count, so it always increases.
+
+The `Release macOS app` and macOS `CI` workflows still exist but only run when started by hand in the Actions tab.
