@@ -58,6 +58,11 @@ struct BranchSpaceCommands: Commands {
             Divider()
         }
 
+        CommandGroup(replacing: .help) {
+            Button("BranchSpace Website") { model.openWebsite() }
+            Button("Send Feedback…") { model.sendFeedback() }
+        }
+
         CommandMenu("Worktree") {
             let dormantCount = model.cleanUpCandidates(includingRecent: false).count
             Button(dormantCount > 0 ? "Clean Up \(dormantCount) Dormant Worktree\(dormantCount == 1 ? "" : "s")…" : "Clean Up Dormant Worktrees…") {

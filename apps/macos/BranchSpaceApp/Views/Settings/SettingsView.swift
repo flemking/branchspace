@@ -297,6 +297,8 @@ private struct SafetySettingsTab: View {
 // MARK: - About
 
 private struct AboutSettingsTab: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         Form {
             Section {
@@ -313,6 +315,14 @@ private struct AboutSettingsTab: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
+            }
+
+            Section {
+                LabeledContent("Questions, ideas or a problem?") {
+                    Button("Send Feedback…") { model.sendFeedback() }
+                }
+            } footer: {
+                Text("Opens an email to the developer in your mail app, with your BranchSpace and macOS versions. You write it; nothing is sent automatically.")
             }
 
             Section {

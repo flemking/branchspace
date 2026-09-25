@@ -268,6 +268,15 @@ final class AppModel {
         workspace.open(license.configuration.checkoutURL)
     }
 
+    /// Opens a feedback email draft in the person's mail app; nothing is sent unless they send it.
+    func sendFeedback() {
+        workspace.open(Feedback.mailURL(isPro: isPro))
+    }
+
+    func openWebsite() {
+        workspace.open(Feedback.website)
+    }
+
     /// Starts a Wake for `project` (Pro); without a lockfile there is nothing to run.
     func wake(_ project: ProjectRecord) {
         guard requirePro(.wake) else { return }
