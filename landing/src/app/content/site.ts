@@ -7,7 +7,17 @@ export const site = {
   /** The DMG of the latest release, served next to the site. */
   download: "https://branchspace.flemking.com/download/BranchSpace.dmg",
   platform: "macOS 26 or later",
+  /** Where feedback and support email goes; the app's Help → Send Feedback… uses the same address. */
+  feedbackEmail: "jb@webxify.com",
+  feedback: "mailto:jb@webxify.com?subject=BranchSpace%20feedback",
+  maker: { name: "Webxify", url: "https://webxify.com" },
 } as const;
+
+/**
+ * Cloudflare Web Analytics site token (Cloudflare → Analytics & Logs → Web Analytics). Empty = no analytics script,
+ * and the privacy page doesn't mention it. Cookieless and without personal data; the app never sends any of it.
+ */
+export const webAnalyticsToken: string = "";
 
 /**
  * The Lemon Squeezy checkout for BranchSpace Pro. Empty while Pro isn't on sale: the site then says "early access —

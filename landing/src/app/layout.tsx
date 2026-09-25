@@ -3,6 +3,7 @@ import "./globals.css";
 import { geistMono, geistSans } from "./fonts";
 import { site } from "./content/site";
 import MotionProvider from "./components/motion/MotionProvider";
+import { webAnalyticsToken } from "./content/site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.origin),
@@ -44,6 +45,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
         <noscript><style>{`.hero-lifecycle-art,.app-frame,.generated-illustration,.lifecycle-art-frame,.product-copy,.product-demo-wrap{opacity:1!important;transform:none!important}`}</style></noscript>
         <MotionProvider>{children}</MotionProvider>
+        {webAnalyticsToken && (
+          <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: webAnalyticsToken })} />
+        )}
       </body>
     </html>
   );

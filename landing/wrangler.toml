@@ -1,10 +1,17 @@
 # The static site (next build → out/), served from Cloudflare's edge as Workers static assets.
 # Deploy: npm run build && npx wrangler deploy
 name = "branchspace"
+# Only counts downloads (see edge/downloads.js); pages are served straight from the assets below.
+main = "edge/downloads.js"
 compatibility_date = "2026-08-14"
 routes = [{ pattern = "branchspace.flemking.com", custom_domain = true }]
 
 [assets]
 directory = "./out"
+binding = "ASSETS"
 html_handling = "auto-trailing-slash"
 not_found_handling = "404-page"
+run_worker_first = ["/download/*"]
+
+[observability]
+enabled = true

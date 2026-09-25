@@ -1,15 +1,35 @@
 # BranchSpace
 
-BranchSpace is the local-first storage lifecycle manager for Git worktrees and developer projects on macOS. It analyzes repositories, worktrees, package-manager dependencies, caches, and build outputs without uploading project data or filenames.
+> BranchSpace is a native macOS app (macOS 26 or later) that gives developers their disk space back: it hibernates the Git worktrees AI coding agents leave behind (Claude Code, Cursor, Codex), and cleans developer caches and Docker with each tool's own command. Everything runs locally; nothing about your projects leaves your Mac. Made by Webxify.
+
+## What it does
+
+- Finds every Git repository and worktree in the folders you choose and measures what each really occupies (allocated, APFS-clone-aware bytes, not logical folder size).
+- One reviewed Clean Up moves only rebuildable folders of dormant worktrees — node_modules, build output, framework caches — to the Trash. Source code, Git history, branches, lockfiles, environment files and uncommitted work are never touched. Put Back and receipts for every cleanup; one-click Wake reinstalls dependencies from the lockfile.
+- Developer Data: maps package caches (uv, npm, pnpm, Yarn, Bun, pip, Homebrew, Go, Cargo, Gradle, Maven, CocoaPods, SwiftPM), Xcode data, Docker/OrbStack, toolchains (nvm, pyenv, rustup), Playwright browsers, AI models (Hugging Face, Whisper, Ollama), and AI agent logs; cleans caches with each tool's own command (uv cache prune, npm cache verify, pnpm store prune, brew cleanup…), keeping what's in use first, and never while the tool is running.
+- Docker: lists images with what removing each frees, build cache, containers and volumes; removes selected unused images and unused build cache with Docker's own commands. Containers and volumes are never removed, and Docker is never forced.
+- Explains memory swap on disk and which apps use the most memory.
+
+## Pricing
+
+- Free forever: scanning, measuring, the Developer Data map, reviewed cleanup of chosen worktrees, Trash-first with Put Back, receipts.
+- BranchSpace Pro: $7.99 one-time purchase (no subscription), includes every 1.x update. Adds one-click Clean Up, one-click cleaning of caches and Docker, unlimited folders, one-click Wake and a menu bar extra; scheduled scans and automatic rules arrive in 1.x updates. One license key activates one Mac and can be moved. The first one-click Clean Up is free.
+- Download: https://branchspace.flemking.com/download/BranchSpace.dmg (signed with an Apple Developer ID and notarized by Apple).
 
 ## Canonical resources
 
 - [Product](https://branchspace.flemking.com/)
 - [Worktree hibernation](https://branchspace.flemking.com/features/worktree-hibernation/)
+- [Developer caches and Docker](https://branchspace.flemking.com/features/developer-data-and-docker/)
 - [Developer storage analysis](https://branchspace.flemking.com/features/developer-storage-analysis/)
 - [Safety model](https://branchspace.flemking.com/safety/)
 - [Privacy](https://branchspace.flemking.com/privacy/)
 - [Pricing](https://branchspace.flemking.com/pricing/)
 - [Developer guides](https://branchspace.flemking.com/guides/)
+- [Why Docker takes so much disk space on a Mac](https://branchspace.flemking.com/guides/docker-disk-space-mac/)
+- [How to clear npm, pnpm and uv caches on a Mac](https://branchspace.flemking.com/guides/clear-developer-caches-mac/)
+- [Why Git worktrees use so much disk space](https://branchspace.flemking.com/guides/git-worktree-disk-space/)
 
-BranchSpace is free forever. BranchSpace Pro will be a $7.99 one-time purchase with every 1.x update and no subscription; during early access every feature is free.
+## Contact
+
+Feedback and support: jb@webxify.com (or Help → Send Feedback… in the app).

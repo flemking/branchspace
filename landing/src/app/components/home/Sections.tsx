@@ -222,6 +222,7 @@ export function DeveloperData() {
           {developerData.principles.map((item) => <li className={styles.chip} key={item}><Check />{item}</li>)}
         </ul>
         <p className={styles.caption}>{developerData.caption}</p>
+        <p className={styles.devMore}><a className={styles.textLink} href="/features/developer-data-and-docker/">How Developer Data and Docker cleaning work →</a></p>
       </div>
     </section>
   );
@@ -285,8 +286,8 @@ export function Pricing() {
     "Unlimited folders, scanned together",
     "One-click Wake: reinstall with visible logs",
     "Merged-branch and agent-workspace detection",
-    "Menu bar extra with disk-space alerts",
-    "Scheduled scans and automatic rules",
+    "Menu bar extra with the recoverable total",
+    "Every 1.x update — scheduled scans and automatic rules as they ship",
   ];
   return (
     <section className={`${styles.section} ${styles.centered}`} id="pricing" aria-labelledby="pricing-title">
@@ -384,7 +385,11 @@ export function Footer() {
           <a href="/privacy/">Privacy</a>
           <a href="/guides/">Guides</a>
           <a href="/pricing/">Pricing</a>
+          <a href={site.feedback}>Feedback</a>
         </nav>
+        <p className={styles.footerCredit}>
+          Built with <span className={styles.heart} aria-label="love" role="img">♥</span> by <a href={site.maker.url}>{site.maker.name}</a>
+        </p>
       </div>
     </footer>
   );

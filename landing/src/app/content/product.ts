@@ -51,6 +51,10 @@ export const faqItems = [
     "Yes. Developer Data maps what tools keep outside your projects — package caches, Xcode data, AI models, agent logs, toolchains and Docker — and cleans each with the tool's own command, such as uv cache prune or docker builder prune, keeping what's in use first. Nothing runs while the tool is open. Docker containers and volumes are never removed.",
   ],
   [
+    "How do I send feedback or get help?",
+    "Email jb@webxify.com, or choose Help → Send Feedback… in the app, which opens a draft with your BranchSpace and macOS versions filled in. Bug reports, ideas and questions all go there, and you'll get a reply from the developer.",
+  ],
+  [
     "Does BranchSpace delete source code?",
     "No. Source code, Git history, branches, lockfiles, environment files, and project configuration are protected by immutable safety rules.",
   ],

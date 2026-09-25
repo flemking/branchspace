@@ -31,7 +31,7 @@ export default function ContentPage({
         <div className="article-body">{children}</div>
         <aside className="related-links"><span className="section-number">Continue exploring</span><div>{related.map((item) => <a href={item.href} key={item.href}>{item.label}<span>↗</span></a>)}</div></aside>
       </article>
-      <footer className="content-footer shell"><a className="brand" href="/"><BrandMark /><span>BranchSpace</span></a><p>Local developer storage lifecycle management for macOS.</p><a href={site.download}>Download ↗</a></footer>
+      <footer className="content-footer shell"><a className="brand" href="/"><BrandMark /><span>BranchSpace</span></a><p>Built with <span className="heart" aria-label="love" role="img">♥</span> by <a href={site.maker.url}>{site.maker.name}</a> · <a href={site.feedback}>Feedback</a></p><a href={site.download}>Download ↗</a></footer>
     </main>
   );
 }

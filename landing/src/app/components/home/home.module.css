@@ -990,6 +990,11 @@
   line-height: 1.5;
 }
 
+.devMore {
+  margin: 14px 0 0;
+  font-size: 15px;
+}
+
 /* ---------- Comparison ---------- */
 
 .tableWrap {
@@ -1244,8 +1249,24 @@
   gap: 22px;
 }
 
-.footerNav a:hover {
+.footerNav a:hover,
+.footerCredit a:hover {
   color: var(--text);
+}
+
+.footerCredit {
+  flex-basis: 100%;
+  margin: 6px 0 0;
+  text-align: center;
+}
+
+.footerCredit a {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.heart {
+  color: var(--accent);
 }
 
 /* ---------- Glass tilt ---------- */
