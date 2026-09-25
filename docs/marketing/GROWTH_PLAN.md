@@ -64,11 +64,12 @@ TLDR, iOS Dev Weekly, Changelog News, Console.dev.
 Done in the site: clean titles and descriptions, canonical URLs, sitemap, structured data (software, offers, FAQ,
 articles), `llms.txt`, all search and AI crawlers allowed, guides that answer real questions with exact commands.
 
-Still to do (needs your accounts):
-1. **Google Search Console** — add `branchspace.flemking.com`, submit `/sitemap.xml`, request indexing of the home,
-   pricing, feature and guide pages. Nothing is indexed yet.
-2. **Bing Webmaster Tools** — import from Search Console and submit the sitemap. Bing's index feeds ChatGPT search and
-   Copilot, so this matters for AI answers.
+Search engines (done 2026-09-25):
+1. **Google Search Console** — `https://branchspace.flemking.com/` verified with a meta tag (keep it in
+   `landing/src/app/layout.tsx`), sitemap submitted, homepage indexing requested. A new property can show the sitemap
+   as "Couldn't fetch" until Google's first scheduled read; check again after a day or two.
+2. **Bing Webmaster Tools** — verified with a meta tag, sitemap submitted, all 14 pages submitted for crawling. Bing's
+   index feeds ChatGPT search and Copilot.
 3. **Backlinks** — every directory, newsletter and HN/PH mention is one. Ranking takes weeks to months; there is no
    shortcut, and paid link schemes get sites penalised.
 4. **One new guide every week or two**, each answering one searched question ("Xcode DerivedData safe to delete",
