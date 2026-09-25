@@ -1,12 +1,14 @@
-# BranchSpace 0.9.0 — launch kit
+# BranchSpace 1.0 — launch kit
 
 Ready-to-post copy for each channel. The first-person lines ("I run Claude Code, Cursor and Codex…") are a draft of your story — edit them to match what actually happened to you. Every number is from our own scan (say so) or a linked public source — see
-`LANDING_BRIEF.md`. Be upfront that 0.9.0 isn't notarized yet; hiding it costs more trust than it saves.
+`LANDING_BRIEF.md`. 1.0 is signed and notarized by Apple, and Pro is on sale. The growth plan (cadence, X and Reddit,
+what to automate) is in `GROWTH_PLAN.md`.
 
 **Links**
 - Site: https://branchspace.flemking.com
 - Download: https://branchspace.flemking.com/download/BranchSpace.dmg
-- Pricing: Free forever; Pro $7.99 once (early access: everything free until Pro launches). Closed source — never link the repo.
+- Pricing: Free forever; Pro $7.99 once, one Mac per key, first one-click Clean Up free. Closed source — never link the repo.
+- Feedback: jb@webxify.com (or Help → Send Feedback… in the app)
 - Hero video: `landing/public/app/hero.mp4` (25 s, no audio) · screenshots: `docs/marketing/screenshots/`
 
 ## Order of play (one launch day, then a week of follow-ups)
@@ -29,7 +31,9 @@ Ready-to-post copy for each channel. The first-person lines ("I run Claude Code,
 >
 > On my own home folder, one read-only scan found 27.6 GB rebuildable (37% of 75 GB measured), 13.5 GB of it in 21 worktrees I hadn't touched in weeks.
 >
-> It's free, local only, no account; a $7.99 one-time Pro adds one-click cleanup, multiple folders and automation — and during early access everything is free. SwiftUI on macOS 26, with a CLI too. Heads-up: this first build isn't notarized yet, so macOS asks you to click Open Anyway once in Privacy & Security.
+> It also maps what tools keep outside your projects — uv, npm and pnpm caches, Docker images and build cache, Xcode data, AI models — and cleans caches and Docker with each tool's own command, never touching containers or volumes. On my Mac that was another ~17 GB of unused Docker images and build cache.
+>
+> It's free, local only, no account, signed and notarized; a $7.99 one-time Pro adds one-click cleanup, cache and Docker cleaning, multiple folders and Wake. Native SwiftUI on macOS 26.
 >
 > I'd love feedback on the safety model and on what else it should treat as rebuildable.
 >
@@ -43,7 +47,8 @@ Ready-to-post copy for each channel. The first-person lines ("I run Claude Code,
 3. On my own Mac: 27.6 GB rebuildable, 37% of every project I have. 13.5 GB sat in 21 dormant worktrees.
 4. It only moves data you can rebuild (dependencies, build output, caches). Source, Git history, lockfiles, .env files and uncommitted work never move. Git state and processes are re-checked right before cleanup.
 5. One button: Clean Up. One review that answers what changes, why it's safe, what stays, how to restore. Everything goes to the Trash; Put Back anytime.
-6. Native SwiftUI on macOS 26, local only, no account. Free forever; Pro is $7.99 once — and free during early access. → https://branchspace.flemking.com
+6. It also cleans what lives outside your projects — uv/npm/pnpm caches and unused Docker images — with each tool's own command. Containers and volumes are never touched.
+7. Native SwiftUI on macOS 26, local only, no account, notarized. Free forever; Pro is $7.99 once. → https://branchspace.flemking.com
 
 ## Reddit
 
@@ -78,7 +83,8 @@ Candidate threads: the Cursor forum post above, kontourai/station#516, anthropic
 ## Before posting — checklist
 
 - [ ] https://branchspace.flemking.com loads; Download starts the DMG.
-- [ ] The site's FAQ and download note explain Open Anyway; `/download/BranchSpace.dmg.sha256` matches.
+- [x] 1.0 is notarized: no Open Anyway step; `/download/BranchSpace.dmg.sha256` matches.
 - [ ] Fresh-install test on a second Mac on macOS 26 (not the dev machine).
-- [ ] Support channel ready (email) — the repo is private, so no public issues.
-- [ ] Next step for trust: Apple Developer ID + notarization (the release workflow is ready; add the `APPLE_*` secrets).
+- [x] Support channel: jb@webxify.com, linked from the site footer, FAQ and the app's Help menu.
+- [x] Apple Developer ID + notarization (releases: `script/release.sh`).
+- [x] Test purchase with the internal 100% code (2026-09-25): checkout, receipt, activation.
