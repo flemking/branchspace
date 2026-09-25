@@ -17,6 +17,11 @@ export const metadata: Metadata = {
   creator: "Webxify",
   publisher: "Webxify",
   alternates: { canonical: "/" },
+  // Ownership proofs for Google Search Console and Bing Webmaster Tools. Keep them: removing one unverifies the site.
+  verification: {
+    google: "K1tqXkqgEpbLcGadmT9Wh7aH5MayILuPsWfwX3njoDo",
+    other: { "msvalidate.01": "D3835A6026657E2880C040D949B30CE6" },
+  },
   openGraph: {
     type: "website",
     siteName: site.name,
