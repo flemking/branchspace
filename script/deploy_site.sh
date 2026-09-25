@@ -8,6 +8,7 @@
 #   /download/BranchSpace-<version>-<build>.dmg     the same file under a unique name, for updates (never cached stale)
 #   /download/BranchSpace.dmg.sha256
 #   /appcast.xml                                    Sparkle's feed, signed with the EdDSA key in your login Keychain
+# Then pings IndexNow with the pages whose text changed (script/indexnow.py).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -90,3 +91,6 @@ fi
 [ "${DRY_RUN:-}" = 1 ] && { echo "Dry run: built out/ without deploying."; exit 0; }
 echo "Deploying with $(cut -d' ' -f1 out/download/BranchSpace.dmg.sha256)"
 npx -y wrangler@4 deploy
+
+# Tell search engines which pages changed (IndexNow). Never fails the deploy.
+python3 "$ROOT_DIR/script/indexnow.py" out || true
