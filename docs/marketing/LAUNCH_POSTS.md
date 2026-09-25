@@ -8,9 +8,22 @@ like you, but don't add numbers you didn't measure.
 
 - Site: https://branchspace.flemking.com
 - Price: free forever; Pro $7.99 once (one Mac per key), first one-click Clean Up free
-- Media: `landing/public/app/hero.mp4` (25 s, no audio); screenshots in `docs/marketing/screenshots/dark/`
-- Before recording the Developer Data or Docker screens: your real Docker image names are client projects —
-  record on the demo workspace or blur the image list.
+- Media: everything is in `docs/marketing/launch-media/` (no client project names in any of it):
+
+| File | Use it for |
+|---|---|
+| `hero-x-1862x1200.mp4` | X post 1 (sized to X's 1920×1200 limit, 25 s, no audio) |
+| `hero-reddit-1920x1238.mp4` | r/macapps video post |
+| `worktrees-inspector.png` | X post 2, r/ClaudeAI, r/cursor |
+| `cleanup-review.png` | X post 3, r/ClaudeAI, r/macapps |
+| `developer-data.png` | X post 4, r/macapps |
+| `space-reclaimed.png` | X post 5 |
+| `overview.png` | X post 6, r/macapps |
+| `docker-after-cleanup.png` | optional for r/docker: after cleaning — 35 images all in use, 42 containers and 65 volumes untouched |
+
+The worktree screenshots come from the demo workspace; Developer Data and Docker are this Mac after cleaning, cropped
+so no Docker image names show. Never post an uncropped Docker Images or Volumes screenshot: the names are client
+projects.
 
 ---
 
