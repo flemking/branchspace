@@ -39,8 +39,8 @@ export const generatedItems = [
 
 export const faqItems = [
   [
-    "macOS says it can't verify BranchSpace. Is it safe to open?",
-    "This early release isn't notarized by Apple yet, so macOS asks you to approve it once. Open the app, then go to System Settings → Privacy & Security and click Open Anyway. BranchSpace never sends anything off your Mac. Notarized builds are on the way.",
+    "Is BranchSpace safe to open?",
+    "Yes. BranchSpace is signed with an Apple Developer ID and notarized by Apple, so macOS opens it like any other app, and every update is verified before it installs. It never sends anything about your projects off your Mac.",
   ],
   [
     "Does it work with Claude Code, Cursor and Codex worktrees?",

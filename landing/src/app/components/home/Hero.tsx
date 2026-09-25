@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import * as m from "motion/react-m";
 import { useReducedMotion, useScroll, useTransform } from "motion/react";
-import { hero, installNote } from "../../content/home";
+import { hero } from "../../content/home";
 import { site } from "../../content/site";
 import styles from "./home.module.css";
 
@@ -45,9 +45,6 @@ export default function Hero() {
         <ul {...rise(0.3)} className={`${styles.heroMeta} ${styles.rise}`}>
           {hero.meta.map((item) => <li key={item}>{item}</li>)}
         </ul>
-        <p {...rise(0.32)} className={`${styles.installNote} ${styles.rise}`}>
-          {installNote.lead} {installNote.steps} <a href="#faq">{installNote.why}</a>
-        </p>
       </div>
 
       <div ref={stageRef} {...rise(0.35)} className={`${styles.shell} ${styles.stageWrap} ${styles.rise} ${styles.riseStage}`}>

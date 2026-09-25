@@ -1,4 +1,4 @@
-import { agentBranches, comparison, developerData, installNote, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
+import { agentBranches, comparison, developerData, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
 import { faqItems } from "../../content/product";
 import { checkoutURL, isProOnSale, productEditions, site } from "../../content/site";
 import CountUp from "./CountUp";
@@ -357,7 +357,6 @@ export function FinalCta() {
             <a className={`${styles.button} ${styles.buttonSecondary}`} href="#how-it-works">See how it works</a>
           </div>
           <p className={styles.caption}>{site.platform} · Free forever · No account</p>
-          <p className={styles.installNote}>{installNote.lead} {installNote.steps} <a href="#faq">{installNote.why}</a></p>
         </Reveal>
         <Reveal delay={0.1}>
           <img

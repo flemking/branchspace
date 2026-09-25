@@ -80,13 +80,11 @@ test("purple BranchSpace icon is shared by app-facing website surfaces", () => {
   assert.match(styles, /#35166b/);
 });
 
-test("download goes straight to the release DMG and the first launch is explained", async () => {
+test("download goes straight to the notarized release DMG", async () => {
   const site = await read("../src/app/content/site.ts");
   assert.match(site, /branchspace\.flemking\.com\/download\/BranchSpace\.dmg/);
-  assert.match(home, /Open Anyway/);
-  assert.match(content, /isn't notarized by Apple yet/);
-  assert.match(hero, /installNote/);
-  assert.match(sections, /installNote/);
+  assert.match(content, /notarized by Apple/);
+  for (const source of [home, hero, sections, content]) assert.doesNotMatch(source, /Open Anyway/, "the build is notarized: no Gatekeeper workaround");
 });
 
 test("one value takes Pro on sale, and until then the site says early access", async () => {
