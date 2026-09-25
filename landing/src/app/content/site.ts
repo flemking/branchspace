@@ -17,7 +17,7 @@ export const site = {
  * Cloudflare Web Analytics site token (Cloudflare → Analytics & Logs → Web Analytics). Empty = no analytics script,
  * and the privacy page doesn't mention it. Cookieless and without personal data; the app never sends any of it.
  */
-export const webAnalyticsToken: string = "";
+export const webAnalyticsToken: string = "0d678bf571ef4d6884d0640bc0624c49";
 
 /**
  * The Lemon Squeezy checkout for BranchSpace Pro. Empty while Pro isn't on sale: the site then says "early access —
