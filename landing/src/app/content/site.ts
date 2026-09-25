@@ -13,7 +13,7 @@ export const site = {
  * The Lemon Squeezy checkout for BranchSpace Pro. Empty while Pro isn't on sale: the site then says "early access —
  * every feature is free until Pro launches". Set it (and the store IDs in the app's Info.plist) to go live.
  */
-export const checkoutURL: string = "";
+export const checkoutURL: string = "https://webxify.lemonsqueezy.com/checkout/buy/d82a479f-4b36-49c3-9f2a-8f80012dda7c";
 export const isProOnSale = checkoutURL.length > 0;
 
 export const productEditions = {

@@ -8,7 +8,7 @@ receives the Free/Pro release automatically when it ships.
 
 1. Create the store and finish identity and payout verification.
 2. **Products → New product:** "BranchSpace Pro", **single payment, $7.99**.
-3. Turn on **License keys** for the product: activation limit **3** (one purchase, three Macs), no expiry.
+3. Turn on **License keys** for the product: activation limit **1** (one purchase, one Mac; move it with Deactivate), no expiry.
 4. Note down:
    - **Store ID** — Settings → Stores (a number)
    - **Product ID** — the product's page URL or API (a number)
@@ -21,7 +21,6 @@ The app never needs your Lemon Squeezy API key: activation uses the public Licen
 
 - `apps/macos/BranchSpaceApp/Info.plist`: `BSLemonSqueezyStoreID`, `BSLemonSqueezyProductID`, `BSCheckoutURL`.
 - `landing/src/app/content/site.ts`: `checkoutURL` — the site switches from "Coming soon" to Buy everywhere.
-- Mention the activation limit in the FAQ once it's decided.
 - Version **1.0.0**: bump `CFBundleShortVersionString`, add `## 1.0.0` to `CHANGELOG.md`, tag `v1.0.0`.
 - Deploy: `gh release download v1.0.0 -p "BranchSpace.dmg"` then `script/deploy_site.sh BranchSpace.dmg`.
 
