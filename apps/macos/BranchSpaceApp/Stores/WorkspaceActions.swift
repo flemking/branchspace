@@ -5,6 +5,11 @@ import BranchSpaceModels
 /// Hands a project or command off to the rest of the Mac: Finder, Terminal and the pasteboard.
 @MainActor
 struct WorkspaceActions {
+    /// Opens a web page in the default browser.
+    func open(_ url: URL) {
+        NSWorkspace.shared.open(url)
+    }
+
     func openProject(_ project: ProjectRecord) {
         NSWorkspace.shared.open(project.path)
     }

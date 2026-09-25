@@ -109,3 +109,78 @@ struct StorageGeneratedFolderTests {
         #expect(measurement.nestedRepositoryNames == ["dist"])
     }
 }
+
+@Suite("Storage engine: APFS clones")
+struct StorageCloneTests {
+    /// A 1 MB file of non-repeating bytes, so APFS stores every block.
+    private func writeRandomFile(_ url: URL) throws {
+        var bytes = [UInt8](repeating: 0, count: 1_048_576)
+        for index in bytes.indices { bytes[index] = UInt8.random(in: 0...255) }
+        try Data(bytes).write(to: url)
+    }
+
+    @Test("rebuildable files that are clones of files elsewhere free nothing, so they aren't counted as recoverable")
+    func clonesAreNotRecoverable() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("branchspace-clones-\(UUID().uuidString)")
+        let project = root.appendingPathComponent("project")
+        let cache = root.appendingPathComponent("cache")
+        let modules = project.appendingPathComponent("node_modules")
+        try FileManager.default.createDirectory(at: modules, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        // A package manager's global cache, cloned into the project (as Bun does), plus one file of its own.
+        let cached = cache.appendingPathComponent("lib.bin")
+        try writeRandomFile(cached)
+        let cloned = modules.appendingPathComponent("lib.bin")
+        guard clonefile(cached.path, cloned.path, 0) == 0 else {
+            // Not APFS (clonefile needs it): nothing to check here.
+            return
+        }
+        try writeRandomFile(modules.appendingPathComponent("own.bin"))
+
+        let measurement = try StorageMeasurer().measure(root: project)
+        let recoverable = measurement.generatedAllocatedBytes["node_modules"] ?? 0
+
+        #expect(StorageMeasurer.privateSize(of: cloned) == 0, "every block of the clone is shared with the cache")
+        #expect(recoverable >= 1_048_576, "the project's own file still counts")
+        #expect(recoverable < 2_097_152, "the clone doesn't")
+        #expect(measurement.generatedCloneSharedBytes >= 1_048_576)
+        #expect(measurement.uniqueAllocatedBytes >= 2_097_152, "on-disk totals still include the clone")
+    }
+
+    @Test("an ordinary file's private size is its whole allocation")
+    func ordinaryFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("branchspace-private-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("plain.bin")
+        try writeRandomFile(file)
+        let allocated = try file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize ?? 0
+        #expect(StorageMeasurer.privateSize(of: file) == UInt64(allocated))
+    }
+}
+
+@Suite("Storage engine: freeable bytes")
+struct StorageFreeableTests {
+    @Test("a folder of clones frees only its own blocks; plain files free everything")
+    func freeable() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("branchspace-freeable-\(UUID().uuidString)")
+        let store = root.appendingPathComponent("store")
+        let modules = root.appendingPathComponent("node_modules")
+        try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: modules, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var bytes = [UInt8](repeating: 0, count: 1_048_576)
+        for index in bytes.indices { bytes[index] = UInt8.random(in: 0...255) }
+        try Data(bytes).write(to: store.appendingPathComponent("pkg.bin"))
+        guard clonefile(store.appendingPathComponent("pkg.bin").path, modules.appendingPathComponent("pkg.bin").path, 0) == 0 else { return }
+        for index in bytes.indices { bytes[index] = UInt8.random(in: 0...255) }
+        try Data(bytes).write(to: modules.appendingPathComponent("own.bin"))
+
+        let freeable = try StorageMeasurer().freeableBytes(root: modules)
+        let allocated = try StorageMeasurer().measure(root: modules).uniqueAllocatedBytes
+        #expect(allocated >= 2_097_152)
+        #expect(freeable >= 1_048_576 && freeable < 2_097_152, "the clone frees nothing, the own file frees 1 MB")
+    }
+}

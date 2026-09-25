@@ -41,6 +41,27 @@ struct GitEngineTests {
         #expect(discovered.first?.worktrees.contains { $0.branchName == "feature/payment" } == true)
     }
 
+    @Test("a repository is named after its main worktree, even when a linked worktree is found first")
+    func namesRepositoryAfterMainWorktree() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-naming-git-\(UUID().uuidString)")
+        let repository = root.appendingPathComponent("storefront", isDirectory: true)
+        // Agent tools park worktrees in dot-folders, which a directory walk reaches before the repository itself.
+        let agentWorktree = root.appendingPathComponent(".worktrees/storefront/claude-checkout", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try ShellGitRepository.create(at: repository)
+        _ = try GitCommandRunner().run(arguments: ["worktree", "add", "-q", "-b", "claude/checkout", agentWorktree.path], at: repository)
+
+        let discovered = try GitRepositoryDiscoverer().discover(in: root).repositories
+
+        #expect(discovered.count == 1)
+        #expect(discovered.first?.repositoryName == "storefront")
+        #expect(discovered.first.map { CanonicalPath.of($0.root) } == CanonicalPath.of(repository))
+        #expect(discovered.first?.worktrees.count == 2)
+    }
+
     @Test("status output larger than a pipe buffer does not deadlock discovery")
     func largeStatusOutputCompletes() throws {
         let root = FileManager.default.temporaryDirectory

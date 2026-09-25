@@ -17,6 +17,9 @@ struct ProjectRootStore {
     private let pathKey = "BranchSpace.selectedProjectRootPath"
     /// Earlier installs' security-scoped bookmark. Only ever read, to migrate old installs.
     private let legacyScopedKey = "BranchSpace.selectedProjectRootBookmark"
+    /// The folders scanned besides the primary root, as bookmarks with their paths as a fallback.
+    private let additionalBookmarksKey = "BranchSpace.additionalProjectRootBookmarks"
+    private let additionalPathsKey = "BranchSpace.additionalProjectRootPaths"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -78,5 +81,32 @@ struct ProjectRootStore {
         defaults.removeObject(forKey: bookmarkKey)
         defaults.removeObject(forKey: pathKey)
         defaults.removeObject(forKey: legacyScopedKey)
+        saveAdditional([])
+    }
+
+    /// Saves the folders scanned besides the primary root, replacing any saved before.
+    func saveAdditional(_ roots: [URL]) {
+        defaults.set(roots.map(\.path), forKey: additionalPathsKey)
+        defaults.set(roots.map { (try? $0.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)) ?? Data() }, forKey: additionalBookmarksKey)
+    }
+
+    /// The saved additional folders that still exist, resolved through their bookmarks (so a moved folder is followed)
+    /// with the saved path as a fallback.
+    func resolveAdditional() -> [URL] {
+        let paths = defaults.stringArray(forKey: additionalPathsKey) ?? []
+        let bookmarks = defaults.array(forKey: additionalBookmarksKey) as? [Data] ?? []
+        return paths.enumerated().compactMap { index, path in
+            if index < bookmarks.count, !bookmarks[index].isEmpty, let url = resolveQuietly(bookmarkData: bookmarks[index]) {
+                return url
+            }
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+    }
+
+    private func resolveQuietly(bookmarkData data: Data) -> URL? {
+        var isStale = false
+        return try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale)
     }
 }

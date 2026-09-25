@@ -1,15 +1,41 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-export const alt = "BranchSpace — Hibernate inactive worktrees and recover the space they actually occupy";
+export const alt = "BranchSpace — Your agents clone. Your disk pays. Reclaim the space dormant worktrees use, on macOS.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const dynamic = "force-static";
 
-export default function OpenGraphImage() {
+// The link card mirrors the homepage: dark, the headline, and the real app window.
+export default async function OpenGraphImage() {
+  const [overview, icon] = await Promise.all([
+    readFile(join(process.cwd(), "src/app/og/overview.png")),
+    readFile(join(process.cwd(), "public/assets/branchspace-icon.png")),
+  ]);
+  const overviewSrc = `data:image/png;base64,${overview.toString("base64")}`;
+  const iconSrc = `data:image/png;base64,${icon.toString("base64")}`;
+
   return new ImageResponse(
-    <div style={{ width:"100%", height:"100%", display:"flex", flexDirection:"column", justifyContent:"space-between", padding:"68px 76px", background:"radial-gradient(circle at 82% 20%, rgba(72,198,190,.22), transparent 32%), radial-gradient(circle at 18% 80%, rgba(128,103,244,.24), transparent 38%), #f8f9ff", color:"#151525", fontFamily:"Arial, sans-serif" }}>
-      <div style={{ display:"flex", alignItems:"center", gap:18, fontSize:28, fontWeight:700 }}><div style={{ width:52, height:52, display:"flex", borderRadius:16, background:"linear-gradient(135deg,#8067f4,#5d8ef5,#49c6be)", boxShadow:"0 16px 36px rgba(89,83,196,.22)" }} />BranchSpace</div>
-      <div style={{ display:"flex", flexDirection:"column", maxWidth:980 }}><div style={{ display:"flex", flexDirection:"column", fontSize:78, lineHeight:.94, letterSpacing:"-4px", fontWeight:700 }}><span>Hibernate inactive worktrees.</span><span>Recover the space they actually occupy.</span></div><div style={{ marginTop:30, fontSize:25, color:"#696a7f" }}>Local-first developer storage lifecycle management for macOS.</div></div>
-    </div>, size,
+    <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", overflow: "hidden", background: "radial-gradient(ellipse 60% 70% at 78% 60%, rgba(110,91,234,.38), transparent 70%), #212121", color: "#f5f5f7", fontFamily: "Arial, sans-serif" }}>
+      <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "64px 0 64px 72px", width: 560 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 30, fontWeight: 700 }}>
+          <img src={iconSrc} width={52} height={52} style={{ borderRadius: 12 }} alt="" />
+          BranchSpace
+        </div>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", flexDirection: "column", fontSize: 70, lineHeight: 1.02, letterSpacing: "-3px", fontWeight: 700 }}>
+            <span>Your agents clone.</span>
+            <span style={{ color: "#9c8cff" }}>Your disk pays.</span>
+          </div>
+          <div style={{ marginTop: 26, fontSize: 25, lineHeight: 1.4, color: "rgba(235,235,245,.66)" }}>
+            Reclaim the space dormant Git worktrees use. Review first, Trash first, Put Back anytime.
+          </div>
+        </div>
+        <div style={{ display: "flex", fontSize: 21, color: "rgba(235,235,245,.5)" }}>Free forever · macOS 26</div>
+      </div>
+      <img src={overviewSrc} width={900} height={607} style={{ position: "absolute", left: 620, top: 90, borderRadius: 18 }} alt="" />
+    </div>,
+    size,
   );
 }

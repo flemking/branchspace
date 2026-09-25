@@ -86,10 +86,14 @@ public struct GitRepositoryDiscoverer: Sendable {
                     gitState: workingState(of: entry.path)
                 ))
             }
+            // The repository is its main worktree, not whichever of its checkouts the walk reached first: agent tools
+            // park linked worktrees in dot-folders (.worktrees, .claude/worktrees) that sort before the repository.
+            // A bare repository has no main worktree, so it keeps the candidate it was found through.
+            let mainRoot = entries.first(where: \.isMainWorktree)?.path ?? group.topLevel
             repositories.append(RepositoryRecord(
-                id: StableID.make(group.topLevel.path),
-                repositoryName: group.topLevel.lastPathComponent,
-                root: group.topLevel,
+                id: StableID.make(mainRoot.path),
+                repositoryName: mainRoot.lastPathComponent,
+                root: mainRoot,
                 worktrees: worktrees.sorted { $0.path.path < $1.path.path }
             ))
             progress?(repositories.count)

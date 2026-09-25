@@ -1,8 +1,13 @@
 name: CI
 
+# macOS runners cost 10x Linux minutes, so the Swift job only runs when started by hand (Actions → CI → Run
+# workflow); Swift tests run locally before every release (script/release.sh). The site job is cheap and runs on
+# pull requests and pushes to main.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,7 +18,8 @@ concurrency:
 
 jobs:
   swift:
-    runs-on: macos-15
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Select Xcode 26

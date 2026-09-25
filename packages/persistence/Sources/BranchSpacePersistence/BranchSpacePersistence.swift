@@ -61,7 +61,7 @@ public final class SQLiteStore: @unchecked Sendable {
         ThreadDiagnostics.assertOffMain("SQLiteStore.receipts")
         var statement: OpaquePointer?
         try prepare("""
-        SELECT id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name
+        SELECT id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name, command
         FROM cleanup_receipts ORDER BY created_at DESC
         """, statement: &statement)
         defer { sqlite3_finalize(statement) }
@@ -80,6 +80,7 @@ public final class SQLiteStore: @unchecked Sendable {
             let wakeCommand = optionalString(column: 7, statement: statement)
             let repositoryName = optionalString(column: 8, statement: statement)
             let branchName = optionalString(column: 9, statement: statement)
+            let command = optionalString(column: 10, statement: statement)
             let results = try results(forReceiptID: id)
             values.append(CleanupReceipt(
                 id: id,
@@ -92,7 +93,8 @@ public final class SQLiteStore: @unchecked Sendable {
                 wakeCommand: wakeCommand,
                 repositoryName: repositoryName,
                 branchName: branchName,
-                results: results
+                results: results,
+                command: command
             ))
             stepResult = sqlite3_step(statement)
         }
@@ -469,6 +471,7 @@ public final class SQLiteStore: @unchecked Sendable {
             if version < 1 { try migrateToV1() }
             if version < 2 { try migrateToV2() }
             if version < 3 { try migrateToV3() }
+            if version < 4 { try migrateToV4() }
         }
     }
 
@@ -556,6 +559,12 @@ public final class SQLiteStore: @unchecked Sendable {
         try setSchemaVersion(2)
     }
 
+    /// V4: the exact command of a tool-command cleanup (Developer Data), so its receipt says what ran.
+    private func migrateToV4() throws {
+        try execute("ALTER TABLE cleanup_receipts ADD COLUMN command TEXT;")
+        try setSchemaVersion(4)
+    }
+
     private func migrateToV3() throws {
         try execute("ALTER TABLE cleanup_receipts ADD COLUMN repository_name TEXT;")
         try execute("ALTER TABLE cleanup_receipts ADD COLUMN branch_name TEXT;")
@@ -603,8 +612,8 @@ public final class SQLiteStore: @unchecked Sendable {
     private func upsertReceiptRow(_ receipt: CleanupReceipt) throws {
         try writeReceiptRow(receipt, sql: """
         INSERT OR REPLACE INTO cleanup_receipts
-        (id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name, command)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """)
     }
 
@@ -613,8 +622,8 @@ public final class SQLiteStore: @unchecked Sendable {
     private func insertReceiptRow(_ receipt: CleanupReceipt) throws {
         try writeReceiptRow(receipt, sql: """
         INSERT INTO cleanup_receipts
-        (id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, project_id, mode, created_at, paths_json, estimated_bytes, status, wake_command, repository_name, branch_name, command)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """)
     }
 
@@ -632,6 +641,7 @@ public final class SQLiteStore: @unchecked Sendable {
         if let wakeCommand = receipt.wakeCommand { bind(text: wakeCommand, at: 8, statement: statement) } else { sqlite3_bind_null(statement, 8) }
         if let repositoryName = receipt.repositoryName { bind(text: repositoryName, at: 9, statement: statement) } else { sqlite3_bind_null(statement, 9) }
         if let branchName = receipt.branchName { bind(text: branchName, at: 10, statement: statement) } else { sqlite3_bind_null(statement, 10) }
+        if let command = receipt.command { bind(text: command, at: 11, statement: statement) } else { sqlite3_bind_null(statement, 11) }
         guard sqlite3_step(statement) == SQLITE_DONE else { throw statementError() }
     }
 

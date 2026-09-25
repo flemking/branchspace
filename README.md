@@ -6,14 +6,24 @@ It discovers real repositories, branches, worktrees, package managers, and gener
 
 ## Editions
 
-- **Basic** is the open-source, free-forever edition. It scans local project folders, analyzes storage, moves approved generated data to Trash, and records cleanup history.
+- **Free** is the free-forever edition. It scans local project folders, analyzes storage, moves approved generated data to Trash, and records cleanup history.
 - **Pro** adds signed offline entitlements, smart recommendations, bulk hibernation, one-click Wake, automation, notifications, a menu-bar companion, and advanced local intelligence.
+
+## Download
+
+Get **[BranchSpace.dmg](https://branchspace.flemking.com/download/BranchSpace.dmg)** from [branchspace.flemking.com](https://branchspace.flemking.com), open it, and drag BranchSpace into Applications. Requires macOS 26 or later (Apple silicon or Intel).
+
+Early builds aren't notarized yet: on first launch, open **System Settings → Privacy & Security** and click **Open Anyway**.
+
+## Releasing
+
+Bump `CFBundleShortVersionString` in `apps/macos/BranchSpaceApp/Info.plist`, add a `## <version>` section to `CHANGELOG.md`, then push a matching tag (`git tag v0.9.0 && git push origin v0.9.0`). The Release workflow tests, builds a universal DMG and attaches it to a (private) GitHub release. Publish it on the site with `script/deploy_site.sh <dmg>` — downloads are served from branchspace.flemking.com because the repository is private. Add the `APPLE_*` secrets to sign with Developer ID and notarize.
 
 ## Local development
 
 Requirements:
 
-- macOS 14 or newer
+- macOS 26 or newer
 - Xcode 26 or a compatible Swift 6 toolchain
 - Node.js 24 or newer for the landing site
 
@@ -73,4 +83,4 @@ docs/                               Product, architecture, safety, roadmap
 
 ## License
 
-Basic and shared engine code are Apache-2.0. Pro-only commercial implementation targets are kept behind the edition boundary described in `docs/ARCHITECTURE.md`.
+BranchSpace is proprietary software; see `LICENSE`. The repository is private.

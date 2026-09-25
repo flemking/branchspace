@@ -262,8 +262,10 @@ public struct SafetyPolicy: Sendable {
         return .candidate(resolvedPath)
     }
 
+    /// What moving `url` to the Trash would free once the Trash is emptied (clone-aware), so the review never
+    /// promises more than the disk will get back.
     private func allocatedSize(of url: URL) -> UInt64 {
-        (try? StorageMeasurer().measure(root: url).uniqueAllocatedBytes) ?? 0
+        (try? StorageMeasurer().freeableBytes(root: url)) ?? 0
     }
 }
 

@@ -1,0 +1,12 @@
+# Link-card images are generated without a file extension, so name their type for social crawlers.
+/opengraph-image
+  Content-Type: image/png
+/twitter-image
+  Content-Type: image/png
+/download/*
+  Cache-Control: public, max-age=300
+/download/BranchSpace.dmg
+  Content-Type: application/x-apple-diskimage
+/appcast.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=300

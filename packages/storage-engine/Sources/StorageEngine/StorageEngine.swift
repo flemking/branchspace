@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import BranchSpaceModels
 
@@ -6,7 +7,12 @@ public struct StorageMeasurement: Equatable, Sendable {
     public let uniqueAllocatedBytes: UInt64
     public let hardLinkCount: Int
     public let allocatedSizeWasUnavailable: Bool
+    /// Bytes per generated top-level entry that moving it away would actually free: each file's allocated size, less
+    /// any blocks it shares with APFS clones elsewhere (Bun installs, `cp -c`, Finder duplicates). Keyed by lowercased
+    /// name.
     public let generatedAllocatedBytes: [String: UInt64]
+    /// Allocated bytes inside generated entries that are shared with clones, so removing them frees nothing.
+    public let generatedCloneSharedBytes: UInt64
     /// Lowercased names of top-level entries that contain a `.git` file or folder somewhere beneath them — a nested
     /// repository or linked worktree. The measured root's own `.git` is not counted.
     public let nestedRepositoryNames: Set<String>
@@ -20,6 +26,7 @@ public struct StorageMeasurement: Equatable, Sendable {
         hardLinkCount: Int,
         allocatedSizeWasUnavailable: Bool,
         generatedAllocatedBytes: [String: UInt64] = [:],
+        generatedCloneSharedBytes: UInt64 = 0,
         nestedRepositoryNames: Set<String> = [],
         unreadableEntryNames: Set<String> = []
     ) {
@@ -28,6 +35,7 @@ public struct StorageMeasurement: Equatable, Sendable {
         self.hardLinkCount = hardLinkCount
         self.allocatedSizeWasUnavailable = allocatedSizeWasUnavailable
         self.generatedAllocatedBytes = generatedAllocatedBytes
+        self.generatedCloneSharedBytes = generatedCloneSharedBytes
         self.nestedRepositoryNames = nestedRepositoryNames
         self.unreadableEntryNames = unreadableEntryNames
     }
@@ -75,6 +83,7 @@ public struct StorageMeasurer: Sendable {
         var allocatedSizeWasUnavailable = false
         var seenResourceIdentifiers = Set<String>()
         var generatedAllocatedBytes: [String: UInt64] = [:]
+        var generatedCloneSharedBytes: UInt64 = 0
         var nestedRepositoryNames = Set<String>()
         let skipList = ScanSkipList(scanRoot: root)
 
@@ -100,6 +109,14 @@ public struct StorageMeasurer: Sendable {
                 allocated = logical
             }
 
+            // Only generated folders can be cleaned, so only their files need the (one extra syscall) clone check.
+            func recordGenerated() {
+                guard let generatedName = generatedDirectoryName(for: item, root: root) else { return }
+                let freed = min(allocated, Self.privateSize(of: item) ?? allocated)
+                generatedAllocatedBytes[generatedName, default: 0] += freed
+                generatedCloneSharedBytes += allocated - freed
+            }
+
             if let identifier = values.fileResourceIdentifier {
                 let key = String(describing: identifier)
                 if seenResourceIdentifiers.contains(key) {
@@ -107,15 +124,11 @@ public struct StorageMeasurer: Sendable {
                 } else {
                     seenResourceIdentifiers.insert(key)
                     uniqueAllocatedBytes += allocated
-                    if let generatedName = generatedDirectoryName(for: item, root: root) {
-                        generatedAllocatedBytes[generatedName, default: 0] += allocated
-                    }
+                    recordGenerated()
                 }
             } else {
                 uniqueAllocatedBytes += allocated
-                if let generatedName = generatedDirectoryName(for: item, root: root) {
-                    generatedAllocatedBytes[generatedName, default: 0] += allocated
-                }
+                recordGenerated()
             }
         }
 
@@ -125,9 +138,61 @@ public struct StorageMeasurer: Sendable {
             hardLinkCount: hardLinkCount,
             allocatedSizeWasUnavailable: allocatedSizeWasUnavailable,
             generatedAllocatedBytes: generatedAllocatedBytes,
+            generatedCloneSharedBytes: generatedCloneSharedBytes,
             nestedRepositoryNames: nestedRepositoryNames,
             unreadableEntryNames: unreadable.names
         )
+    }
+
+    /// The bytes deleting `url` would free: its allocated blocks not shared with any APFS clone
+    /// (`ATTR_CMNEXT_PRIVATESIZE`). Nil when the volume can't say (not APFS), so callers fall back to allocated size.
+    public static func privateSize(of url: URL) -> UInt64? {
+        var request = attrlist()
+        request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        request.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS)
+        request.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE)   // common-extended attribute with FSOPT_ATTR_CMN_EXTENDED
+
+        // Reply: u_int32_t length, attribute_set_t returned (5 × u_int32_t), off_t private size.
+        var buffer = [UInt8](repeating: 0, count: 64)
+        let status = url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return buffer.withUnsafeMutableBytes { raw in
+                getattrlist(path, &request, raw.baseAddress, raw.count, UInt32(FSOPT_ATTR_CMN_EXTENDED | FSOPT_NOFOLLOW))
+            }
+        }
+        guard status == 0 else { return nil }
+        return buffer.withUnsafeBytes { raw -> UInt64? in
+            let returned = raw.loadUnaligned(fromByteOffset: 4, as: attribute_set_t.self)
+            guard returned.forkattr & attrgroup_t(ATTR_CMNEXT_PRIVATESIZE) != 0 else { return nil }
+            let size = raw.loadUnaligned(fromByteOffset: 4 + MemoryLayout<attribute_set_t>.size, as: Int64.self)
+            return size >= 0 ? UInt64(size) : nil
+        }
+    }
+
+    /// What moving `root` away would actually free: each file's allocated size less the blocks it shares with APFS
+    /// clones elsewhere, hard links counted once. This is the number a cleanup review should promise — a folder of
+    /// clones (Bun, pnpm on APFS, `cp -c`) can be large and still free almost nothing.
+    public func freeableBytes(root: URL, isCancelled: @Sendable () -> Bool = { false }) throws -> UInt64 {
+        ThreadDiagnostics.assertOffMain("StorageMeasurer.freeableBytes")
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileAllocatedSizeKey, .totalFileAllocatedSizeKey, .fileResourceIdentifierKey]
+        let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: []) { _, _ in true }
+        var seen = Set<String>()
+        var total: UInt64 = 0
+        while let item = enumerator?.nextObject() as? URL {
+            if isCancelled() { throw CancellationError() }
+            guard let values = try? item.resourceValues(forKeys: keys) else { continue }
+            if values.isSymbolicLink == true {
+                if values.isDirectory == true { enumerator?.skipDescendants() }
+                continue
+            }
+            guard values.isDirectory != true else { continue }
+            if let identifier = values.fileResourceIdentifier {
+                guard seen.insert(String(describing: identifier)).inserted else { continue }
+            }
+            let allocated = UInt64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+            total += min(allocated, Self.privateSize(of: item) ?? allocated)
+        }
+        return total
     }
 
     /// True for `.git` in any case: on a case-insensitive volume `.GIT` is a working repository too.

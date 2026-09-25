@@ -39,6 +39,10 @@ final class ScanController {
         case cancelled(root: URL, restoredPrevious: Bool)
         /// The scan threw before producing a result.
         case failed(any Error)
+        /// A folder the user added is already scanned: it is `by`, or inside it.
+        case locationAlreadyIncluded(URL, by: URL)
+        /// A process sweep finished and `projectUsage` was updated.
+        case usageRefreshed
     }
 
     /// What a scan's detached work produces: the scan itself and the recommendations computed from it.
@@ -55,7 +59,17 @@ final class ScanController {
         _ progress: @escaping @Sendable (ScanProgress) -> Void
     ) async throws -> ScanOutput
 
+    /// The primary folder: the first location, and the one the scan cache and history are keyed by.
     private(set) var root: URL?
+    /// Folders scanned besides `root`. Never overlapping it or each other (see `LocationSet`).
+    private(set) var additionalRoots: [URL] = []
+
+    /// Every folder the user chose, primary first.
+    var locations: [URL] { root.map { [$0] + additionalRoots } ?? [] }
+    /// How many locations a scan covers; nil for all. Free scans the primary only, and keeps the rest listed.
+    var locationLimit: Int?
+    /// The folders a scan actually covers.
+    var scannedLocations: [URL] { locationLimit.map { Array(locations.prefix(max(1, $0))) } ?? locations }
     private(set) var repositories: [RepositoryRecord] = []
     private(set) var projects: [ProjectRecord] = []
     private(set) var scanIssues: [ScanIssue] = []
@@ -94,6 +108,8 @@ final class ScanController {
         self.work = work
         self.homeDirectory = homeDirectory
         root = rootStore.resolve()
+        additionalRoots = root == nil ? [] : LocationSet([root!] + rootStore.resolveAdditional()).additional
+        refreshVolumeStorage()
     }
 
     /// Computed once and cached: evaluating this probes the filesystem, and re-evaluating it on every
@@ -152,22 +168,122 @@ final class ScanController {
         return existing + permissionRequired
     }
 
-    var volumeStorage: VolumeStorage? { root.flatMap(VolumeStorage.read(from:)) }
+    /// The root's volume capacity. Stored, not computed: reading it probes the file system, so it is refreshed only
+    /// when the root changes and when a scan or cleanup settles, never on each render.
+    private(set) var volumeStorage: VolumeStorage?
 
+    /// Re-reads the root's volume capacity, for after something moved files (a cleanup, a Put Back).
+    func refreshVolumeStorage() {
+        let fresh = root.flatMap(VolumeStorage.read(from:))
+        if fresh != volumeStorage { volumeStorage = fresh }
+    }
+
+    /// Choose where projects live, replacing the current locations. Several folders can be picked at once.
     func chooseRoot(startingAt suggestedURL: URL? = nil) {
-        let panel = NSOpenPanel()
-        panel.title = "Choose your projects folder"
-        panel.message = "BranchSpace only scans folders you explicitly choose."
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = suggestedURL ?? root
+        let panel = Self.folderPanel(title: "Choose your projects folders", startingAt: suggestedURL ?? root)
         panel.begin { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
-            self?.selectRoot(url)
+            guard response == .OK, !panel.urls.isEmpty else { return }
+            self?.selectRoots(panel.urls)
         }
     }
 
+    /// Adds more folders to scan, keeping the current ones.
+    func chooseAdditionalLocations() {
+        let panel = Self.folderPanel(title: "Add folders to scan", startingAt: root?.deletingLastPathComponent())
+        panel.prompt = "Add"
+        panel.begin { [weak self] response in
+            guard response == .OK, !panel.urls.isEmpty else { return }
+            self?.addLocations(panel.urls)
+        }
+    }
+
+    private static func folderPanel(title: String, startingAt directory: URL?) -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.message = "BranchSpace only scans folders you explicitly choose."
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = directory
+        return panel
+    }
+
+    /// Replaces every location with `urls` (the first becomes the primary) and scans them.
+    func selectRoots(_ urls: [URL]) {
+        guard let first = urls.first else { return }
+        guard canStartScan() else {
+            onEvent(.blockedByCleanup)
+            return
+        }
+        let set = LocationSet(urls)
+        // Keep the folder as the user picked it when it is the primary (canonical paths only matter for comparing).
+        let primary = set.primary.map { LocationSet.canonical(first) == $0 ? first : $0 } ?? first
+        do {
+            try rootStore.save(root: primary)
+        } catch {
+            onEvent(.rootAccessNotSaved)
+            return
+        }
+        additionalRoots = set.additional
+        rootStore.saveAdditional(additionalRoots)
+        root = primary
+        refreshVolumeStorage()
+        onEvent(.rootSelected)
+        scan()
+    }
+
+    /// Adds folders to scan. A folder already covered is reported, not added; one containing locations replaces them.
+    /// Rescans when anything changed.
+    func addLocations(_ urls: [URL]) {
+        guard let root else {
+            selectRoots(urls)
+            return
+        }
+        guard canStartScan() else {
+            onEvent(.blockedByCleanup)
+            return
+        }
+        var set = LocationSet([root] + additionalRoots)
+        var changed = false
+        for url in urls {
+            switch set.add(url) {
+            case .added, .replaced: changed = true
+            case .alreadyIncluded(let folder, let covering): onEvent(.locationAlreadyIncluded(folder, by: covering))
+            }
+        }
+        guard changed, let newPrimary = set.primary else { return }
+        if newPrimary != LocationSet.canonical(root) {
+            do { try rootStore.save(root: newPrimary) } catch {
+                onEvent(.rootAccessNotSaved)
+                return
+            }
+            self.root = newPrimary
+            refreshVolumeStorage()
+        }
+        additionalRoots = set.additional
+        rootStore.saveAdditional(additionalRoots)
+        scan()
+    }
+
+    /// Stops scanning a folder and rescans the rest. The last location can't be removed.
+    func removeLocation(_ url: URL) {
+        guard let root, canStartScan() else { return }
+        var set = LocationSet([root] + additionalRoots)
+        guard set.remove(url), let newPrimary = set.primary else { return }
+        if newPrimary != LocationSet.canonical(root) {
+            do { try rootStore.save(root: newPrimary) } catch {
+                onEvent(.rootAccessNotSaved)
+                return
+            }
+            self.root = newPrimary
+            refreshVolumeStorage()
+        }
+        additionalRoots = set.additional
+        rootStore.saveAdditional(additionalRoots)
+        scan()
+    }
+
+    /// Makes `url` the only location and scans it.
     func selectRoot(_ url: URL) {
         guard canStartScan() else {
             onEvent(.blockedByCleanup)
@@ -180,6 +296,9 @@ final class ScanController {
             return
         }
         root = url
+        additionalRoots = []
+        rootStore.saveAdditional([])
+        refreshVolumeStorage()
         onEvent(.rootSelected)
         scan()
     }
@@ -224,6 +343,7 @@ final class ScanController {
                 guard let id = idsByRoot[root] else { continue }
                 self.projectUsage[id] = value
             }
+            self.onEvent(.usageRefreshed)
         }
     }
 
@@ -258,10 +378,13 @@ final class ScanController {
             currentLocation: root
         )
         onEvent(.started(root: root))
-        if Self.isBroadRoot(root, home: homeDirectory) { onEvent(.broadRoot) }
+        let locations = self.scannedLocations
+        if locations.contains(where: { Self.isBroadRoot($0, home: homeDirectory) }) { onEvent(.broadRoot) }
 
         let engine = Task.detached(priority: .userInitiated) {
-            try await work(root, { cancellation.isCancelled || Task.isCancelled }, { accumulator.record($0) })
+            try await Self.scanAll(locations, work: work, isCancelled: { cancellation.isCancelled || Task.isCancelled }) {
+                accumulator.record($0)
+            }
         }
         let publisher = Task { @MainActor [weak self] in
             let drainer = Task { @MainActor [weak self] in
@@ -408,6 +531,7 @@ final class ScanController {
                 lastScannedAt: output.result.scannedAt
             ))
             isScanning = false
+            refreshVolumeStorage()
             refreshProjectUsage(for: output.result.projects)
             onEvent(.completed(output.result, root: root))
         case .failure(is CancellationError):
@@ -424,6 +548,61 @@ final class ScanController {
 
     nonisolated private static func samePath(_ lhs: URL, _ rhs: URL) -> Bool {
         lhs.standardizedFileURL.resolvingSymlinksInPath().path == rhs.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    // MARK: - Several locations
+
+    /// Scans each location in turn with `work` and merges the results into one, keyed by the primary. Progress continues
+    /// across locations (counts and repositories carry over), and a project reached from two locations appears once.
+    nonisolated static func scanAll(
+        _ locations: [URL],
+        work: ScanWork,
+        isCancelled: @escaping @Sendable () -> Bool,
+        progress: @escaping @Sendable (ScanProgress) -> Void
+    ) async throws -> ScanOutput {
+        guard let primary = locations.first else { throw CancellationError() }
+        guard locations.count > 1 else { return try await work(primary, isCancelled, progress) }
+
+        var repositories: [RepositoryRecord] = []
+        var projects: [ProjectRecord] = []
+        var issues: [ScanIssue] = []
+        var recommendations: [Recommendation] = []
+        var seenProjects = Set<String>()
+        var seenRepositories = Set<String>()
+
+        for (index, location) in locations.enumerated() {
+            if isCancelled() { throw CancellationError() }
+            let baseRepositories = repositories
+            let baseProjectCount = projects.count
+            let baseIssueCount = issues.count
+            let isLast = index == locations.count - 1
+            let output = try await work(location, isCancelled) { report in
+                progress(ScanProgress(
+                    phase: report.phase == .completed && !isLast ? .measuring : report.phase,
+                    discoveredRepositories: baseRepositories.count + report.discoveredRepositories,
+                    totalRepositories: baseRepositories.count + report.totalRepositories,
+                    measuredProjects: baseProjectCount + report.measuredProjects,
+                    totalProjects: baseProjectCount + report.totalProjects,
+                    currentLocation: report.currentLocation,
+                    repositories: report.repositories.isEmpty ? [] : baseRepositories + report.repositories,
+                    latestProject: report.latestProject,
+                    issueCount: baseIssueCount + report.issueCount
+                ))
+            }
+            for repository in output.result.repositories where seenRepositories.insert(repository.id).inserted {
+                repositories.append(repository)
+            }
+            for project in output.result.projects where seenProjects.insert(project.id).inserted {
+                projects.append(project)
+            }
+            issues += output.result.issues
+            recommendations += output.recommendations
+        }
+
+        return ScanOutput(
+            result: ScanResult(root: primary, scannedAt: Date(), repositories: repositories, projects: projects, issues: issues),
+            recommendations: recommendations
+        )
     }
 
     // MARK: - Live scan work

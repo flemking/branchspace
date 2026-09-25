@@ -49,14 +49,15 @@ struct AppStateTests {
         #expect(AppSettings.nsAppearanceName(for: .dark) == .darkAqua)
     }
 
-    @Test("the selected project survives a rescan when it still exists, else falls back to the first")
+    @Test("the worktree selection keeps only ids that still exist, and is untouched when none disappeared")
     func selectionSurvivesRescan() {
         let root = URL(fileURLWithPath: "/tmp/selection-fixture", isDirectory: true)
         let projects = ["a", "b", "c"].map { Fixtures.project($0, under: root) }
+        let selected: Set = [projects[0].id, projects[2].id]
 
-        #expect(AppModel.preservedSelection(projects[1].id, in: projects) == projects[1].id)
-        #expect(AppModel.preservedSelection("gone", in: projects) == projects[0].id)
-        #expect(AppModel.preservedSelection(nil, in: projects) == projects[0].id)
-        #expect(AppModel.preservedSelection(projects[1].id, in: []) == nil)
+        #expect(AppModel.prunedSelection(selected, keeping: projects) == selected)
+        #expect(AppModel.prunedSelection(selected, keeping: Array(projects.prefix(2))) == [projects[0].id])
+        #expect(AppModel.prunedSelection([], keeping: projects).isEmpty)
+        #expect(AppModel.prunedSelection(selected, keeping: []).isEmpty)
     }
 }

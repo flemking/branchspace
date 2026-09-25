@@ -6,7 +6,6 @@ export const organizationSchema = {
   "@type": "Organization",
   name: site.name,
   url: site.origin,
-  sameAs: [site.github],
 };
 
 export const websiteSchema = {
@@ -22,7 +21,7 @@ export const softwareSchema = {
   "@type": "SoftwareApplication",
   name: site.name,
   applicationCategory: "DeveloperApplication",
-  operatingSystem: "macOS 14+",
+  operatingSystem: "macOS 26+",
   description: site.description,
   url: site.origin,
   downloadUrl: site.download,

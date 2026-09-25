@@ -205,7 +205,7 @@ struct CleanupOutcomePresentationTests {
         let toast = try #require(CleanupToast.moved([receipt]))
 
         #expect(toast.title == "Moved \(branchSpaceFormatBytes(1_500_000)) to the Trash")
-        #expect(toast.subtitle == "Disk space returns when the Trash is emptied.")
+        #expect(toast.subtitle == "The space comes back when you empty the Trash.")
         #expect(toast.actions == [.putBack, .showInTrash])
         #expect(toast.receipts.map(\.id) == [receipt.id])
         #expect(CleanupToast.moved([]) == nil)

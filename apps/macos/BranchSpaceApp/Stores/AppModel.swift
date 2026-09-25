@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import BranchSpaceModels
 import BranchSpacePersistence
+import DeveloperData
 import ProServices
 import SafetyEngine
 import ScannerCore
@@ -16,8 +17,30 @@ import ScannerCore
 @MainActor
 @Observable
 final class AppModel {
-    var selection: NavigationItem = .overview
-    var selectedProjectID: String?
+    /// The sidebar's selection, stored as the optional `List(selection:)` expects so the sidebar binds to it directly.
+    /// Deselecting isn't a state the app understands, so reads fall back to Overview.
+    var sidebarSelection: NavigationItem? = .overview
+    var selection: NavigationItem {
+        get { sidebarSelection ?? .overview }
+        set { sidebarSelection = newValue }
+    }
+    /// The worktrees selected in the Worktrees table, by project id.
+    var worktreeSelection = Set<String>()
+    /// Whether the trailing inspector shows, in Worktrees and in Activity.
+    var isInspectorPresented = true
+    /// How the Worktrees table groups rows; remembered across launches.
+    var worktreeGrouping: WorktreeGrouping = WorktreeGrouping(rawValue: UserDefaults.standard.string(forKey: AppModel.groupingKey) ?? "") ?? .none {
+        didSet { UserDefaults.standard.set(worktreeGrouping.rawValue, forKey: Self.groupingKey) }
+    }
+    private static let groupingKey = "BranchSpace.worktrees.grouping"
+    /// True while a toolbar search field has focus, so ⌘⌫ deletes text instead of starting a cleanup review.
+    var isSearchFieldFocused = false
+    /// Bumped by Find (⌘F); the visible screen focuses its search field when it changes.
+    var searchFocusRequest = 0
+    /// The Worktrees state filter, here rather than in the view so Overview can open Worktrees already filtered.
+    var worktreeFilter: WorktreeFilter = .all
+    /// The receipt selected in Activity.
+    var activitySelection: CleanupReceipt.ID?
     var errorMessage: String?
     var statusMessage = "Select a project folder to begin."
     /// The toast at the bottom of the main window, after a cleanup or a Put Back.
@@ -26,6 +49,21 @@ final class AppModel {
     private(set) var cleanupSheet: CleanupSheet?
     /// True while trashed folders are being put back.
     private(set) var isPuttingBack = false
+    /// The Pro feature someone reached for without Pro; the paywall sheet shows while it's set.
+    var paywall: ProGate?
+    /// A Wake on screen: reinstalling one worktree's dependencies.
+    var wakeSession: WakeSession?
+    /// What cleanups moved to the Trash that's still there: disk space that returns only when the Trash is emptied.
+    private(set) var trashedBytes: UInt64 = 0
+    /// Agent worktree folders that exist on this Mac (`~/.codex/worktrees`…), re-read when the app becomes active.
+    private(set) var detectedAgentLocations: [URL] = AgentWorktrees.existing()
+    /// Agent folders the user stopped scanning; Pro never adds them back on its own.
+    private var dismissedAgentLocations: Set<String> = Set(UserDefaults.standard.stringArray(forKey: AppModel.dismissedAgentKey) ?? [])
+    private static let dismissedAgentKey = "BranchSpace.dismissedAgentLocations"
+    /// Set while a one-click Clean Up's review is being prepared, so its review can be recognized.
+    private var isPreparingOneClickReview = false
+    /// The review a one-click Clean Up produced; running it uses up the free one-click.
+    private var oneClickReviewID: String?
 
     /// A review on screen. `id` is the review's, so switching the sheet from the review to its results keeps it open.
     struct CleanupSheet: Identifiable {
@@ -40,6 +78,18 @@ final class AppModel {
     }
 
     let settings: AppSettings
+    /// Free or Pro, the saved license, and the free one-click Clean Up.
+    let license: LicenseStore
+    /// Developer data outside projects: package caches, Xcode, containers, toolchains, AI models, memory on disk.
+    let developerData = DeveloperDataController()
+    /// Docker's images, build cache, containers and volumes.
+    let docker = DockerController()
+    /// True while BranchSpace's own items are being deleted from the Trash.
+    private(set) var isEmptyingTrash = false
+    /// A Developer Data cleanup on screen: reviewing, running or finished.
+    var devDataCleaning: DevDataCleaningSession?
+    /// What the window renders about the workspace, paced for the UI. Views read this, not the raw scan state.
+    let presenter: WorkspacePresenter
 
     private let scanner: ScanController
     private let history: HistoryStore
@@ -47,13 +97,32 @@ final class AppModel {
     private let workspace = WorkspaceActions()
 
     init() {
+        #if DEBUG
+        scanner = ScanController(
+            rootStore: ScanDebugOptions.rootStore() ?? ProjectRootStore(),
+            work: ScanDebugOptions.work(wrapping: ScanController.liveScan)
+        )
+        #else
         scanner = ScanController()
+        #endif
         history = HistoryStore()
         cleanup = CleanupController(history: history)
         settings = AppSettings()
+        license = LicenseStore()
+        presenter = WorkspacePresenter(scanner: scanner)
+        applyEdition()
+        #if DEBUG
+        paywall = ScanDebugOptions.paywall
+        #endif
         scanner.onEvent = { [weak self] event in self?.handle(event) }
         scanner.canStartScan = { [weak self] in !(self?.cleanup.isExecuting ?? false) }
         cleanup.onEvent = { [weak self] event in self?.handle(event) }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let wasPro = self.isPro
+            await self.license.revalidateIfDue()
+            if self.isPro != wasPro { self.editionChanged() }
+        }
         if let root = scanner.root {
             statusMessage = "Ready to scan \(root.lastPathComponent)."
             Task { @MainActor [weak self] in
@@ -64,26 +133,68 @@ final class AppModel {
 
     /// Relaunch: publish the saved results for `root` at once, then refresh them with a scan when the user wants that.
     private func showCachedResultsThenRefresh(root: URL) async {
+        #if DEBUG
+        if ScanDebugOptions.skipsCache {
+            scan()
+            return
+        }
+        #endif
         // The controller refuses the cache if a scan started or finished while it loaded, so it never replaces newer rows.
         if let cached = await history.cachedScan(root: root), scanner.root == root,
            scanner.showCachedResults(cached.result, savedAt: cached.savedAt) {
-            selectedProjectID = Self.preservedSelection(selectedProjectID, in: scanner.projects)
+            pruneWorktreeSelection(keeping: scanner.projects)
             if let status = cachedResultsStatus() { statusMessage = status }
+            presenter.publishBoundary()
         }
+        // Pro picks up agent worktree folders by itself; adding them starts the scan that covers everything.
+        if addAgentLocationsIfNeeded() { return }
         if settings.scanOnLaunch, !scanner.isScanning {
             scan()
         }
     }
 
+    // MARK: - Agent worktrees
+
+    /// Detected agent folders that no location covers yet and the user hasn't dismissed.
+    var uncoveredAgentLocations: [URL] {
+        detectedAgentLocations.filter { agent in
+            !dismissedAgentLocations.contains(LocationSet.canonical(agent).path)
+                && !locations.contains { LocationSet.path($0, contains: agent) }
+        }
+    }
+
+    /// What Free users see instead: the agent folders Pro would scan, as locked suggestions.
+    var agentLocationSuggestions: [URL] { isPro || root == nil ? [] : uncoveredAgentLocations }
+
+    /// With Pro, adds the agent worktree folders that exist and aren't scanned yet. Returns whether that started a scan.
+    @discardableResult
+    func addAgentLocationsIfNeeded() -> Bool {
+        guard isPro, root != nil, !cleanup.isExecuting else { return false }
+        let additions = uncoveredAgentLocations
+        guard !additions.isEmpty else { return false }
+        scanner.addLocations(additions)
+        let names = additions.map { AgentWorktrees.displayName(for: $0) }.joined(separator: " and ")
+        toast = CleanupToast.message("Now scanning \(names) worktrees too.")
+        return true
+    }
+
+    /// Stops suggesting (and, with Pro, auto-adding) an agent folder.
+    func dismissAgentLocation(_ url: URL) {
+        dismissedAgentLocations.insert(LocationSet.canonical(url).path)
+        UserDefaults.standard.set(Array(dismissedAgentLocations), forKey: Self.dismissedAgentKey)
+    }
+
+    /// Re-reads which agent folders exist (an agent may have created one since launch).
+    func refreshAgentLocations() {
+        let fresh = AgentWorktrees.existing()
+        if fresh != detectedAgentLocations { detectedAgentLocations = fresh }
+    }
+
     // MARK: - View-facing state
 
     var root: URL? { scanner.root }
-    var repositories: [RepositoryRecord] { scanner.repositories }
     var projects: [ProjectRecord] { scanner.projects }
-    var scanIssues: [ScanIssue] { scanner.scanIssues }
-    var recommendations: [Recommendation] { scanner.recommendations }
     var isScanning: Bool { scanner.isScanning }
-    var scanProgress: ScanProgress? { scanner.scanProgress }
     var lastScannedAt: Date? { scanner.lastScannedAt }
     var suggestedLocations: [SuggestedLocation] { scanner.suggestedLocations }
     var volumeStorage: VolumeStorage? { scanner.volumeStorage }
@@ -98,21 +209,107 @@ final class AppModel {
     /// True while a cleanup runs; the review sheet can't be closed meanwhile.
     var isExecutingCleanup: Bool { cleanup.isExecuting }
 
-    var selectedProject: ProjectRecord? {
-        if let selectedProjectID { return projects.first { $0.id == selectedProjectID } }
-        return projects.first
+    /// The project the Worktrees inspector shows: the one selected row, when exactly one is selected.
+    var inspectedProject: ProjectRecord? {
+        guard worktreeSelection.count == 1, let id = worktreeSelection.first else { return nil }
+        return presenter.snapshot.projectsByID[id]
     }
 
-    var totalBytes: UInt64 { projects.reduce(0) { $0 + $1.totalBytes } }
-    var reclaimableBytes: UInt64 { projects.reduce(0) { $0 + $1.reclaimableBytes } }
-    var dormantCount: Int { projects.filter { $0.state == .dormant }.count }
-    var visibleProjectCount: Int { max(projects.count, scanProgress?.measuredProjects ?? 0) }
-    var visibleRepositoryCount: Int { max(repositories.count, scanProgress?.discoveredRepositories ?? 0) }
+    /// The selected worktrees' records, in table order.
+    var selectedWorktrees: [ProjectRecord] {
+        presenter.snapshot.rows.compactMap { worktreeSelection.contains($0.id) ? presenter.snapshot.projectsByID[$0.id] : nil }
+    }
+
+    // MARK: - Pro
+
+    var isPro: Bool { license.isPro }
+
+    /// Folders the user added that Free doesn't scan: everything after the first, until Pro.
+    var lockedLocations: [URL] { isPro ? [] : Array(locations.dropFirst()) }
+
+    /// Whether `gate` can be used now; without Pro it opens the paywall and returns false.
+    @discardableResult
+    func requirePro(_ gate: ProGate) -> Bool {
+        if isPro { return true }
+        paywall = gate
+        return false
+    }
+
+    /// Activates a license key and unlocks Pro. Throws a message fit to show as is.
+    func activateLicense(_ key: String) async throws(LicenseStore.ActivationError) {
+        try await license.activate(key)
+        editionChanged()
+        paywall = nil
+        AccessibilityNotification.Announcement("BranchSpace Pro is active.").post()
+    }
+
+    /// Frees this Mac's activation and returns to Free.
+    func deactivateLicense() async throws(LicenseStore.ActivationError) {
+        try await license.deactivate()
+        editionChanged()
+    }
+
+    /// Applies what the edition allows: how many folders a scan covers, and whether the menu bar extra can show.
+    private func applyEdition() {
+        scanner.locationLimit = isPro ? nil : 1
+        if !isPro, settings.showsMenuBarExtra { settings.showsMenuBarExtra = false }
+    }
+
+    /// After a license change: apply the new limits and rescan when the set of scanned folders changed.
+    private func editionChanged() {
+        let before = scanner.scannedLocations
+        applyEdition()
+        if addAgentLocationsIfNeeded() { return }
+        if scanner.scannedLocations != before, root != nil, !isScanning { scan() }
+    }
+
+    /// Opens the purchase page in the browser.
+    func buyPro() {
+        workspace.open(license.configuration.checkoutURL)
+    }
+
+    /// Starts a Wake for `project` (Pro); without a lockfile there is nothing to run.
+    func wake(_ project: ProjectRecord) {
+        guard requirePro(.wake) else { return }
+        guard let session = WakeSession(project: project) else {
+            errorMessage = "\(project.repositoryName) has no lockfile, so its dependencies can't be reinstalled automatically."
+            return
+        }
+        wakeSession = session
+    }
 
     // MARK: - View-facing actions
 
     func chooseRoot(startingAt suggestedURL: URL? = nil) {
         scanner.chooseRoot(startingAt: suggestedURL)
+    }
+
+    /// Every folder BranchSpace scans, primary first.
+    var locations: [URL] { scanner.locations }
+
+    /// Opens the folder picker to add more folders to scan. A second folder is Pro.
+    func chooseAdditionalLocations() {
+        guard root == nil || requirePro(.locations) else { return }
+        scanner.chooseAdditionalLocations()
+    }
+
+    /// Adds folders to scan (from the picker, or dropped on the window) and rescans.
+    func addLocations(_ urls: [URL]) {
+        let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        guard !folders.isEmpty else {
+            toast = CleanupToast.message("Drop folders, not files, to scan them.")
+            return
+        }
+        guard root == nil || requirePro(.locations) else { return }
+        scanner.addLocations(folders)
+    }
+
+    /// Stops scanning `url` and rescans the rest. An agent folder removed here stays removed.
+    func removeLocation(_ url: URL) {
+        if AgentWorktrees.agent(for: url) != nil, detectedAgentLocations.contains(where: { LocationSet.canonical($0) == LocationSet.canonical(url) }) {
+            dismissAgentLocation(url)
+        }
+        scanner.removeLocation(url)
     }
 
     func selectRoot(_ url: URL) {
@@ -135,13 +332,45 @@ final class AppModel {
         cleanup.buildPlan(for: project, mode: mode)
     }
 
+    /// The worktrees a one-click clean covers: dormant ones holding rebuildable data, plus recent ones when asked.
+    func cleanUpCandidates(includingRecent: Bool) -> [ProjectRecord] {
+        let snapshot = presenter.snapshot
+        return snapshot.rows
+            .filter { $0.reclaimableBytes > 0 && ($0.state == .dormant || (includingRecent && $0.state == .recent)) }
+            .compactMap { snapshot.projectsByID[$0.id] }
+    }
+
+    /// One-click clean: prepares a single review of every dormant worktree's rebuildable data (and recent ones when
+    /// asked). The review sheet is the confirmation; nothing moves until the user confirms there. Pro, with the first
+    /// one free.
+    func cleanUp(includingRecent: Bool = false) {
+        guard !isScanning, !cleanup.isExecuting, !cleanup.isBuildingCleanupReview else { return }
+        guard license.canUseOneClickCleanUp else {
+            paywall = .oneClickCleanUp
+            return
+        }
+        let projects = cleanUpCandidates(includingRecent: includingRecent)
+        guard !projects.isEmpty else { return }
+        isPreparingOneClickReview = true
+        cleanup.buildPlans(for: projects, mode: .trash)
+    }
+
+    /// Whether the next one-click Clean Up is the free one (shown on the button and in the review).
+    var isFreeOneClickAvailable: Bool { !isPro && !license.hasUsedFreeOneClick }
+
+    /// Whether the review on screen came from the free one-click Clean Up.
+    var isReviewingFreeOneClick: Bool { !isPro && oneClickReviewID != nil && oneClickReviewID == cleanup.currentReview?.id }
+
+    /// Reviews the chosen worktrees: always free.
     func buildPlans(for projects: [ProjectRecord], mode: CleanupMode = .trash) {
+        isPreparingOneClickReview = false
         cleanup.buildPlans(for: projects, mode: mode)
     }
 
     /// Runs the reviewed cleanup. When every item completed the sheet closes and the completion toast appears;
     /// otherwise the sheet switches to the results, with each path that wasn't cleaned and why.
     func executeCurrentReview() async {
+        let reviewID = cleanup.currentReview?.id
         guard let outcome = await cleanup.executeCurrentReview() else {
             // History couldn't be opened (the alert says why): close the review so the alert can be seen.
             if !cleanup.isExecuting {
@@ -152,6 +381,13 @@ final class AppModel {
         }
 
         await history.reloadReceipts()
+        await refreshDiskState()
+
+        // The free one-click Clean Up counts once it has actually moved something.
+        if reviewID != nil, reviewID == oneClickReviewID, outcome.receipts.contains(where: { !$0.paths.isEmpty }) {
+            license.consumeFreeOneClick()
+            oneClickReviewID = nil
+        }
 
         // Rescan when files changed so sizes and candidates are current.
         if outcome.receipts.contains(where: { !$0.paths.isEmpty }) {
@@ -214,7 +450,7 @@ final class AppModel {
     /// folder came back is marked "Put back"; the lists are rescanned and a toast says what happened.
     func putBack(_ receipts: [CleanupReceipt]) {
         guard !isPuttingBack, !cleanup.isExecuting else { return }
-        let targets = receipts.filter { $0.status != .reverted }
+        let targets = receipts.filter { $0.status != .reverted && $0.status != .emptied }
         guard !targets.isEmpty else { return }
         isPuttingBack = true
         toast = nil
@@ -232,6 +468,7 @@ final class AppModel {
                 }
             }
             await self.history.reloadReceipts()
+            await self.refreshDiskState()
             if outcome.restored > 0 {
                 self.scan()
             }
@@ -250,6 +487,69 @@ final class AppModel {
                 self.toast = CleanupToast.message("These folders are no longer in the Trash.")
             }
         }
+    }
+
+    /// Re-reads how much cleaned-up data still sits in the Trash, and the disk's free space. Called after cleanups and
+    /// Put Backs, and whenever BranchSpace becomes active, since the Trash is usually emptied from Finder.
+    func refreshDiskState() async {
+        scanner.refreshVolumeStorage()
+        let receipts = history.receipts.filter { $0.status != .reverted && $0.status != .emptied }
+        let bytes = await Task.detached(priority: .utility) { TrashedData.bytesStillInTrash(receipts) }.value
+        if bytes != trashedBytes { trashedBytes = bytes }
+    }
+
+    /// Permanently deletes, from the Trash, the folders BranchSpace's cleanups put there — each only if it is still the
+    /// very same item — and leaves the rest of the Trash alone. Their receipts become "Emptied from the Trash".
+    func emptyBranchSpaceTrash() {
+        guard !isEmptyingTrash, !cleanup.isExecuting, !isPuttingBack else { return }
+        let receipts = history.receipts.filter { $0.status != .reverted && $0.status != .emptied }
+        isEmptyingTrash = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await Task.detached(priority: .userInitiated) { TrashedData.empty(receipts) }.value
+            for id in outcome.emptiedReceiptIDs {
+                try? await self.history.updateReceiptStatus(id: id, status: .emptied)
+            }
+            await self.history.reloadReceipts()
+            await self.refreshDiskState()
+            self.toast = outcome.failures.isEmpty
+                ? CleanupToast.message("Freed \(branchSpaceFormatBytes(outcome.freedBytes)) — BranchSpace's folders are gone from the Trash.")
+                : CleanupToast.message("Freed \(branchSpaceFormatBytes(outcome.freedBytes)). \(outcome.failures.count) item\(outcome.failures.count == 1 ? "" : "s") couldn't be deleted.")
+            self.isEmptyingTrash = false
+        }
+    }
+
+    /// Opens the review for cleaning a Developer Data target with its own commands (Pro).
+    func cleanDeveloperData(_ measurement: DevDataMeasurement, level: DevDataCleanLevel) {
+        guard let plan = DevDataCleaningPlan.target(measurement, level: level) else { return }
+        reviewDeveloperDataCleanup(plan)
+    }
+
+    /// Opens the review for a Developer Data cleanup plan (Pro). Afterwards the map, Docker, receipts and the disk
+    /// figure refresh.
+    func reviewDeveloperDataCleanup(_ plan: DevDataCleaningPlan) {
+        guard requirePro(.devData) else { return }
+        guard devDataCleaning?.isRunning != true else { return }
+        devDataCleaning = DevDataCleaningSession(plan: plan, history: history) { [weak self] session in
+            guard let self else { return }
+            if let target = session.plan.remeasureTargetID { self.developerData.remeasure(target) }
+            if session.plan.isDocker {
+                self.docker.refresh()
+                self.developerData.remeasureDocker()
+            }
+            Task { @MainActor in
+                await self.history.reloadReceipts()
+                await self.refreshDiskState()
+            }
+            if case .finished(let freed, _) = session.state {
+                AccessibilityNotification.Announcement("Freed \(branchSpaceFormatBytes(freed)) from \(session.plan.name).").post()
+            }
+        }
+    }
+
+    /// Opens the Trash in Finder, where it can be emptied.
+    func openTrash() {
+        workspace.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true))
     }
 
     func copyWakeCommand(for receipt: CleanupReceipt) {
@@ -279,10 +579,17 @@ final class AppModel {
     /// Whether the running scan covers `/` or the home folder; its discovery status then keeps the broad-root advice.
     private var isScanningBroadRoot = false
 
-    /// The project to keep selected after a scan: the current one while it still exists, otherwise the first.
-    static func preservedSelection(_ current: String?, in projects: [ProjectRecord]) -> String? {
-        if let current, projects.contains(where: { $0.id == current }) { return current }
-        return projects.first?.id
+    private func pruneWorktreeSelection(keeping projects: [ProjectRecord]) {
+        let pruned = Self.prunedSelection(worktreeSelection, keeping: projects)
+        if pruned != worktreeSelection { worktreeSelection = pruned }
+    }
+
+    /// The worktree selection to keep after new results: the selected ids that still exist. Unchanged when nothing
+    /// disappeared, so an unaffected selection isn't rewritten (and the table isn't invalidated).
+    static func prunedSelection(_ current: Set<String>, keeping projects: [ProjectRecord]) -> Set<String> {
+        guard !current.isEmpty else { return current }
+        let remaining = current.intersection(projects.map(\.id))
+        return remaining.count == current.count ? current : remaining
     }
 
     /// "Showing results from <relative time>." while idle with results, or nil when nothing has been scanned.
@@ -292,11 +599,14 @@ final class AppModel {
     }
 
     private func handle(_ event: ScanController.Event) {
+        defer { presenter.ingest(event, detail: statusMessage) }
         switch event {
         case .rootAccessNotSaved:
             errorMessage = "BranchSpace could not save access to this folder. Choose it again from the folder picker and try once more."
         case .rootSelected:
             selection = .overview
+            worktreeSelection = []
+            activitySelection = nil
         case .blockedByCleanup:
             statusMessage = "Finish the current cleanup before scanning again."
         case .started(let root):
@@ -306,7 +616,7 @@ final class AppModel {
             AccessibilityNotification.Announcement("Scanning \(root.lastPathComponent).").post()
         case .broadRoot:
             isScanningBroadRoot = true
-            statusMessage = Self.broadRootStatus
+            statusMessage = ScanStatusText.broadRoot
         case .progressed(let progress):
             statusMessage = statusMessage(for: progress)
         case .completed(let result, let root):
@@ -325,7 +635,9 @@ final class AppModel {
                 try? await self?.history.saveScanCache(result, savedAt: result.scannedAt)
             }
             isScanningBroadRoot = false
-            selectedProjectID = Self.preservedSelection(selectedProjectID, in: result.projects)
+            pruneWorktreeSelection(keeping: result.projects)
+            // Once a folder has been scanned (first run included), Pro adds agent folders; covered ones add nothing.
+            Task { @MainActor [weak self] in self?.addAgentLocationsIfNeeded() }
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
                     ? "No projects found in \(root.lastPathComponent). Choose a focused repository folder to scan."
@@ -337,33 +649,25 @@ final class AppModel {
             }
         case .cancelled(_, let restoredPrevious):
             isScanningBroadRoot = false
+            pruneWorktreeSelection(keeping: scanner.projects)
             statusMessage = restoredPrevious ? "Scan canceled. Showing the previous results." : "Scan canceled."
         case .failed(let error):
             isScanningBroadRoot = false
+            pruneWorktreeSelection(keeping: scanner.projects)
             errorMessage = error.localizedDescription
             statusMessage = "Scan needs attention."
+        case .usageRefreshed:
+            break
+        case .locationAlreadyIncluded(let folder, let covering):
+            toast = CleanupToast.message(folder == covering
+                ? "\(folder.lastPathComponent) is already scanned."
+                : "\(folder.lastPathComponent) is already scanned as part of \(covering.lastPathComponent).")
         }
     }
 
-    private static let broadRootStatus = "Scanning a very broad folder can take a long time — choose your projects folder for faster, focused results."
-
     private func statusMessage(for progress: ScanProgress) -> String {
-        switch progress.phase {
-        case .discovering:
-            if isScanningBroadRoot { return Self.broadRootStatus }
-            return "Looking for Git repositories in \(root?.lastPathComponent ?? "selected folder")…"
-        case .measuring:
-            if progress.totalRepositories == 0 {
-                return "Checking for project folders…"
-            }
-            if progress.measuredProjects == 0 {
-                return "Found \(progress.discoveredRepositories) repositories. Measuring storage…"
-            }
-            let issueSuffix = progress.issueCount == 0 ? "" : " · \(progress.issueCount) skipped"
-            return "Found \(progress.discoveredRepositories) repositories · Measuring \(progress.measuredProjects) of \(progress.totalProjects)\(issueSuffix)…"
-        case .completed:
-            return statusMessage
-        }
+        ScanStatusText.message(for: progress, rootName: root?.lastPathComponent ?? "selected folder", isBroadRoot: isScanningBroadRoot)
+            ?? statusMessage
     }
 
     private func handle(_ event: CleanupController.Event) {
@@ -377,6 +681,7 @@ final class AppModel {
                 ? "Preparing a safe cleanup review…"
                 : "Preparing a safe review for \(projectCount) worktrees…"
         case .prepared(let result):
+            defer { isPreparingOneClickReview = false }
             if !result.failures.isEmpty {
                 errorMessage = result.failures.joined(separator: " ")
             }
@@ -391,6 +696,7 @@ final class AppModel {
 
             if let review = cleanup.currentReview {
                 cleanupSheet = CleanupSheet(review: review)
+                oneClickReviewID = isPreparingOneClickReview ? review.id : nil
             }
             if !result.blockedProjects.isEmpty {
                 errorMessage = "Skipped some projects. " + result.blockedProjects.map(\.message).joined(separator: " ") + " The remaining projects are ready for review."
@@ -399,6 +705,70 @@ final class AppModel {
                 ? "No safe generated data found."
                 : "Review the proposed cleanup before continuing."
         }
+    }
+}
+
+/// Cleaned-up data still in the Trash, from the receipts. The Trash's contents can't be listed without Full Disk Access,
+/// but each receipt knows exactly where its folders went, and looking those up is allowed. Trash names repeat once the
+/// Trash is emptied (a new `node_modules` lands where an old one was), so an item only counts when it is the very same
+/// file: same device and inode, as Put Back requires.
+enum TrashedData {
+    struct Item: Equatable { let path: String; let device: Int64?; let inode: UInt64? }
+
+    nonisolated static func bytesStillInTrash(_ receipts: [CleanupReceipt], isPresent: (Item) -> Bool = TrashedData.isPresent) -> UInt64 {
+        receipts.reduce(0) { total, receipt in
+            let items = receipt.results.compactMap { result -> Item? in
+                if case .trashed(let path, let device, let inode) = result.outcome { return Item(path: path, device: device, inode: inode) }
+                return nil
+            }
+            return items.contains(where: isPresent) ? total + receipt.estimatedBytes : total
+        }
+    }
+
+    /// Whether the trashed item is still there and still the same file. Without a recorded identity it can't be
+    /// confirmed, so it doesn't count.
+    struct EmptyOutcome: Equatable {
+        var emptiedReceiptIDs: [String] = []
+        var freedBytes: UInt64 = 0
+        var failures: [String] = []
+    }
+
+    /// Deletes the receipts' items still in the Trash, re-checking each one's identity just before. A receipt counts as
+    /// emptied once none of its items is left; its bytes count as freed when something of it was deleted.
+    nonisolated static func empty(
+        _ receipts: [CleanupReceipt],
+        isPresent: (Item) -> Bool = TrashedData.isPresent,
+        remove: (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+    ) -> EmptyOutcome {
+        var outcome = EmptyOutcome()
+        for receipt in receipts {
+            let items = receipt.results.compactMap { result -> Item? in
+                if case .trashed(let path, let device, let inode) = result.outcome { return Item(path: path, device: device, inode: inode) }
+                return nil
+            }
+            var deletedAny = false
+            var failed = false
+            // Each item is re-checked right before it's deleted, never from an earlier look.
+            for item in items where isPresent(item) {
+                do {
+                    try remove(URL(fileURLWithPath: item.path))
+                    deletedAny = true
+                } catch {
+                    failed = true
+                    outcome.failures.append(item.path)
+                }
+            }
+            guard deletedAny || failed else { continue }
+            if !failed { outcome.emptiedReceiptIDs.append(receipt.id) }
+            if deletedAny { outcome.freedBytes += receipt.estimatedBytes }
+        }
+        return outcome
+    }
+
+    nonisolated static func isPresent(_ item: Item) -> Bool {
+        guard let device = item.device, let inode = item.inode else { return false }
+        var info = stat()
+        return lstat(item.path, &info) == 0 && Int64(info.st_dev) == device && UInt64(info.st_ino) == inode
     }
 }
 

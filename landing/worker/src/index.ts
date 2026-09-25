@@ -9,8 +9,8 @@ export default {
       return Response.json({
         channel: env.BRANCHSPACE_DOWNLOAD_CHANNEL || "stable",
         platform: "macos",
-        minimumSystemVersion: "14.0",
-        download: "https://github.com/webxify/branchspace/releases/latest",
+        minimumSystemVersion: "26.0",
+        download: "https://branchspace.flemking.com/download/BranchSpace.dmg",
       }, {
         headers: {
           "cache-control": "public, max-age=300, s-maxage=300",

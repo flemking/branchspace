@@ -1,20 +1,57 @@
 name: Release macOS app
 
+# Releases are built on the maintainer's Mac with script/release.sh: signing and notarization need no CI, and
+# macOS runners cost 10x Linux minutes. This workflow stays available by hand (Actions → Release macOS app → Run
+# workflow, with an existing tag matching Info.plist's CFBundleShortVersionString). With the Apple secrets
+# present the DMG is Developer ID signed and notarized; without them it is signed ad-hoc.
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)publish, e.g. v0.9.0"
+        required: true
 
 permissions:
   contents: write
 
-jobs:
-  package:
-    runs-on: macos-14
-    environment: release
-    steps:
-      - uses: actions/checkout@v4
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
-      - name: Build app bundle
-        run: ./script/package_app.sh
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0   # the build number is the commit count
+
+      - name: Select Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then
+            echo "error: no Xcode 26 found in /Applications" >&2
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE"
+          swift --version
+
+      - name: Check the tag matches the app version
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' apps/macos/BranchSpaceApp/Info.plist)
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "error: tag $TAG does not match app version $VERSION" >&2
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Test
+        timeout-minutes: 20
+        run: swift test
 
       - name: Import Developer ID certificate
         env:
@@ -22,6 +59,10 @@ jobs:
           CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
+          if [ -z "$CERTIFICATE_BASE64" ]; then
+            echo "No Developer ID certificate configured; the build will be signed ad-hoc."
+            exit 0
+          fi
           CERTIFICATE_PATH="$RUNNER_TEMP/branchspace-signing.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/branchspace.keychain-db"
           echo "$CERTIFICATE_BASE64" | base64 --decode > "$CERTIFICATE_PATH"
@@ -32,32 +73,38 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN_PATH"
           security default-keychain -s "$KEYCHAIN_PATH"
 
-      - name: Sign app
+      - name: Build, sign and package the DMG
         env:
           DEVELOPER_ID_APPLICATION: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION }}
-        run: |
-          codesign --force --deep --options runtime \
-            --entitlements apps/macos/BranchSpaceApp/BranchSpaceApp.entitlements \
-            --sign "$DEVELOPER_ID_APPLICATION" \
-            dist/BranchSpaceApp.app
-          codesign --verify --deep --strict --verbose=2 dist/BranchSpaceApp.app
+        run: ./script/package_app.sh --dmg
 
       - name: Notarize and staple
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          DEVELOPER_ID_APPLICATION: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION }}
         run: |
-          ditto -c -k --keepParent dist/BranchSpaceApp.app dist/BranchSpace.zip
-          xcrun notarytool submit dist/BranchSpace.zip \
-            --apple-id "$APPLE_ID" \
-            --team-id "$APPLE_TEAM_ID" \
-            --password "$APPLE_APP_PASSWORD" \
-            --wait
-          xcrun stapler staple dist/BranchSpaceApp.app
+          if [ -z "$DEVELOPER_ID_APPLICATION" ] || [ -z "$APPLE_ID" ]; then
+            echo "Notarization skipped: no Developer ID credentials."
+            exit 0
+          fi
+          xcrun notarytool submit dist/BranchSpace.dmg \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple dist/BranchSpace.dmg
+          echo "NOTARIZED=1" >> "$GITHUB_ENV"
 
-      - name: Publish artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: BranchSpace-macOS
-          path: dist/BranchSpaceApp.app
+      - name: Write release notes
+        run: ./script/release_notes.sh "$VERSION" "${NOTARIZED:-0}" > "$RUNNER_TEMP/notes.md"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shasum -a 256 dist/BranchSpace.dmg | tee dist/BranchSpace.dmg.sha256
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/BranchSpace.dmg dist/BranchSpace.dmg.sha256 --clobber
+          else
+            gh release create "$TAG" dist/BranchSpace.dmg dist/BranchSpace.dmg.sha256 \
+              --title "BranchSpace $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi

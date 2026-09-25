@@ -1,11 +1,11 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 
 import PackageDescription
 
 let package = Package(
     name: "BranchSpace",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v26)
     ],
     products: [
         .library(name: "BranchSpaceModels", targets: ["BranchSpaceModels"]),
@@ -15,9 +15,13 @@ let package = Package(
         .library(name: "SafetyEngine", targets: ["SafetyEngine"]),
         .library(name: "BranchSpacePersistence", targets: ["BranchSpacePersistence"]),
         .library(name: "ProServices", targets: ["ProServices"]),
+        .library(name: "DeveloperData", targets: ["DeveloperData"]),
         .executable(name: "branchspace", targets: ["BranchSpaceCLI"]),
-        .executable(name: "BranchSpaceApp", targets: ["BranchSpaceApp"]),
-        .executable(name: "BranchSpaceMenuBar", targets: ["BranchSpaceMenuBar"])
+        .executable(name: "BranchSpaceApp", targets: ["BranchSpaceApp"])
+    ],
+    dependencies: [
+        // Automatic updates for the app, outside the Mac App Store. Only the app target links it.
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.0")
     ],
     targets: [
         .target(
@@ -92,6 +96,17 @@ let package = Package(
             dependencies: ["ProServices", "BranchSpaceModels", "SafetyEngine"],
             path: "packages/pro-services/Tests/ProServicesTests"
         ),
+        // Developer data outside projects: package caches, Xcode, containers, toolchains, AI models and agent data.
+        .target(
+            name: "DeveloperData",
+            dependencies: ["BranchSpaceModels", "StorageEngine", "SafetyEngine"],
+            path: "packages/devdata-engine/Sources/DeveloperData"
+        ),
+        .testTarget(
+            name: "DeveloperDataTests",
+            dependencies: ["DeveloperData", "StorageEngine"],
+            path: "packages/devdata-engine/Tests/DeveloperDataTests"
+        ),
         // Shared test fixtures. Test targets depend on it; it is deliberately not a product.
         .target(
             name: "BranchSpaceTestSupport",
@@ -114,19 +129,18 @@ let package = Package(
         ),
         .executableTarget(
             name: "BranchSpaceApp",
-            dependencies: ["BranchSpaceModels", "GitEngine", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices"],
+            dependencies: [
+                "BranchSpaceModels", "GitEngine", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices",
+                "DeveloperData",
+                .product(name: "Sparkle", package: "Sparkle")
+            ],
             path: "apps/macos/BranchSpaceApp",
             exclude: ["Info.plist", "BranchSpaceApp.entitlements", "Resources"]
         ),
         .testTarget(
             name: "BranchSpaceAppTests",
-            dependencies: ["BranchSpaceApp", "BranchSpaceModels", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices"],
+            dependencies: ["BranchSpaceApp", "BranchSpaceModels", "ScannerCore", "SafetyEngine", "BranchSpacePersistence", "ProServices", "DeveloperData"],
             path: "apps/macos/BranchSpaceAppTests"
-        ),
-        .executableTarget(
-            name: "BranchSpaceMenuBar",
-            dependencies: ["BranchSpacePersistence"],
-            path: "apps/macos/BranchSpaceMenuBar"
         )
     ],
     swiftLanguageModes: [.v6]

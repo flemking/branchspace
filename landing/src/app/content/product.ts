@@ -1,8 +1,11 @@
+import { isProOnSale } from "./site";
+
 export const navItems = [
   { href: "#how-it-works", label: "How it works" },
   { href: "#safety", label: "Safety" },
-  { href: "#product", label: "Product" },
+  { href: "#developer-data", label: "Caches & Docker" },
   { href: "#pricing", label: "Pricing" },
+  { href: "#faq", label: "FAQ" },
 ] as const;
 
 export const trustPoints = [
@@ -36,6 +39,18 @@ export const generatedItems = [
 
 export const faqItems = [
   [
+    "Is BranchSpace safe to open?",
+    "Yes. BranchSpace is signed with an Apple Developer ID and notarized by Apple, so macOS opens it like any other app, and every update is verified before it installs. It never sends anything about your projects off your Mac.",
+  ],
+  [
+    "Does it work with Claude Code, Cursor and Codex worktrees?",
+    "Yes. BranchSpace reads Git's own worktree list, so every checkout an agent creates appears by branch, with how long it has been idle and how much of it is rebuildable — wherever the agent put it.",
+  ],
+  [
+    "Can it clean npm, uv and Docker too?",
+    "Yes. Developer Data maps what tools keep outside your projects — package caches, Xcode data, AI models, agent logs, toolchains and Docker — and cleans each with the tool's own command, such as uv cache prune or docker builder prune, keeping what's in use first. Nothing runs while the tool is open. Docker containers and volumes are never removed.",
+  ],
+  [
     "Does BranchSpace delete source code?",
     "No. Source code, Git history, branches, lockfiles, environment files, and project configuration are protected by immutable safety rules.",
   ],
@@ -53,6 +68,12 @@ export const faqItems = [
   ],
   [
     "Is Pro a subscription?",
-    "No. BranchSpace Pro is a $29 one-time purchase with no recurring fee. Basic remains free forever and open source.",
+    isProOnSale
+      ? "No. BranchSpace Pro is a $7.99 one-time purchase that includes every 1.x update. Each license key activates one Mac; to move it, deactivate it in Settings → License and activate it on the new Mac. The free version stays free forever."
+      : "No. BranchSpace Pro will be a $7.99 one-time purchase that includes every 1.x update. The free version stays free forever, and during early access every feature is free.",
+  ],
+  [
+    "What does BranchSpace send over the network?",
+    "Nothing about your projects — ever. BranchSpace only goes online to check branchspace.flemking.com for updates and, if you buy Pro, to activate your license key and re-check it about once a month. Scanning, cleanup and restore all work offline.",
   ],
 ] as const;

@@ -30,6 +30,8 @@ public enum ProjectState: String, Codable, CaseIterable, Sendable {
 public enum CleanupMode: String, Codable, CaseIterable, Sendable {
     case trash
     case hibernate
+    /// A developer tool's own clean command (`uv cache prune`): permanent, the data downloads again when needed.
+    case toolCommand
 }
 
 public enum CleanupStatus: String, Codable, Sendable {
@@ -40,6 +42,8 @@ public enum CleanupStatus: String, Codable, Sendable {
     case canceled
     /// Every trashed item of the receipt was put back where it was.
     case reverted
+    /// The receipt's items were deleted from the Trash, so their space is back and Put Back no longer applies.
+    case emptied
 
     /// The status as the app shows it.
     public var displayName: String {
@@ -50,6 +54,7 @@ public enum CleanupStatus: String, Codable, Sendable {
         case .failed: return "Failed"
         case .canceled: return "Canceled"
         case .reverted: return "Put back"
+        case .emptied: return "Emptied from the Trash"
         }
     }
 }
@@ -275,6 +280,8 @@ public struct CleanupReceipt: Codable, Equatable, Sendable, Identifiable {
     public let repositoryName: String?
     public let branchName: String?
     public let results: [CandidateResult]
+    /// For a tool-command cleanup, the exact command that ran.
+    public let command: String?
 
     public init(
         id: String,
@@ -287,7 +294,8 @@ public struct CleanupReceipt: Codable, Equatable, Sendable, Identifiable {
         wakeCommand: String?,
         repositoryName: String? = nil,
         branchName: String? = nil,
-        results: [CandidateResult] = []
+        results: [CandidateResult] = [],
+        command: String? = nil
     ) {
         self.id = id
         self.projectID = projectID
@@ -300,11 +308,12 @@ public struct CleanupReceipt: Codable, Equatable, Sendable, Identifiable {
         self.repositoryName = repositoryName
         self.branchName = branchName
         self.results = results
+        self.command = command
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, projectID, mode, createdAt, paths, estimatedBytes, status, wakeCommand
-        case repositoryName, branchName, results
+        case repositoryName, branchName, results, command
     }
 
     /// Decodes receipts saved before names and per-candidate results existed.
@@ -321,5 +330,6 @@ public struct CleanupReceipt: Codable, Equatable, Sendable, Identifiable {
         repositoryName = try container.decodeIfPresent(String.self, forKey: .repositoryName)
         branchName = try container.decodeIfPresent(String.self, forKey: .branchName)
         results = try container.decodeIfPresent([CandidateResult].self, forKey: .results) ?? []
+        command = try container.decodeIfPresent(String.self, forKey: .command)
     }
 }

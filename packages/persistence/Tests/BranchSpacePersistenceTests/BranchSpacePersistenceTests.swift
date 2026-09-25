@@ -31,6 +31,26 @@ struct BranchSpacePersistenceTests {
         #expect(loaded.first?.wakeCommand?.contains("ignore-scripts") == true)
     }
 
+    @Test("a tool-command receipt keeps its command, mode and freed bytes")
+    func toolCommandReceiptRoundTrip() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("branchspace-history-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = try SQLiteStore(url: url)
+        try store.save(receipt: CleanupReceipt(
+            id: "devdata-1", projectID: "devdata:uv", mode: .toolCommand, createdAt: Date(timeIntervalSince1970: 200),
+            paths: ["/Users/dev/.cache/uv"], estimatedBytes: 6_000_000_000, status: .completed, wakeCommand: nil,
+            repositoryName: "uv cache", results: [CandidateResult(path: "/Users/dev/.cache/uv", outcome: .removed)],
+            command: "uv cache prune"
+        ))
+        let loaded = try #require(try store.receipts().first)
+        #expect(loaded.mode == .toolCommand)
+        #expect(loaded.command == "uv cache prune")
+        #expect(loaded.projectID == "devdata:uv")
+        #expect(loaded.estimatedBytes == 6_000_000_000)
+    }
+
     @Test("versioned lifecycle records round trip through SQLite")
     func lifecycleRecordsRoundTrip() throws {
         let url = FileManager.default.temporaryDirectory
@@ -54,14 +74,14 @@ struct BranchSpacePersistenceTests {
 
     // MARK: - v3 open sequence
 
-    @Test("fresh database opens at schema version 3 with WAL, 0600 permissions, and every v3 table/column")
+    @Test("fresh database opens at schema version 4 with WAL, 0600 permissions, and every table/column")
     func freshDatabaseOpensAtV3() throws {
         let url = temporaryDatabaseURL()
         defer { try? FileManager.default.removeItem(at: url) }
 
         let store = try SQLiteStore(url: url)
 
-        #expect(try rawSchemaVersion(url) == 3)
+        #expect(try rawSchemaVersion(url) == 4)
 
         let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
         #expect(permissions?.uint16Value == 0o600)
@@ -99,7 +119,7 @@ struct BranchSpacePersistenceTests {
         try buildHandRolledV2Database(at: url, receiptID: "legacy-receipt")
 
         let store = try SQLiteStore(url: url)
-        #expect(try rawSchemaVersion(url) == 3)
+        #expect(try rawSchemaVersion(url) == 4)
 
         let receipts = try store.receipts()
         #expect(receipts.count == 1)
@@ -200,7 +220,7 @@ struct BranchSpacePersistenceTests {
             group.wait()
 
             #expect(errorBox.errors.isEmpty)
-            #expect(try rawSchemaVersion(url) == 3)
+            #expect(try rawSchemaVersion(url) == 4)
         }
     }
 
