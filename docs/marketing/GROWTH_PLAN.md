@@ -73,9 +73,9 @@ Search engines (done 2026-09-25):
 3. **IndexNow** — every `script/deploy_site.sh` run tells Bing and the other IndexNow engines which pages' text
    changed (`script/indexnow.py`; the key file `landing/public/8cca…fed1a.txt` must stay). New guides get crawled
    within hours instead of waiting for the next sitemap read.
-3. **Backlinks** — every directory, newsletter and HN/PH mention is one. Ranking takes weeks to months; there is no
+4. **Backlinks** — every directory, newsletter and HN/PH mention is one. Ranking takes weeks to months; there is no
    shortcut, and paid link schemes get sites penalised.
-4. **One new guide every week or two**, each answering one searched question ("Xcode DerivedData safe to delete",
+5. **One new guide every week or two**, each answering one searched question ("Xcode DerivedData safe to delete",
    "Mac System Data too large developer", "Claude Code worktrees disk space", "Playwright browsers taking space").
 
 ## Weekly scorecard (every Monday)
