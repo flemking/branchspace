@@ -1,4 +1,5 @@
 import Accessibility
+import AppKit
 import Foundation
 import Observation
 import BranchSpaceModels
@@ -86,6 +87,15 @@ final class AppModel {
     let docker = DockerController()
     /// True while BranchSpace's own items are being deleted from the Trash.
     private(set) var isEmptyingTrash = false
+    /// Free space on the disk your work lives on, watched in the background (free).
+    let diskWatcher = DiskWatcher()
+    /// The "Free space now" sheet.
+    let relief = ReliefController()
+    /// What the last automatic prune did, for the menu bar and Settings.
+    private(set) var lastAutoPrune: (outcome: AutoPruner.Outcome, at: Date)?
+    /// Notifications need a real app bundle; a bare `swift run` binary has none.
+    private var diskAlerts: DiskAlerts?
+    private let autoPruner = AutoPruner()
     /// A Developer Data cleanup on screen: reviewing, running or finished.
     var devDataCleaning: DevDataCleaningSession?
     /// What the window renders about the workspace, paced for the UI. Views read this, not the raw scan state.
@@ -117,6 +127,7 @@ final class AppModel {
         scanner.onEvent = { [weak self] event in self?.handle(event) }
         scanner.canStartScan = { [weak self] in !(self?.cleanup.isExecuting ?? false) }
         cleanup.onEvent = { [weak self] event in self?.handle(event) }
+        configureProactiveMode()
         Task { @MainActor [weak self] in
             guard let self else { return }
             let wasPro = self.isPro
@@ -502,6 +513,7 @@ final class AppModel {
     /// Put Backs, and whenever BranchSpace becomes active, since the Trash is usually emptied from Finder.
     func refreshDiskState() async {
         scanner.refreshVolumeStorage()
+        diskWatcher.sample()
         let receipts = history.receipts.filter { $0.status != .reverted && $0.status != .emptied }
         let bytes = await Task.detached(priority: .utility) { TrashedData.bytesStillInTrash(receipts) }.value
         if bytes != trashedBytes { trashedBytes = bytes }
@@ -511,21 +523,27 @@ final class AppModel {
     /// very same item — and leaves the rest of the Trash alone. Their receipts become "Emptied from the Trash".
     func emptyBranchSpaceTrash() {
         guard !isEmptyingTrash, !cleanup.isExecuting, !isPuttingBack else { return }
-        let receipts = history.receipts.filter { $0.status != .reverted && $0.status != .emptied }
-        isEmptyingTrash = true
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            let outcome = await Task.detached(priority: .userInitiated) { TrashedData.empty(receipts) }.value
-            for id in outcome.emptiedReceiptIDs {
-                try? await self.history.updateReceiptStatus(id: id, status: .emptied)
-            }
-            await self.history.reloadReceipts()
-            await self.refreshDiskState()
+            guard let self, let outcome = await self.deleteBranchSpaceTrash() else { return }
             self.toast = outcome.failures.isEmpty
                 ? CleanupToast.message("Freed \(branchSpaceFormatBytes(outcome.freedBytes)) — BranchSpace's folders are gone from the Trash.")
                 : CleanupToast.message("Freed \(branchSpaceFormatBytes(outcome.freedBytes)). \(outcome.failures.count) item\(outcome.failures.count == 1 ? "" : "s") couldn't be deleted.")
-            self.isEmptyingTrash = false
         }
+    }
+
+    /// The work behind `emptyBranchSpaceTrash`, for callers that report the result themselves. Nil when it can't run now.
+    func deleteBranchSpaceTrash() async -> TrashedData.EmptyOutcome? {
+        guard !isEmptyingTrash, !cleanup.isExecuting, !isPuttingBack else { return nil }
+        let receipts = history.receipts.filter { $0.status != .reverted && $0.status != .emptied }
+        isEmptyingTrash = true
+        defer { isEmptyingTrash = false }
+        let outcome = await Task.detached(priority: .userInitiated) { TrashedData.empty(receipts) }.value
+        for id in outcome.emptiedReceiptIDs {
+            try? await history.updateReceiptStatus(id: id, status: .emptied)
+        }
+        await history.reloadReceipts()
+        await refreshDiskState()
+        return outcome
     }
 
     /// Opens the review for cleaning a Developer Data target with its own commands (Pro).
@@ -540,19 +558,24 @@ final class AppModel {
         guard requirePro(.devData) else { return }
         guard devDataCleaning?.isRunning != true else { return }
         devDataCleaning = DevDataCleaningSession(plan: plan, history: history) { [weak self] session in
-            guard let self else { return }
-            if let target = session.plan.remeasureTargetID { self.developerData.remeasure(target) }
-            if session.plan.isDocker {
-                self.docker.refresh()
-                self.developerData.remeasureDocker()
-            }
-            Task { @MainActor in
-                await self.history.reloadReceipts()
-                await self.refreshDiskState()
-            }
+            self?.developerDataCleaningFinished(session)
             if case .finished(let freed, _) = session.state {
                 AccessibilityNotification.Announcement("Freed \(branchSpaceFormatBytes(freed)) from \(session.plan.name).").post()
             }
+        }
+    }
+
+    /// After any Developer Data cleanup: the map, Docker, receipts and the disk figure refresh.
+    private func developerDataCleaningFinished(_ session: DevDataCleaningSession) {
+        if let target = session.plan.remeasureTargetID { developerData.remeasure(target) }
+        if session.plan.isDocker {
+            docker.refresh()
+            developerData.remeasureDocker()
+        }
+        Task { @MainActor in
+            await self.history.reloadReceipts()
+            await self.refreshDiskState()
+            self.diskWatcher.sample()
         }
     }
 
@@ -791,5 +814,200 @@ struct CleanupSheetClosing: Equatable {
     init(presented: String?, currentReview: String?, requested: String, isExecuting: Bool) {
         closesSheet = !isExecuting && presented == requested
         clearsReview = closesSheet && currentReview == requested
+    }
+}
+
+// MARK: - Proactive mode: watching the disk, warning, and freeing space
+
+extension AppModel {
+    /// Starts the free-space watch and wires warnings, automatic prunes and "Free space now" to it.
+    fileprivate func configureProactiveMode() {
+        applyProactiveSettings()
+        settings.onProactiveChange = { [weak self] in self?.applyProactiveSettings() }
+        // Notifications need a real app bundle; a bare `swift run` binary has none and would crash asking.
+        if Bundle.main.bundleURL.pathExtension == "app" {
+            let notifier = SystemNotifier()
+            let alerts = DiskAlerts(notifier: notifier)
+            notifier.onAction = { [weak self] action in
+                switch action {
+                case .snooze: self?.diskAlerts?.snooze()
+                case .freeSpace, nil: self?.openRelief()
+                }
+            }
+            diskAlerts = alerts
+        }
+        diskWatcher.onReading = { [weak self] reading in self?.diskReading(reading) }
+        if settings.watchesDisk { diskWatcher.start() }
+    }
+
+    /// Applies the thresholds and the on/off switch from Settings.
+    fileprivate func applyProactiveSettings() {
+        diskWatcher.lowGB = settings.lowThresholdGB
+        diskWatcher.criticalGB = settings.criticalThresholdGB
+        if settings.watchesDisk { diskWatcher.start() } else { diskWatcher.stop() }
+    }
+
+    private func diskReading(_ reading: DiskWatcher.Reading) {
+        if let alerts = diskAlerts { Task { await alerts.handle(reading) } }
+        // The first time the disk gets low, look at what could be freed, so the answer is ready when it's wanted.
+        if reading.level > reading.previousLevel, reading.level >= .low { warmReliefData() }
+        if reading.level >= .critical { autoPruneIfDue() }
+    }
+
+    /// Measures Developer Data and Docker if they're stale, so "Free space now" has figures to show.
+    func warmReliefData() {
+        developerData.refreshIfStale()
+        docker.refreshIfStale()
+    }
+
+    // MARK: Menu bar
+
+    /// Whether the menu bar item shows: Pro's companion when it's on, and a small free-space readout while the disk is
+    /// low (or always, when pinned) — the warning needs somewhere to live even for Free.
+    var showsMenuBarItem: Bool {
+        (isPro && settings.showsMenuBarExtra)
+            || (settings.watchesDisk && (diskWatcher.level != .ok || settings.pinsFreeSpaceInMenuBar))
+    }
+
+    // MARK: Free space now
+
+    /// Everything worth freeing, ranked, from what BranchSpace has already measured.
+    var reliefSuggestions: [ReliefSuggestion] {
+        ReliefPlanner.plan(ReliefInputs(
+            measurements: developerData.measurements,
+            docker: docker.inventory,
+            projects: projects,
+            trashedBytes: trashedBytes,
+            memory: developerData.memory,
+            level: max(diskWatcher.level, .low)
+        ))
+    }
+
+    /// Opens "Free space now", bringing the window forward (or back, if it was closed) first.
+    func openRelief() {
+        relief.present()
+        warmReliefData()
+        Task { await refreshDiskState() }
+        NSApp.activate()
+        if !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) {
+            NSWorkspace.shared.open(Bundle.main.bundleURL)
+        }
+    }
+
+    /// Runs the chosen suggestions one after another (Pro): prunes and Docker first, emptying the Trash last.
+    func freeSpaceNow(selection: Set<String>) {
+        guard isPro else {
+            // Two sheets can't be up at once: close this one, then show what Pro adds.
+            relief.dismiss()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(350))
+                self?.paywall = .freeSpace
+            }
+            return
+        }
+        let chosen = reliefSuggestions
+            .filter { selection.contains($0.id) && $0.runsInBatch }
+            .sorted { ($0.kind == .emptyTrash ? 1 : 0) < ($1.kind == .emptyTrash ? 1 : 0) }
+        let steps = chosen.compactMap(reliefStep(for:))
+        guard !steps.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.relief.run(steps, availableBefore: self.diskWatcher.storage?.availableBytes)
+            await self.refreshDiskState()
+        }
+    }
+
+    /// Opens the usual review for these worktrees' rebuildable folders (free): nothing moves until it's confirmed there.
+    func reviewReliefFolders(projectIDs: [String]) {
+        let selected = projectIDs.compactMap { presenter.snapshot.projectsByID[$0] }
+        guard !selected.isEmpty else { return }
+        relief.dismiss()
+        Task { @MainActor [weak self] in
+            // Let the sheet close first: two sheets can't be up at once.
+            try? await Task.sleep(for: .milliseconds(350))
+            self?.buildPlans(for: selected)
+        }
+    }
+
+    /// Shows a Developer Data target in the Developer Data section.
+    func openDeveloperData(target id: String) {
+        relief.dismiss()
+        selection = .developerData
+        developerData.selection = id
+    }
+
+    private func reliefStep(for suggestion: ReliefSuggestion) -> ReliefStep? {
+        switch suggestion.kind {
+        case .prune(let id):
+            guard let measurement = developerData.measurements.first(where: { $0.id == id }),
+                  let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
+            return cleaningStep(plan, id: suggestion.id)
+        case .dockerBuildCache:
+            return cleaningStep(.dockerBuildCache(everything: false, estimatedBytes: suggestion.bytes), id: suggestion.id)
+        case .dockerImages:
+            guard let inventory = docker.inventory,
+                  let plan = DevDataCleaningPlan.dockerImages(inventory.allNames(of: inventory.unusedImages)) else { return nil }
+            return cleaningStep(plan, id: suggestion.id)
+        case .emptyTrash:
+            return ReliefStep(id: suggestion.id, title: suggestion.title) { [weak self] in
+                guard let outcome = await self?.deleteBranchSpaceTrash() else { return .skipped("A cleanup is running.") }
+                if outcome.freedBytes == 0, !outcome.failures.isEmpty {
+                    return .failed("\(outcome.failures.count) item\(outcome.failures.count == 1 ? "" : "s") couldn't be deleted.")
+                }
+                return .freed(outcome.freedBytes)
+            }
+        case .folders, .restart, .openTarget:
+            return nil
+        }
+    }
+
+    /// One Developer Data cleanup as a step: run without its sheet (the caller already showed what it does), through
+    /// the same session as everywhere — receipt first, in-use check, measured afterwards.
+    private func cleaningStep(_ plan: DevDataCleaningPlan, id: String) -> ReliefStep {
+        ReliefStep(id: id, title: plan.name) { [weak self] in
+            guard let self else { return .failed("BranchSpace was closed.") }
+            let session = DevDataCleaningSession(plan: plan, history: self.history) { [weak self] finished in
+                self?.developerDataCleaningFinished(finished)
+            }
+            if case .review(let reason?) = session.state { return .skipped(reason) }
+            await session.runAndWait()
+            switch session.state {
+            case .finished(let freed, _): return .freed(freed)
+            case .failed(let message): return .failed(message)
+            default: return .failed("It didn't finish.")
+            }
+        }
+    }
+
+    // MARK: Automatic prunes (Pro)
+
+    /// When the disk is critical, runs the safe cache prunes by itself: only targets marked automatable, only the prune
+    /// that keeps what's in use, at most once per target every six hours.
+    private func autoPruneIfDue() {
+        guard isPro, settings.autoPrunes, autoPruner.mayAttempt, devDataCleaning?.isRunning != true, relief.phase != .running else { return }
+        Task { @MainActor [weak self] in await self?.runAutoPrune() }
+    }
+
+    private func runAutoPrune() async {
+        // The map is only measured when someone looks at it; measure it now so the prunes are worth their while.
+        await developerData.refreshAndWait()
+        let candidates = developerData.measurements.map {
+            ReliefCandidate(id: $0.id, name: $0.target.name, freeableBytes: $0.freeableBytes, isAutomatable: $0.target.automatable)
+        }
+        let outcome = await autoPruner.run(candidates) { [weak self] candidate in
+            guard let self,
+                  let measurement = self.developerData.measurements.first(where: { $0.id == candidate.id }),
+                  let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
+            return self.cleaningStep(plan, id: "auto-\(candidate.id)")
+        }
+        guard outcome.didAnything else { return }
+        lastAutoPrune = (outcome, Date())
+        await refreshDiskState()
+        if let alerts = diskAlerts {
+            await alerts.reportAutoPrune(
+                freedBytes: outcome.freedBytes, names: outcome.pruned,
+                remainingLevel: diskWatcher.level, availableBytes: diskWatcher.storage?.availableBytes ?? 0
+            )
+        }
     }
 }

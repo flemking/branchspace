@@ -40,11 +40,15 @@ struct BranchSpaceApp: App {
                 .environment(model)
         }
 
-        MenuBarExtra("BranchSpace", systemImage: "externaldrive.badge.timemachine", isInserted: Binding(
-            get: { model.settings.showsMenuBarExtra && model.isPro },
-            set: { model.settings.showsMenuBarExtra = $0 }
+        MenuBarExtra(isInserted: Binding(
+            get: { model.showsMenuBarItem },
+            // Taking it out of the menu bar switches the Pro companion off; the low-disk readout comes back by itself.
+            set: { if !$0 { model.settings.showsMenuBarExtra = false } }
         )) {
             MenuBarContent()
+                .environment(model)
+        } label: {
+            MenuBarLabel()
                 .environment(model)
         }
         .menuBarExtraStyle(.window)

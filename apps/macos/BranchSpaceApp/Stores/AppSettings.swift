@@ -1,6 +1,23 @@
 import AppKit
 import Foundation
 import Observation
+import ServiceManagement
+
+/// Registers BranchSpace to open when you log in. The system decides; this only asks.
+@MainActor
+protocol LoginItemControlling {
+    var isEnabled: Bool { get }
+    func setEnabled(_ enabled: Bool) throws
+}
+
+@MainActor
+struct SystemLoginItem: LoginItemControlling {
+    var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
+
+    func setEnabled(_ enabled: Bool) throws {
+        if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+    }
+}
 
 /// The user's terminal choice for "Open terminal", persisted across launches.
 ///
@@ -50,9 +67,18 @@ final class AppSettings {
     private static let scanOnLaunchKey = "BranchSpace.scanOnLaunch"
     private static let appearanceKey = "BranchSpace.appearance"
     private static let showsMenuBarExtraKey = "BranchSpace.showsMenuBarExtra"
+    static let watchesDiskKey = "BranchSpace.watchesDisk"
+    private static let autoPrunesKey = "BranchSpace.autoPrunes"
+    private static let lowThresholdKey = "BranchSpace.lowThresholdGB"
+    private static let criticalThresholdKey = "BranchSpace.criticalThresholdGB"
+    private static let pinsFreeSpaceKey = "BranchSpace.pinsFreeSpaceInMenuBar"
+
+    static let defaultLowThresholdGB = 20.0
+    static let defaultCriticalThresholdGB = 8.0
 
     private let defaults: UserDefaults
     private let workspace: NSWorkspace
+    private let loginItem: any LoginItemControlling
 
     /// The user's chosen terminal bundle identifier. Persisted to `UserDefaults` on every change.
     var terminalBundleID: String {
@@ -78,6 +104,71 @@ final class AppSettings {
         }
     }
 
+    /// Whether BranchSpace keeps an eye on free space in the background, warns before the disk fills, and stays
+    /// running after its window closes. Free, and on by default.
+    var watchesDisk: Bool {
+        didSet {
+            guard watchesDisk != oldValue else { return }
+            defaults.set(watchesDisk, forKey: Self.watchesDiskKey)
+            onProactiveChange?()
+        }
+    }
+
+    /// Whether BranchSpace (Pro) runs the safe cache prunes itself when the disk gets critically low. On by default.
+    var autoPrunes: Bool {
+        didSet {
+            guard autoPrunes != oldValue else { return }
+            defaults.set(autoPrunes, forKey: Self.autoPrunesKey)
+            onProactiveChange?()
+        }
+    }
+
+    /// Free space, in GB, below which BranchSpace warns (low) and below which it acts (critical).
+    var lowThresholdGB: Double {
+        didSet {
+            guard lowThresholdGB != oldValue else { return }
+            defaults.set(lowThresholdGB, forKey: Self.lowThresholdKey)
+            if criticalThresholdGB > lowThresholdGB { criticalThresholdGB = lowThresholdGB }
+            onProactiveChange?()
+        }
+    }
+
+    var criticalThresholdGB: Double {
+        didSet {
+            guard criticalThresholdGB != oldValue else { return }
+            defaults.set(criticalThresholdGB, forKey: Self.criticalThresholdKey)
+            if lowThresholdGB < criticalThresholdGB { lowThresholdGB = criticalThresholdGB }
+            onProactiveChange?()
+        }
+    }
+
+    /// Keep the free-space readout in the menu bar all the time, not only while the disk is low.
+    var pinsFreeSpaceInMenuBar: Bool {
+        didSet {
+            guard pinsFreeSpaceInMenuBar != oldValue else { return }
+            defaults.set(pinsFreeSpaceInMenuBar, forKey: Self.pinsFreeSpaceKey)
+        }
+    }
+
+    /// Called when a proactive-mode setting changes, so the disk watch can apply it.
+    @ObservationIgnored var onProactiveChange: (() -> Void)?
+
+    /// Whether BranchSpace opens when you log in. Reflects the system's answer: if it refuses, this switches back
+    /// and `loginItemProblem` says why.
+    private(set) var opensAtLogin: Bool
+    private(set) var loginItemProblem: String?
+
+    func setOpensAtLogin(_ enabled: Bool) {
+        guard enabled != opensAtLogin else { return }
+        do {
+            try loginItem.setEnabled(enabled)
+            loginItemProblem = nil
+        } catch {
+            loginItemProblem = error.localizedDescription
+        }
+        opensAtLogin = loginItem.isEnabled
+    }
+
     /// The user's appearance choice, persisted to `UserDefaults` and applied to `NSApp.appearance` on every
     /// change. The same value is applied before the first window appears by `AppDelegate`, which reads
     /// `UserDefaults` directly so it does not depend on `AppSettings` having been constructed yet.
@@ -89,9 +180,18 @@ final class AppSettings {
         }
     }
 
-    init(defaults: UserDefaults = .standard, workspace: NSWorkspace = .shared) {
+    init(defaults: UserDefaults = .standard, workspace: NSWorkspace = .shared, loginItem: any LoginItemControlling = SystemLoginItem()) {
         self.defaults = defaults
         self.workspace = workspace
+        self.loginItem = loginItem
+        opensAtLogin = loginItem.isEnabled
+        watchesDisk = defaults.object(forKey: Self.watchesDiskKey) as? Bool ?? true
+        autoPrunes = defaults.object(forKey: Self.autoPrunesKey) as? Bool ?? true
+        let low = defaults.object(forKey: Self.lowThresholdKey) as? Double ?? Self.defaultLowThresholdGB
+        let critical = defaults.object(forKey: Self.criticalThresholdKey) as? Double ?? Self.defaultCriticalThresholdGB
+        lowThresholdGB = max(low, critical)
+        criticalThresholdGB = min(low, critical)
+        pinsFreeSpaceInMenuBar = defaults.bool(forKey: Self.pinsFreeSpaceKey)
         terminalBundleID = defaults.string(forKey: Self.terminalBundleIDKey) ?? Self.defaultTerminalBundleID
         scanOnLaunch = defaults.object(forKey: Self.scanOnLaunchKey) as? Bool ?? true
         showsMenuBarExtra = defaults.bool(forKey: Self.showsMenuBarExtraKey)

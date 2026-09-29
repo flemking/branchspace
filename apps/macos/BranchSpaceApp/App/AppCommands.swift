@@ -58,6 +58,11 @@ struct BranchSpaceCommands: Commands {
             Divider()
         }
 
+        CommandGroup(after: .toolbar) {
+            Button("Free Space Now…") { model.openRelief() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+        }
+
         CommandGroup(replacing: .help) {
             Button("BranchSpace Website") { model.openWebsite() }
             Button("Send Feedback…") { model.sendFeedback() }

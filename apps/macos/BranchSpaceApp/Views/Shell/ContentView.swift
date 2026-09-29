@@ -1,4 +1,5 @@
 import SwiftUI
+import ProServices
 
 /// The main window: first-run onboarding until a folder is chosen, then the split-view shell.
 ///
@@ -14,6 +15,13 @@ struct ContentView: View {
             } else {
                 AppShell()
             }
+        }
+        // "Free space now" lives here, above onboarding and the shell, so a low-disk warning can open it whatever is on screen.
+        .sheet(isPresented: Binding(
+            get: { model.relief.isPresented },
+            set: { if !$0 { model.relief.dismiss() } }
+        )) {
+            ReliefSheet().environment(model)
         }
         .alert("BranchSpace needs attention", isPresented: Binding(
             get: { model.errorMessage != nil },
@@ -40,6 +48,18 @@ private struct AppShell: View {
             DetailRouter()
         }
         .toolbar {
+            if model.diskWatcher.level != .ok, let storage = model.diskWatcher.storage {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        model.openRelief()
+                    } label: {
+                        Label("\(branchSpaceFormatBytes(storage.availableBytes)) left", systemImage: "externaldrive.badge.exclamationmark")
+                            .foregroundStyle(model.diskWatcher.level >= .critical ? BSColor.danger : BSColor.warning)
+                    }
+                    .help("Your disk is getting full. Free space now (⇧⌘F)")
+                    .accessibilityIdentifier("toolbar-free-space")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 ScanToolbarControl()
             }

@@ -122,6 +122,15 @@ final class DevDataCleaningSession: Identifiable {
         Task { @MainActor [weak self] in await self?.perform() }
     }
 
+    /// Runs it and returns once it has finished or failed, for callers that chain cleanups without a sheet ("Free space
+    /// now", automatic prunes). It is the same run — receipt first, in-use check, measured afterwards — as `run()`.
+    func runAndWait() async {
+        guard case .review(nil) = state else { return }
+        state = .running
+        log = ""
+        await perform()
+    }
+
     private func perform() async {
         let receiptID = UUID().uuidString
         let planned = CleanupReceipt(

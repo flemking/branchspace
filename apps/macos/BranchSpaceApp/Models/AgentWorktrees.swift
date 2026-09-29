@@ -16,7 +16,9 @@ enum AgentWorktrees {
         Location(agent: "Codex", path: ".codex/worktrees"),
         Location(agent: "Cursor", path: ".cursor/worktrees"),
         Location(agent: "Windsurf", path: ".windsurf/worktrees"),
-        Location(agent: "Conductor", path: "conductor/workspaces")
+        Location(agent: "Conductor", path: "conductor/workspaces"),
+        // Superpowers (Claude Code) keeps one worktree per branch in <project>/<branch>.
+        Location(agent: "Superpowers", path: ".config/superpowers/worktrees")
     ]
 
     /// The known agent folders that exist in `home`, as folder URLs.

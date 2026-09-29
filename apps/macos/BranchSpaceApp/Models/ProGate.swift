@@ -9,6 +9,8 @@ enum ProGate: String, Identifiable, CaseIterable {
     case menuBar
     /// Cleaning Developer Data (caches, Docker, Xcode…) from BranchSpace.
     case devData
+    /// Freeing space from a low-disk warning or "Free space now" in one click, and automatic safe prunes.
+    case freeSpace
     /// No specific feature: "Enter License Key…" or "Buy BranchSpace Pro…" from the menu.
     case upgrade
 
@@ -21,6 +23,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         case .wake: "Wake worktrees in one click"
         case .menuBar: "Keep an eye on your disk from the menu bar"
         case .devData: "Clean developer data in one click"
+        case .freeSpace: "Free your disk space in one click"
         case .upgrade: "Unlock BranchSpace Pro"
         }
     }
@@ -32,6 +35,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         case .wake: "Pro reinstalls a worktree's dependencies from its lockfile for you, with the log in view. Free gives you the command to copy."
         case .menuBar: "Pro keeps the recoverable total and Scan Now in the menu bar, even with the window closed."
         case .devData: "Pro runs each tool's own clean command for you — uv, npm, pnpm, Docker and more — and shows exactly what came back. Free shows the commands to copy."
+        case .freeSpace: "Pro clears safe caches, unused Docker images and BranchSpace's Trash for you — and can run the safe prunes by itself when the disk is almost full. Free still warns you and shows every command to copy."
         case .upgrade: "One payment of \(LicenseConfiguration.price) unlocks everything below on your Macs, with every 1.x update."
         }
     }
@@ -43,6 +47,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         case .wake: "sunrise"
         case .menuBar: "menubar.rectangle"
         case .devData: "internaldrive"
+        case .freeSpace: "bolt.horizontal.circle"
         case .upgrade: "key.fill"
         }
     }
@@ -54,6 +59,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         ("sunrise", "One-click Wake, with the install log in view"),
         ("menubar.rectangle", "Menu bar extra with the recoverable total"),
         ("internaldrive", "One-click cleaning of caches, Docker and Xcode data"),
-        ("arrow.triangle.2.circlepath", "Every 1.x update, including scheduled scans and automatic rules as they ship")
+        ("bolt.horizontal.circle", "\"Free space now\" from a low-disk warning, with safe prunes that run by themselves when the disk is almost full"),
+        ("arrow.triangle.2.circlepath", "Every 1.x update, including the ones still coming")
     ]
 }

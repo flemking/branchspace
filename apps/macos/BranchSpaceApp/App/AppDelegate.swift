@@ -11,8 +11,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp?.appearance = AppSettings.nsAppearanceName(for: appearance).flatMap(NSAppearance.init(named:))
     }
 
-    /// Closing the window quits BranchSpace, unless it also lives in the menu bar.
+    /// Closing the window quits BranchSpace, unless it also lives in the menu bar or is watching the disk: a warning
+    /// about a full disk has to come from something still running.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !UserDefaults.standard.bool(forKey: "BranchSpace.showsMenuBarExtra")
+        let defaults = UserDefaults.standard
+        let watchesDisk = defaults.object(forKey: AppSettings.watchesDiskKey) as? Bool ?? true
+        return !defaults.bool(forKey: "BranchSpace.showsMenuBarExtra") && !watchesDisk
     }
 }

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.1.0
+
+- **BranchSpace now watches your disk.** It checks free space in the background — more often the lower it gets — and warns you before the disk fills, with how long it will last at the current rate. The warning is free. BranchSpace keeps running after you close the window so it can warn you; turn that off in Settings → Disk, where you can also set the limits and have it open at login.
+- **Free space now.** From a warning, the menu bar or View → Free Space Now… (⇧⌘F): one ranked list of everything worth freeing — cache prunes, unused Docker images and build cache, rebuildable folders of idle projects, and BranchSpace's items in the Trash. Pro runs the safe ones in one click; folders still go through the usual review, and nothing is removed without a receipt.
+- **Safe prunes that run by themselves (Pro).** When the disk is almost full, BranchSpace runs only each tool's own prune — uv, npm, pnpm, Homebrew, Go, Docker's build cache and untagged images — at most once every six hours per tool and never while the tool is running, then tells you what came back. Switch it off in Settings → Disk.
+- **Finds much more.** Rust `target`, Python `.venv` and caches, Swift `.build`, Gradle, CocoaPods, PHP and Terraform folders are now recognised, including inside sub-projects like a Tauri app's `src-tauri/target` or a monorepo's `frontend/node_modules`. Each still needs its project file beside it, must be untracked and (for build output) ignored by Git, and can be put back from the Trash. Build folders that build tools fill with cloned dependencies no longer count as nested repositories.
+- **More agent worktrees.** Superpowers' worktrees (`~/.config/superpowers/worktrees`) are scanned automatically with Pro, like Codex, Cursor and Windsurf.
+- **Much lighter scans.** Measuring a large Rust or Node project used hundreds of megabytes of memory and now uses a few; scans are about twice as fast.
+
 ## 1.0.1
 
 - **Send us feedback.** Help → Send Feedback… (or Settings → About) opens an email to the developer with your BranchSpace and macOS versions filled in. You write it and send it yourself; nothing is sent automatically.

@@ -445,16 +445,18 @@ struct AgentWorktreesTests {
         defer { home.remove() }
         _ = try home.child(".codex/worktrees")
         _ = try home.child(".windsurf/worktrees")
+        _ = try home.child(".config/superpowers/worktrees")
         try Data().write(to: home.url.appendingPathComponent(".cursor"))   // a file, not the folder
 
         let found = AgentWorktrees.existing(in: home.url).map { $0.path.replacingOccurrences(of: home.url.path + "/", with: "") }
-        #expect(found.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) } == [".codex/worktrees", ".windsurf/worktrees"])
+        #expect(found.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) } == [".codex/worktrees", ".windsurf/worktrees", ".config/superpowers/worktrees"])
     }
 
     @Test("an agent folder is named after its agent; ordinary folders keep their name")
     func names() {
         let home = URL(fileURLWithPath: "/Users/ada", isDirectory: true)
         #expect(AgentWorktrees.displayName(for: home.appendingPathComponent(".codex/worktrees"), home: home) == "Codex")
+        #expect(AgentWorktrees.displayName(for: home.appendingPathComponent(".config/superpowers/worktrees"), home: home) == "Superpowers")
         #expect(AgentWorktrees.displayName(for: home.appendingPathComponent("Developer"), home: home) == "Developer")
         #expect(AgentWorktrees.agent(for: home.appendingPathComponent(".codex/worktrees/6362/app"), home: home)?.agent == "Codex")
         #expect(AgentWorktrees.agent(for: home.appendingPathComponent(".codex-backup/worktrees"), home: home) == nil, "no prefix matches")

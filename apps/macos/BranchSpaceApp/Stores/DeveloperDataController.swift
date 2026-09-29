@@ -83,6 +83,12 @@ final class DeveloperDataController {
         }
     }
 
+    /// Measures everything again and returns when it's done.
+    func refreshAndWait() async {
+        refresh()
+        await scanTask?.value
+    }
+
     func refreshMemory() {
         let reader = memoryReader
         Task { [weak self] in

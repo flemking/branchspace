@@ -8,6 +8,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettingsTab() }
+            Tab("Disk", systemImage: "externaldrive.badge.exclamationmark") { DiskSettingsTab() }
             Tab("Safety", systemImage: "checkmark.shield") { SafetySettingsTab() }
             Tab("License", systemImage: "key") { LicenseSettingsTab() }
             Tab("About", systemImage: "info.circle") { AboutSettingsTab() }
@@ -15,6 +16,83 @@ struct SettingsView: View {
         // Tall enough that General (appearance, scanning, menu bar, terminal, locations) fits without scrolling.
         .frame(width: 540, height: 600)
         .tint(BSColor.accent)
+    }
+}
+
+// MARK: - Disk
+
+/// Watching free space: when to warn, what runs by itself, and staying available with the window closed.
+private struct DiskSettingsTab: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var settings = model.settings
+
+        Form {
+            Section {
+                Toggle("Watch free space and warn before the disk fills", isOn: $settings.watchesDisk)
+                Toggle("Open BranchSpace when I log in", isOn: Binding(
+                    get: { settings.opensAtLogin },
+                    set: { settings.setOpensAtLogin($0) }
+                ))
+                .disabled(!settings.watchesDisk)
+                if let problem = settings.loginItemProblem {
+                    Text(problem).font(.caption).foregroundStyle(BSColor.warning)
+                }
+            } header: {
+                Text("Watch")
+            } footer: {
+                Text("Free. BranchSpace keeps running in the background after you close the window, checks free space every few minutes (more often when it's low) and tells you before you run out.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Stepper(value: $settings.lowThresholdGB, in: 5...200, step: 5) {
+                    LabeledContent("Warn me below", value: "\(Int(settings.lowThresholdGB)) GB")
+                }
+                Stepper(value: $settings.criticalThresholdGB, in: 2...100, step: 1) {
+                    LabeledContent("Act below", value: "\(Int(settings.criticalThresholdGB)) GB")
+                }
+                Button("Reset to defaults") {
+                    settings.lowThresholdGB = AppSettings.defaultLowThresholdGB
+                    settings.criticalThresholdGB = AppSettings.defaultCriticalThresholdGB
+                }
+                .disabled(settings.lowThresholdGB == AppSettings.defaultLowThresholdGB && settings.criticalThresholdGB == AppSettings.defaultCriticalThresholdGB)
+            } header: {
+                Text("Thresholds")
+            } footer: {
+                Text("On small disks the limits are capped at 10% and 4% of the disk.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .disabled(!settings.watchesDisk)
+
+            Section {
+                Toggle(isOn: $settings.autoPrunes) {
+                    HStack(spacing: BSSpacing.xs) {
+                        Text("Run safe cache prunes automatically when the disk is almost full")
+                        if !model.isPro { ProBadge() }
+                    }
+                }
+                .disabled(!model.isPro || !settings.watchesDisk)
+                Toggle("Show free space in the menu bar all the time", isOn: $settings.pinsFreeSpaceInMenuBar)
+                    .disabled(!settings.watchesDisk)
+            } header: {
+                Text("Automatic")
+            } footer: {
+                VStack(alignment: .leading, spacing: BSSpacing.xs) {
+                    Text("Only these run by themselves, each at most once every six hours, and never while the tool is running: uv cache prune, npm cache verify, pnpm store prune, brew cleanup, go clean -cache, and Docker's build cache and untagged images. Everything else — folders, unused images, the Trash — waits for you.")
+                    if !model.isPro { Text("Automatic prunes are part of BranchSpace Pro — see the License tab.") }
+                    if let last = model.lastAutoPrune {
+                        Text("Last run \(last.at.formatted(.relative(presentation: .named))): freed \(branchSpaceFormatBytes(last.outcome.freedBytes)).")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
