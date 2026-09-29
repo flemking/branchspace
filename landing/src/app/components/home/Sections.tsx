@@ -279,6 +279,8 @@ export function Pricing() {
     "Trash first, Put Back with ⌘Z, receipts",
     "Reinstall commands for every cleanup",
     "Map every cache, model and Docker image",
+    "Low-disk warnings before the disk fills, with how long it will last",
+    "Rust, Python, Swift and Gradle build folders found too, even inside sub-projects",
   ];
   const pro = [
     "One-click Clean Up of every dormant worktree",
@@ -286,8 +288,10 @@ export function Pricing() {
     "Unlimited folders, scanned together",
     "One-click Wake: reinstall with visible logs",
     "Merged-branch and agent-workspace detection",
-    "Menu bar extra with the recoverable total",
-    "Every 1.x update — scheduled scans and automatic rules as they ship",
+    "“Free space now”: one click frees the safe caches, unused Docker images and the Trash",
+    "Safe cache prunes that run by themselves when the disk is almost full",
+    "Menu bar extra with free space and the recoverable total",
+    "Every 1.x update, including the ones still coming",
   ];
   return (
     <section className={`${styles.section} ${styles.centered}`} id="pricing" aria-labelledby="pricing-title">

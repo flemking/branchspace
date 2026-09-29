@@ -9,11 +9,12 @@
 - Developer Data: maps package caches (uv, npm, pnpm, Yarn, Bun, pip, Homebrew, Go, Cargo, Gradle, Maven, CocoaPods, SwiftPM), Xcode data, Docker/OrbStack, toolchains (nvm, pyenv, rustup), Playwright browsers, AI models (Hugging Face, Whisper, Ollama), and AI agent logs; cleans caches with each tool's own command (uv cache prune, npm cache verify, pnpm store prune, brew cleanup…), keeping what's in use first, and never while the tool is running.
 - Docker: lists images with what removing each frees, build cache, containers and volumes; removes selected unused images and unused build cache with Docker's own commands. Containers and volumes are never removed, and Docker is never forced.
 - Explains memory swap on disk and which apps use the most memory.
+- Watches free space in the background (free) and warns before the disk fills, with how long it will last at the current rate. Also finds build folders of Rust (target), Python (.venv, caches), Swift (.build), Gradle, PHP and iOS projects, including inside sub-projects such as a Tauri app's src-tauri/target.
 
 ## Pricing
 
 - Free forever: scanning, measuring, the Developer Data map, reviewed cleanup of chosen worktrees, Trash-first with Put Back, receipts.
-- BranchSpace Pro: $7.99 one-time purchase (no subscription), includes every 1.x update. Adds one-click Clean Up, one-click cleaning of caches and Docker, unlimited folders, one-click Wake and a menu bar extra; scheduled scans and automatic rules arrive in 1.x updates. One license key activates one Mac and can be moved. The first one-click Clean Up is free.
+- BranchSpace Pro: $7.99 one-time purchase (no subscription), includes every 1.x update. Adds one-click Clean Up, one-click cleaning of caches and Docker, a "Free space now" list, safe cache prunes that run by themselves when the disk is almost full, unlimited folders, one-click Wake and a menu bar extra. One license key activates one Mac and can be moved. The first one-click Clean Up is free.
 - Download: https://branchspace.flemking.com/download/BranchSpace.dmg (signed with an Apple Developer ID and notarized by Apple).
 
 ## Canonical resources
