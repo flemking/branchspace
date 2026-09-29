@@ -267,8 +267,14 @@ public struct ProjectScanner: Sendable {
         let filenames = files.map(\.lastPathComponent)
         let packageManager = PackageManager.infer(from: filenames)
         let measurement = try storageMeasurer.measure(root: path, isCancelled: isCancelled)
-        let generatedItems = GeneratedDataClassifier(projectRoot: path, gitProvider: gitTracking)
-            .classify(entries: files, measurement: measurement)
+        let classifier = GeneratedDataClassifier(projectRoot: path, gitProvider: gitTracking)
+        // Generated folders of sub-projects (a Tauri app's `src-tauri/target`, a monorepo's `frontend/node_modules`) too.
+        let generatedItems = classifier.classify(entries: files, measurement: measurement)
+            + (try classifier.classifyNested(
+                subprojects: SubprojectFinder().find(in: path, isCancelled: isCancelled),
+                measurer: storageMeasurer,
+                isCancelled: isCancelled
+            ))
         let eligibleItems = generatedItems.filter(\.isEligible)
         let generatedPaths = eligibleItems.map { path.appendingPathComponent($0.relativePath, isDirectory: true) }
         let generatedBytes = eligibleItems.reduce(UInt64(0)) { $0 + $1.bytes }
@@ -281,7 +287,7 @@ public struct ProjectScanner: Sendable {
         // Only eligible items are skipped, so tracked or unverifiable folders still count as source activity.
         let lastActivity = try latestSourceActivity(
             in: path,
-            excluding: Set(eligibleItems.map { $0.relativePath.lowercased() }),
+            excluding: Set(eligibleItems.map { ($0.relativePath as NSString).lastPathComponent.lowercased() }),
             isCancelled: isCancelled
         ) ?? Date.distantPast
         let age = Date().timeIntervalSince(lastActivity)
@@ -316,7 +322,7 @@ public struct ProjectScanner: Sendable {
 
     private func isProjectRoot(_ root: URL) -> Bool {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        return files.contains("package.json") || files.contains("package-lock.json") || files.contains("pnpm-lock.yaml") || files.contains("yarn.lock") || files.contains("bun.lock") || files.contains("bun.lockb") || files.contains(".git")
+        return files.contains { $0.lowercased() == ".git" || ProjectMarkers.files.contains($0.lowercased()) }
     }
 
     private func latestSourceActivity(
@@ -328,20 +334,28 @@ public struct ProjectScanner: Sendable {
         let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [])
         let skipList = ScanSkipList(scanRoot: root)
         var latest: Date?
-        while let item = enumerator?.nextObject() as? URL {
-            if isCancelled() { throw CancellationError() }
-            let name = item.lastPathComponent.lowercased()
-            guard let values = try? item.resourceValues(forKeys: keys) else { continue }
-            if values.isSymbolicLink == true {
-                enumerator?.skipDescendants()
-                continue
+        var finished = false
+        while !finished {
+            // Temporary Foundation objects are released entry by entry, not when the whole project is done.
+            try autoreleasepool {
+                guard let item = enumerator?.nextObject() as? URL else {
+                    finished = true
+                    return
+                }
+                if isCancelled() { throw CancellationError() }
+                let name = item.lastPathComponent.lowercased()
+                guard let values = try? item.resourceValues(forKeys: keys) else { return }
+                if values.isSymbolicLink == true {
+                    enumerator?.skipDescendants()
+                    return
+                }
+                if values.isDirectory == true, (name == ".git" || generatedNames.contains(name) || skipList.shouldSkip(item)) {
+                    enumerator?.skipDescendants()
+                    return
+                }
+                guard values.isDirectory != true else { return }
+                if let date = values.contentModificationDate, latest.map({ date > $0 }) ?? true { latest = date }
             }
-            if values.isDirectory == true, (name == ".git" || generatedNames.contains(name) || skipList.shouldSkip(item)) {
-                enumerator?.skipDescendants()
-                continue
-            }
-            guard values.isDirectory != true else { continue }
-            if let date = values.contentModificationDate, latest.map({ date > $0 }) ?? true { latest = date }
         }
         return latest
     }

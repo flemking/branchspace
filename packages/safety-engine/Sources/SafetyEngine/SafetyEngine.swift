@@ -215,7 +215,7 @@ public struct SafetyPolicy: Sendable {
     func executionExclusionReason(for url: URL) -> String? {
         let located = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
             .appendingPathComponent(url.lastPathComponent)
-        guard boundary.isTopLevelEntry(located) else { return ProjectBoundary.outsideReason }
+        guard boundary.isGeneratedEntryLocation(located) else { return ProjectBoundary.outsideReason }
         if boundary.isProtected(located) { return boundary.protectionReason(for: located) }
         return nil
     }
@@ -238,8 +238,12 @@ public struct SafetyPolicy: Sendable {
             return .protected(boundary.topLevelEntry(containing: resolvedPath), boundary.protectionReason(for: resolvedPath))
         }
         let name = resolvedPath.lastPathComponent
-        guard boundary.isTopLevelEntry(resolvedPath),
-              GeneratedDataRules.rule(forEntryName: name, customNames: customGeneratedNames) != nil
+        guard boundary.isGeneratedEntryLocation(resolvedPath),
+              GeneratedDataRules.rule(
+                  forEntryName: name,
+                  siblingNames: GeneratedDataClassifier.siblingNames(of: resolvedPath),
+                  customNames: customGeneratedNames
+              ) != nil
         else {
             return .protected(boundary.topLevelEntry(containing: resolvedPath), "Source code and project configuration are never modified.")
         }
@@ -253,7 +257,7 @@ public struct SafetyPolicy: Sendable {
         case .missing:
             return .protected(resolvedPath, "This folder no longer exists.")
         }
-        guard let item = itemsByName[name] else {
+        guard let relativePath = boundary.relativePath(of: resolvedPath), let item = itemsByName[relativePath] else {
             return .protected(resolvedPath, "BranchSpace hasn't verified this folder yet. Scan again to include it.")
         }
         if let exclusion = item.exclusion {

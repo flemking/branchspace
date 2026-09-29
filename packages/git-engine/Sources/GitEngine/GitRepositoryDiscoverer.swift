@@ -191,24 +191,32 @@ public struct GitRepositoryDiscoverer: Sendable {
         ) else {
             throw GitEngineError.unreadableRoot(root)
         }
-        while let item = enumerator.nextObject() as? URL {
-            if isCancelled() { throw CancellationError() }
-            let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            if values?.isSymbolicLink == true {
-                enumerator.skipDescendants()
-                continue
-            }
+        var finished = false
+        while !finished {
+            // Temporary Foundation objects are released entry by entry: a home folder holds millions of files.
+            try autoreleasepool {
+                guard let item = enumerator.nextObject() as? URL else {
+                    finished = true
+                    return
+                }
+                if isCancelled() { throw CancellationError() }
+                let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                if values?.isSymbolicLink == true {
+                    enumerator.skipDescendants()
+                    return
+                }
 
-            if item.lastPathComponent == ".git" {
-                let repository = item.deletingLastPathComponent().standardizedFileURL
-                if !roots.contains(repository) { roots.append(repository) }
-                enumerator.skipDescendants()
-                continue
-            }
+                if item.lastPathComponent == ".git" {
+                    let repository = item.deletingLastPathComponent().standardizedFileURL
+                    if !roots.contains(repository) { roots.append(repository) }
+                    enumerator.skipDescendants()
+                    return
+                }
 
-            if values?.isDirectory == true,
-               Self.skippedDirectoryNames.contains(item.lastPathComponent.lowercased()) || skipList.shouldSkip(item) {
-                enumerator.skipDescendants()
+                if values?.isDirectory == true,
+                   Self.skippedDirectoryNames.contains(item.lastPathComponent.lowercased()) || skipList.shouldSkip(item) {
+                    enumerator.skipDescendants()
+                }
             }
         }
         return (roots.sorted { $0.path < $1.path }, failures.all)

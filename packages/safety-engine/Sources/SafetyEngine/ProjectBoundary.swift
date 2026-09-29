@@ -25,6 +25,37 @@ struct ProjectBoundary: Sendable {
         contains(url) && url.pathComponents.count == root.pathComponents.count + 1
     }
 
+    /// How many folders below the project root a sub-project's generated folders are looked for in.
+    static let maximumNesting = 3
+
+    /// Folders never entered when looking for sub-projects: Git metadata, and the generated folders themselves (a
+    /// `node_modules` holds thousands of packages with project files of their own, none of them the project's).
+    static let neverDescendNames: Set<String> = Set(GeneratedDataRules.builtIn.map(\.name))
+        .union([".git", ".svn", ".hg", "deriveddata", ".idea", ".vscode"])
+
+    /// True when `url` may hold generated data: an entry of the project root, or of a sub-project up to
+    /// `maximumNesting` folders below it. Every folder on the way must be a real folder (never a link), not Git
+    /// metadata or generated itself, and the folder holding the entry must hold a project file.
+    func isGeneratedEntryLocation(_ url: URL) -> Bool {
+        guard contains(url) else { return false }
+        let relative = Array(url.pathComponents.dropFirst(root.pathComponents.count))
+        if relative.count == 1 { return true }
+        guard relative.count <= Self.maximumNesting + 1 else { return false }
+        var folder = root
+        for component in relative.dropLast() {
+            guard !Self.neverDescendNames.contains(component.lowercased()) else { return false }
+            folder = folder.appendingPathComponent(component)
+            guard EntryType(of: folder) == .directory else { return false }
+        }
+        return ProjectMarkers.isProjectFolder(folder)
+    }
+
+    /// `url`'s path below the project root, like `src-tauri/target`; nil outside it.
+    func relativePath(of url: URL) -> String? {
+        guard contains(url) else { return nil }
+        return url.pathComponents.dropFirst(root.pathComponents.count).joined(separator: "/")
+    }
+
     func isProtected(_ url: URL) -> Bool {
         let components = url.pathComponents.map { $0.lowercased() }
         let name = url.lastPathComponent.lowercased()

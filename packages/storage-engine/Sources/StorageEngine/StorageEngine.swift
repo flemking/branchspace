@@ -87,48 +87,57 @@ public struct StorageMeasurer: Sendable {
         var nestedRepositoryNames = Set<String>()
         let skipList = ScanSkipList(scanRoot: root)
 
-        while let item = enumerator?.nextObject() as? URL {
-            if isCancelled() { throw CancellationError() }
-            let values = try item.resourceValues(forKeys: keys)
-            if Self.isGitMetadataName(item.lastPathComponent), let topLevelName = nestedRepositoryOwner(of: item, root: root) {
-                nestedRepositoryNames.insert(topLevelName)
-            }
-            if values.isDirectory == true, values.isSymbolicLink == true || skipList.shouldSkip(item) {
-                enumerator?.skipDescendants()
-                continue
-            }
-            guard values.isDirectory != true, values.isSymbolicLink != true else { continue }
+        // Each entry's temporary Foundation objects are released as the walk goes, not once the whole folder is done:
+        // a Rust `target` folder holds hundreds of thousands of files, and without this the walk's memory grows with it.
+        var finished = false
+        while !finished {
+            try autoreleasepool {
+                guard let item = enumerator?.nextObject() as? URL else {
+                    finished = true
+                    return
+                }
+                if isCancelled() { throw CancellationError() }
+                let values = try item.resourceValues(forKeys: keys)
+                if Self.isGitMetadataName(item.lastPathComponent), let topLevelName = nestedRepositoryOwner(of: item, root: root) {
+                    nestedRepositoryNames.insert(topLevelName)
+                }
+                if values.isDirectory == true, values.isSymbolicLink == true || skipList.shouldSkip(item) {
+                    enumerator?.skipDescendants()
+                    return
+                }
+                guard values.isDirectory != true, values.isSymbolicLink != true else { return }
 
-            let logical = UInt64(values.fileSize ?? 0)
-            logicalBytes += logical
-            let allocated: UInt64
-            if let value = values.totalFileAllocatedSize ?? values.fileAllocatedSize {
-                allocated = UInt64(value)
-            } else {
-                allocatedSizeWasUnavailable = true
-                allocated = logical
-            }
-
-            // Only generated folders can be cleaned, so only their files need the (one extra syscall) clone check.
-            func recordGenerated() {
-                guard let generatedName = generatedDirectoryName(for: item, root: root) else { return }
-                let freed = min(allocated, Self.privateSize(of: item) ?? allocated)
-                generatedAllocatedBytes[generatedName, default: 0] += freed
-                generatedCloneSharedBytes += allocated - freed
-            }
-
-            if let identifier = values.fileResourceIdentifier {
-                let key = String(describing: identifier)
-                if seenResourceIdentifiers.contains(key) {
-                    hardLinkCount += 1
+                let logical = UInt64(values.fileSize ?? 0)
+                logicalBytes += logical
+                let allocated: UInt64
+                if let value = values.totalFileAllocatedSize ?? values.fileAllocatedSize {
+                    allocated = UInt64(value)
                 } else {
-                    seenResourceIdentifiers.insert(key)
+                    allocatedSizeWasUnavailable = true
+                    allocated = logical
+                }
+
+                // Only generated folders can be cleaned, so only their files need the (one extra syscall) clone check.
+                func recordGenerated() {
+                    guard let generatedName = generatedDirectoryName(for: item, root: root) else { return }
+                    let freed = min(allocated, Self.privateSize(of: item) ?? allocated)
+                    generatedAllocatedBytes[generatedName, default: 0] += freed
+                    generatedCloneSharedBytes += allocated - freed
+                }
+
+                if let identifier = values.fileResourceIdentifier {
+                    let key = String(describing: identifier)
+                    if seenResourceIdentifiers.contains(key) {
+                        hardLinkCount += 1
+                    } else {
+                        seenResourceIdentifiers.insert(key)
+                        uniqueAllocatedBytes += allocated
+                        recordGenerated()
+                    }
+                } else {
                     uniqueAllocatedBytes += allocated
                     recordGenerated()
                 }
-            } else {
-                uniqueAllocatedBytes += allocated
-                recordGenerated()
             }
         }
 
@@ -178,19 +187,28 @@ public struct StorageMeasurer: Sendable {
         let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: []) { _, _ in true }
         var seen = Set<String>()
         var total: UInt64 = 0
-        while let item = enumerator?.nextObject() as? URL {
-            if isCancelled() { throw CancellationError() }
-            guard let values = try? item.resourceValues(forKeys: keys) else { continue }
-            if values.isSymbolicLink == true {
-                if values.isDirectory == true { enumerator?.skipDescendants() }
-                continue
+        var finished = false
+        while !finished {
+            // Temporary Foundation objects are released entry by entry, not when the whole folder is done: a Rust
+            // `target` folder holds hundreds of thousands of files.
+            try autoreleasepool {
+                guard let item = enumerator?.nextObject() as? URL else {
+                    finished = true
+                    return
+                }
+                if isCancelled() { throw CancellationError() }
+                guard let values = try? item.resourceValues(forKeys: keys) else { return }
+                if values.isSymbolicLink == true {
+                    if values.isDirectory == true { enumerator?.skipDescendants() }
+                    return
+                }
+                guard values.isDirectory != true else { return }
+                if let identifier = values.fileResourceIdentifier {
+                    guard seen.insert(String(describing: identifier)).inserted else { return }
+                }
+                let allocated = UInt64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+                total += min(allocated, Self.privateSize(of: item) ?? allocated)
             }
-            guard values.isDirectory != true else { continue }
-            if let identifier = values.fileResourceIdentifier {
-                guard seen.insert(String(describing: identifier)).inserted else { continue }
-            }
-            let allocated = UInt64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
-            total += min(allocated, Self.privateSize(of: item) ?? allocated)
         }
         return total
     }

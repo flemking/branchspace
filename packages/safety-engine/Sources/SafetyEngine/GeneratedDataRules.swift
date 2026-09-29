@@ -15,11 +15,21 @@ public struct GeneratedDataRule: Equatable, Sendable {
     public let name: String
     public let kind: GeneratedItemKind
     public let tier: GeneratedDataTier
+    /// Files of which at least one must sit next to the folder, lowercased. Names like `target` or `vendor` are
+    /// ordinary folders in many projects; the project file beside them is what says "this is generated".
+    /// Empty means the name alone is enough.
+    public let requiredMarkers: Set<String>
 
-    public init(name: String, kind: GeneratedItemKind, tier: GeneratedDataTier) {
+    public init(name: String, kind: GeneratedItemKind, tier: GeneratedDataTier, requiredMarkers: Set<String> = []) {
         self.name = name.lowercased()
         self.kind = kind
         self.tier = tier
+        self.requiredMarkers = Set(requiredMarkers.map { $0.lowercased() })
+    }
+
+    /// True when the folder's siblings include one of the marker files (or none are required).
+    func isSatisfied(bySiblings siblingNames: Set<String>) -> Bool {
+        requiredMarkers.isEmpty || !requiredMarkers.isDisjoint(with: siblingNames)
     }
 }
 
@@ -41,14 +51,38 @@ public enum GeneratedDataRules {
         GeneratedDataRule(name: "coverage", kind: .buildOutput, tier: .buildOutputs),
         GeneratedDataRule(name: "storybook-static", kind: .buildOutput, tier: .buildOutputs),
         GeneratedDataRule(name: "tmp", kind: .cache, tier: .buildOutputs),
-        GeneratedDataRule(name: ".cache", kind: .cache, tier: .buildOutputs)
+        GeneratedDataRule(name: ".cache", kind: .cache, tier: .buildOutputs),
+
+        // Python: interpreters and tools rewrite these on the next run.
+        GeneratedDataRule(name: "__pycache__", kind: .cache, tier: .dependenciesAndFrameworkCaches),
+        GeneratedDataRule(name: ".pytest_cache", kind: .cache, tier: .dependenciesAndFrameworkCaches),
+        GeneratedDataRule(name: ".mypy_cache", kind: .cache, tier: .dependenciesAndFrameworkCaches),
+        GeneratedDataRule(name: ".ruff_cache", kind: .cache, tier: .dependenciesAndFrameworkCaches),
+        GeneratedDataRule(name: ".tox", kind: .cache, tier: .dependenciesAndFrameworkCaches),
+        GeneratedDataRule(name: ".venv", kind: .dependencies, tier: .buildOutputs,
+                          requiredMarkers: ["pyproject.toml", "requirements.txt", "uv.lock", "pipfile", "setup.py"]),
+
+        // Rust, Java, Kotlin: build folders next to the project file that produces them.
+        GeneratedDataRule(name: "target", kind: .buildOutput, tier: .buildOutputs, requiredMarkers: ["cargo.toml", "pom.xml"]),
+        GeneratedDataRule(name: ".gradle", kind: .cache, tier: .dependenciesAndFrameworkCaches),
+
+        // Swift, Elixir, PHP, iOS, Terraform.
+        GeneratedDataRule(name: ".build", kind: .buildOutput, tier: .dependenciesAndFrameworkCaches, requiredMarkers: ["package.swift"]),
+        GeneratedDataRule(name: "_build", kind: .buildOutput, tier: .dependenciesAndFrameworkCaches, requiredMarkers: ["mix.exs"]),
+        GeneratedDataRule(name: "pods", kind: .dependencies, tier: .buildOutputs, requiredMarkers: ["podfile"]),
+        GeneratedDataRule(name: "vendor", kind: .dependencies, tier: .buildOutputs, requiredMarkers: ["composer.json"]),
+        GeneratedDataRule(name: ".terraform", kind: .dependencies, tier: .dependenciesAndFrameworkCaches)
     ]
 
-    /// The rule matching `entryName` case-insensitively. Built-in rules win; a user-supplied custom name is always
-    /// Tier B, so in a Git working tree it is eligible only when the repository ignores it.
-    public static func rule(forEntryName entryName: String, customNames: Set<String> = []) -> GeneratedDataRule? {
+    /// The rule matching `entryName` case-insensitively. Built-in rules win, and apply only when the folder's
+    /// `siblingNames` (lowercased names of the entries beside it) include the rule's marker file; a user-supplied
+    /// custom name is always Tier B, so in a Git working tree it is eligible only when the repository ignores it.
+    public static func rule(forEntryName entryName: String, siblingNames: Set<String>, customNames: Set<String> = []) -> GeneratedDataRule? {
         let name = entryName.lowercased()
-        if let builtIn = builtIn.first(where: { $0.name == name }) { return builtIn }
+        if let builtIn = builtIn.first(where: { $0.name == name }) {
+            if builtIn.isSatisfied(bySiblings: siblingNames) { return builtIn }
+            // Fall through: a user who named this folder themselves has said it is generated.
+        }
         if customNames.contains(where: { $0.lowercased() == name }) {
             return GeneratedDataRule(name: name, kind: .cache, tier: .buildOutputs)
         }
