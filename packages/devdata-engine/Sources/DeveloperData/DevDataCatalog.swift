@@ -125,11 +125,14 @@ public struct DevDataTarget: Identifiable, Equatable, Sendable {
     public let inUseProcesses: [String]
     /// Measure "could come back" by asking the tool instead of walking folders.
     public let probe: DevDataProbe?
+    /// Whether BranchSpace Pro may run this target's prune by itself when the disk is critically low. Only prunes that
+    /// keep what's in use and download again on demand qualify; never a full clean, models, logs or toolchains.
+    public let automatable: Bool
 
     public init(
         id: String, name: String, category: DevDataCategory, paths: [String], environmentOverride: String? = nil,
         summary: String, cleaning: DevDataCleaning, whySafe: String, restore: String,
-        inUseProcesses: [String] = [], probe: DevDataProbe? = nil
+        inUseProcesses: [String] = [], probe: DevDataProbe? = nil, automatable: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -142,6 +145,7 @@ public struct DevDataTarget: Identifiable, Equatable, Sendable {
         self.restore = restore
         self.inUseProcesses = inUseProcesses
         self.probe = probe
+        self.automatable = automatable
     }
 
     /// The folders that exist for this target in `home`, honoring the environment override.
@@ -180,13 +184,13 @@ public enum DevDataCatalog {
             summary: "Python packages and wheels downloaded by uv.",
             cleaning: .toolCommand(prune: ToolCommand("uv", ["cache", "prune"]), full: ToolCommand("uv", ["cache", "clean"])),
             whySafe: "It's a download cache. Pruning keeps what your environments still use.", restore: redownload,
-            inUseProcesses: ["uv", "uvx"]),
+            inUseProcesses: ["uv", "uvx"], automatable: true),
         DevDataTarget(
             id: "npm", name: "npm cache", category: .packageCaches, paths: [".npm/_cacache"], environmentOverride: nil,
             summary: "Packages npm downloaded for installs.",
             cleaning: .toolCommand(prune: ToolCommand("npm", ["cache", "verify"]), full: ToolCommand("npm", ["cache", "clean", "--force"])),
             whySafe: "It's a download cache; `npm cache verify` removes what nothing needs.", restore: redownload,
-            inUseProcesses: ["npm", "npx"]),
+            inUseProcesses: ["npm", "npx"], automatable: true),
         DevDataTarget(
             id: "npx", name: "npx packages", category: .packageCaches, paths: [".npm/_npx"],
             summary: "Tools npx downloaded to run once — create-* starters, MCP servers, CLIs.",
@@ -197,7 +201,7 @@ public enum DevDataCatalog {
             summary: "The content-addressed store pnpm links or clones into node_modules.",
             cleaning: .toolCommand(prune: ToolCommand("pnpm", ["store", "prune"]), full: nil),
             whySafe: "Pruning removes only packages no project references.", restore: redownload,
-            inUseProcesses: ["pnpm"]),
+            inUseProcesses: ["pnpm"], automatable: true),
         DevDataTarget(
             id: "yarn", name: "Yarn cache", category: .packageCaches, paths: ["Library/Caches/Yarn", ".yarn/berry/cache"],
             summary: "Package archives Yarn downloaded.",
@@ -221,13 +225,13 @@ public enum DevDataCatalog {
             summary: "Bottles and source archives Homebrew downloaded.",
             cleaning: .toolCommand(prune: ToolCommand("brew", ["cleanup"]), full: ToolCommand("brew", ["cleanup", "--prune=all"])),
             whySafe: "Cleanup removes old downloads and outdated versions of installed formulae.", restore: "Homebrew downloads again if it needs something.",
-            inUseProcesses: ["brew"]),
+            inUseProcesses: ["brew"], automatable: true),
         DevDataTarget(
             id: "go", name: "Go caches", category: .packageCaches, paths: ["go/pkg/mod", "Library/Caches/go-build"], environmentOverride: nil,
             summary: "Go's module cache and build cache.",
             cleaning: .toolCommand(prune: ToolCommand("go", ["clean", "-cache"]), full: ToolCommand("go", ["clean", "-modcache"])),
             whySafe: "Both are caches Go rebuilds or re-downloads.", restore: redownload,
-            inUseProcesses: ["go", "gopls"]),
+            inUseProcesses: ["go", "gopls"], automatable: true),
         DevDataTarget(
             id: "cargo", name: "Cargo registry", category: .packageCaches, paths: [".cargo/registry", ".cargo/git"], environmentOverride: nil,
             summary: "Crates Cargo downloaded and unpacked.",
@@ -294,13 +298,13 @@ public enum DevDataCatalog {
             summary: "The disk of OrbStack's Docker engine and Linux machines.",
             cleaning: DevDataCatalog.dockerCleaning,
             whySafe: "Only build cache and images no container uses. Containers, volumes and Linux machines are never touched.",
-            restore: "Images pull again, and builds rebuild their cache, when they're needed.", probe: .docker),
+            restore: "Images pull again, and builds rebuild their cache, when they're needed.", probe: .docker, automatable: true),
         DevDataTarget(
             id: "docker-desktop", name: "Docker Desktop", category: .containers, paths: ["Library/Containers/com.docker.docker"],
             summary: "The disk of Docker Desktop's engine.",
             cleaning: DevDataCatalog.dockerCleaning,
             whySafe: "Only build cache and images no container uses. Containers and volumes are never touched.",
-            restore: "Images pull again, and builds rebuild their cache, when they're needed.", probe: .docker),
+            restore: "Images pull again, and builds rebuild their cache, when they're needed.", probe: .docker, automatable: true),
 
         // MARK: Toolchains
         DevDataTarget(

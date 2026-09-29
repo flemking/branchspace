@@ -129,18 +129,26 @@ public struct DevDataScanner: Sendable {
                 partial = true
                 return true
             }
-            while let item = enumerator?.nextObject() as? URL {
-                try Task.checkCancellation()
-                guard let values = try? item.resourceValues(forKeys: keys) else { partial = true; continue }
-                if values.isSymbolicLink == true {
-                    if values.isDirectory == true { enumerator?.skipDescendants() }
-                    continue
+            var finished = false
+            while !finished {
+                // Temporary Foundation objects are released entry by entry: a model or cache folder can hold millions of files.
+                try autoreleasepool {
+                    guard let item = enumerator?.nextObject() as? URL else {
+                        finished = true
+                        return
+                    }
+                    try Task.checkCancellation()
+                    guard let values = try? item.resourceValues(forKeys: keys) else { partial = true; return }
+                    if values.isSymbolicLink == true {
+                        if values.isDirectory == true { enumerator?.skipDescendants() }
+                        return
+                    }
+                    guard values.isDirectory != true else { return }
+                    if let identifier = values.fileResourceIdentifier, !seen.insert(String(describing: identifier)).inserted { return }
+                    let allocated = UInt64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+                    onDisk += allocated
+                    freeable += min(allocated, StorageMeasurer.privateSize(of: item) ?? allocated)
                 }
-                guard values.isDirectory != true else { continue }
-                if let identifier = values.fileResourceIdentifier, !seen.insert(String(describing: identifier)).inserted { continue }
-                let allocated = UInt64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
-                onDisk += allocated
-                freeable += min(allocated, StorageMeasurer.privateSize(of: item) ?? allocated)
             }
         }
         return DevDataMeasurement(target: target, locations: locations, onDiskBytes: onDisk, freeableBytes: freeable, isPartial: partial, measuredAt: now)

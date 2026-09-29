@@ -62,6 +62,42 @@ struct DevDataCatalogTests {
     }
 }
 
+@Suite("Automatic prunes")
+struct AutomaticPruneCatalogTests {
+    @Test("only prunes that keep what's in use, and download again, may run on their own")
+    func automatableTargetsAreSafePrunes() {
+        let automatable = DevDataCatalog.targets.filter(\.automatable)
+        #expect(!automatable.isEmpty)
+        for target in automatable {
+            guard case .toolCommands(let prune, _) = target.cleaning else {
+                Issue.record("\(target.id) is automatable but doesn't clean with tool commands")
+                continue
+            }
+            #expect(!prune.isEmpty, "\(target.id) has no prune command")
+            #expect(target.category == .packageCaches || target.category == .containers, "\(target.id)")
+        }
+    }
+
+    @Test("what runs unattended never uses -a, --force, volumes or a full clean")
+    func automaticCommandsAreGentle() {
+        for target in DevDataCatalog.targets where target.automatable {
+            guard case .toolCommands(let prune, _) = target.cleaning else { continue }
+            for command in prune {
+                let words = Set(command.arguments)
+                #expect(words.isDisjoint(with: ["-a", "--all", "--volumes", "--force", "--prune=all", "system"]), "\(command.display)")
+                #expect(command.display != "npm cache clean --force")
+            }
+        }
+    }
+
+    @Test("the risky targets stay manual")
+    func manualTargets() {
+        let manual: Set<String> = ["xcode-simulators", "yarn", "bun", "pip", "cocoapods", "swiftpm", "huggingface", "ollama", "nvm", "playwright"]
+        for id in manual { #expect(DevDataCatalog.target(id: id)?.automatable == false, "\(id)") }
+        #expect(Set(DevDataCatalog.targets.filter(\.automatable).map(\.id)) == ["uv", "npm", "pnpm", "homebrew", "go", "orbstack", "docker-desktop"])
+    }
+}
+
 @Suite("Developer data scanner")
 struct DevDataScannerTests {
     @Test("only targets whose folders exist are detected")
