@@ -115,6 +115,24 @@ struct ReliefPlannerTests {
         #expect(ReliefPlanner.selectedBytes(plan, selection: ["prune-uv", "empty-trash", "folders-idle"]) == 6 * gigabyte)
     }
 
+    @Test("big folders BranchSpace won't clean are still pointed out, after everything it can do")
+    func informationalFolders() throws {
+        let plan = ReliefPlanner.plan(ReliefInputs(
+            measurements: [
+                try measurement("gemini", freeable: 16 * gigabyte),
+                try measurement("hermes", freeable: 14 * gigabyte),
+                try measurement("claude-desktop-vm", freeable: 12 * gigabyte),
+                try measurement("uv", freeable: 1 * gigabyte)
+            ]
+        ))
+        #expect(plan.map(\.id) == ["prune-uv", "look-gemini", "look-hermes", "look-claude-desktop-vm"])
+        let owned = plan.filter { $0.id.hasPrefix("look-") }
+        #expect(owned.allSatisfy { !$0.runsInBatch && !$0.isUpperBound })
+        #expect(owned.allSatisfy { $0.detail.contains("won't clean it") })
+        // Below 5 GB an informational folder isn't worth a row.
+        #expect(ReliefPlanner.plan(ReliefInputs(measurements: [try measurement("gemini", freeable: 3 * gigabyte)])).isEmpty)
+    }
+
     @Test("swap is information, and a restart returns it")
     func swap() {
         let memory = SystemMemorySnapshot(

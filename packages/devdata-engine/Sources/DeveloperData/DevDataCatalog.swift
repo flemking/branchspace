@@ -385,6 +385,12 @@ public enum DevDataCatalog {
             cleaning: .informational,
             whySafe: "It holds your agent profiles and state, so BranchSpace only shows its size.", restore: "—"),
 
+        DevDataTarget(
+            id: "claude-desktop-vm", name: "Claude desktop app VM", category: .agentData, paths: ["Library/Application Support/Claude/vm_bundles"],
+            summary: "The virtual machine disk the Claude desktop app runs its agent features in.",
+            cleaning: .informational,
+            whySafe: "The Claude app owns and manages it, so BranchSpace only shows its size.", restore: "—"),
+
         // MARK: Editors
         DevDataTarget(
             id: "vscode-cache", name: "VS Code caches", category: .editors,

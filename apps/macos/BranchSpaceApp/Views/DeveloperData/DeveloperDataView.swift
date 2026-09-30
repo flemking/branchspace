@@ -249,13 +249,10 @@ private struct DevDataLevelRow: View {
                 Text(commands.count == 1 && measurement.target.cleaning.commands(for: .keepInUse) == nil ? "Clean" : level.title)
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                Button {
+                // The badge sits beside the button: inside a small button's label it was clipped.
+                if !model.isPro { ProBadge() }
+                Button("Run…") {
                     model.cleanDeveloperData(measurement, level: level)
-                } label: {
-                    HStack(spacing: BSSpacing.xs) {
-                        Text("Run…")
-                        if !model.isPro { ProBadge() }
-                    }
                 }
                 .controlSize(.small)
                 .disabled(model.developerData.isScanning && measurement.freeableBytes == 0)

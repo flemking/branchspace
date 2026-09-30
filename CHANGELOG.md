@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.1.1
+
+- **Fixed:** the PRO badge next to Run… in Developer Data was cut off. It now sits beside the button.
+- **Big folders BranchSpace can't clean are now pointed out.** Free space now lists folders of 5 GB or more that hold your own data or belong to another app — Gemini and Antigravity, Hermes, and the Claude desktop app's virtual machine — so you know where the space went, and can show them in Developer Data. BranchSpace still doesn't touch them.
+
 ## 1.1.0
 
 - **BranchSpace now watches your disk.** It checks free space in the background — more often the lower it gets — and warns you before the disk fills, with how long it will last at the current rate. The warning is free. BranchSpace keeps running after you close the window so it can warn you; turn that off in Settings → Disk, where you can also set the limits and have it open at login.

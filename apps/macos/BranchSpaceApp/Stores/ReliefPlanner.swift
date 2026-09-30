@@ -147,6 +147,18 @@ enum ReliefPlanner {
                 bytes: measurement.freeableBytes, isUpperBound: true, isPermanent: false, caution: nil
             ))
         }
+        // Big folders that hold your own data, or that another app manages: not BranchSpace's to clean, but worth knowing.
+        let owned = inputs.measurements
+            .filter { $0.target.cleaning == .informational && $0.freeableBytes >= 5_000_000_000 }
+            .sorted { $0.freeableBytes > $1.freeableBytes }
+        for measurement in owned {
+            information.append(ReliefSuggestion(
+                id: "look-\(measurement.target.id)", kind: .openTarget(targetID: measurement.target.id),
+                title: measurement.target.name,
+                detail: "It holds your data or is managed by its own app, so BranchSpace won't clean it. Show where it lives.",
+                bytes: measurement.freeableBytes, isUpperBound: false, isPermanent: false, caution: nil
+            ))
+        }
         if let memory = inputs.memory, memory.swapFileBytes >= 1_000_000_000 {
             information.append(ReliefSuggestion(
                 id: "restart", kind: .restart,
