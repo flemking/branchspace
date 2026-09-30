@@ -7,7 +7,7 @@ export const hero = {
   promise: "Hibernate inactive worktrees. Recover the space they actually occupy.",
   subtitle:
     "BranchSpace finds the worktrees you're not using and gives their rebuildable space back — reviewed first, reversible always, and entirely on your Mac.",
-  meta: ["Free forever", "Pro $7.99 once", "macOS 26 or later"],
+  meta: ["Free forever", "Pro $7.99 once, early-adopter price", "macOS 26 or later"],
 } as const;
 
 /** Sourced, public numbers about the problem. Quote exactly; keep the link. */

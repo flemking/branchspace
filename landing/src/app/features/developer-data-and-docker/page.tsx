@@ -12,6 +12,6 @@ export default function DeveloperDataPage() {
     <h2>Cleaned by the tool that owns it</h2><p>Caches are cleaned with each tool's own command — uv cache prune, npm cache verify, pnpm store prune, brew cleanup and so on — and keeping what's in use always comes first; cleaning everything is a separate, explicit choice. You review the exact command before it runs, watch its log, and see the space that actually came back. Nothing runs while the tool, or anything using its files, is open. Every cleanup gets a receipt in Activity.</p>
     <h2>Docker without the risk</h2><p>The Docker section lists every image with what removing it would free, plus build cache, containers and volumes. Remove the unused images you pick, or unused build cache, in one step. Images a container uses, containers and volumes are never removed, and Docker is never forced. OrbStack and Docker Desktop hand the freed space back to macOS shortly after.</p>
     <h2>Memory on your disk, explained</h2><p>When apps need more memory than your Mac has, macOS writes the overflow to swap files that rarely shrink on their own. BranchSpace shows how much, which apps use the most memory, and that a restart gives it back.</p>
-    <h2>Free to see, Pro to clean</h2><p>The map, sizes, commands and locations are free. Cleaning in one click is part of BranchSpace Pro, $7.99 once.</p>
+    <h2>Free to see, Pro to clean</h2><p>The map, sizes, commands and locations are free. Cleaning in one click is part of BranchSpace Pro, $7.99 once (the early-adopter price).</p>
   </ContentPage>;
 }

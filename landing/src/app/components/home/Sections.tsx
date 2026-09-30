@@ -313,7 +313,7 @@ export function Pricing() {
           </Reveal>
           <Reveal delay={0.08}>
             <article className={`${styles.priceCard} ${styles.priceCardFeatured}`}>
-              <span className={styles.priceName}>Pro {!isProOnSale && <span className={styles.soon}>Coming soon</span>}</span>
+              <span className={styles.priceName}>Pro {isProOnSale ? <span className={styles.soon}>Early-adopter price</span> : <span className={styles.soon}>Coming soon</span>}</span>
               <p className={styles.price}>$7.99<small>once</small></p>
               <p className={styles.priceSummary}>{productEditions.pro.summary}</p>
               <ul className={styles.features}>{pro.map((item) => <li key={item}><Check />{item}</li>)}</ul>
@@ -323,6 +323,7 @@ export function Pricing() {
             </article>
           </Reveal>
         </div>
+        {isProOnSale && <p className={styles.priceFootnote}>$7.99 is the early-adopter price. It may go up later, and everyone who buys now keeps every 1.x update.</p>}
         <p className={styles.priceFootnote}>No subscription. No account. Nothing leaves your Mac.</p>
       </div>
     </section>
