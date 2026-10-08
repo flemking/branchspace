@@ -9,6 +9,17 @@ image name, a client project name or the repository link. Pro is **$7.99 once**:
 > Docker's safe prune 8.9 GB. **Run the real cleanup once and re-read every number before rendering.** Change them only in `claims.ts`
 > (see "Remotion setup") so all seven ads stay in sync.
 
+## Status (2026-10-08)
+
+All seven are built in `marketing/video/` and render in every format below (15 files, about 2 minutes on this Mac):
+`npm install`, then `npm run render-all` (the main format of each) or `node render-all.mjs --all`. Files land in
+`marketing/video/out/` (git-ignored). Preview and edit with `npm run studio`.
+
+The 1.2 screens (recordings inspector, Move to Trash, runtimes, Free space now) are drawn in Remotion from the app's real wording,
+because no demo-workspace captures exist yet. Ads 3 and 5 use the existing demo screenshots. Swap in real captures once they exist.
+The "Free 32.2 GB" and "46.2 GB free" in ad 1 are what Free space now would select on this Mac, not a measured result: run the
+cleanup and update `claims.ts` before posting.
+
 ## The seven at a glance
 
 | # | Name | Angle | Length | Formats | Where it runs |

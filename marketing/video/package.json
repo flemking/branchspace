@@ -1,0 +1,16 @@
+{
+  "name": "branchspace-video-ads",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render-all": "node render-all.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.534",
+    "@types/react": "^19.3.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "remotion": "^4.0.534",
+    "typescript": "^7.0.2"
+  }
+}
