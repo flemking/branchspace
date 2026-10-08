@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Old build data to the Trash, with Put Back (Pro).** Xcode DerivedData and archives, device support files, old Playwright browsers, npx downloads, Cargo, Gradle and Maven, old Hugging Face models, Codex sessions and editor caches can now be cleaned from Developer Data. Keeping what's in use follows a rule you can read — DerivedData built in the last 14 days stays, archives younger than 180 days and the newest one stay, the newest revision of each browser stays — and the inspector lists every item with why it stays or goes. Put Back works from the toast and from Activity.
+- **Simulator runtimes.** Each iOS runtime takes 8 GB or more in /Library/Developer/CoreSimulator, where BranchSpace couldn't see before. It now asks simctl, and deletes the runtimes no simulator uses while keeping the newest of each platform.
+- **AI tools.** Antigravity's browser recordings get their own row and can go to the Trash (they reached 14 GB on one Mac). Codex runtimes and the Claude desktop app's agent sessions are now shown. A folder inside another one — the recordings inside `.gemini` — is counted once.
+- **Free space now** offers old Trash-target items and unused simulator runtimes, never chosen for you. What moves to the Trash is shown as moved, not freed, with Delete from Trash right after the run.
+- **What grew.** After a few days of scans, Developer Data shows "+X this week" beside what grew, and low-disk warnings name the biggest grower.
+- **Codex task folders.** With Pro, `~/Documents/Codex` is scanned like the other agent folders once you already scan something in Documents.
+- **More honest figures.** Automatic Docker prunes now count only untagged images and build cache — what they actually remove — so they no longer run for space they can't free. Node, Python and Rust toolchains, Ollama models and Claude Code transcripts are now shown only: removing them blindly could break a project or lose memory. Because of this, the "up to" headline can be lower than before.
+
 ## 1.1.1
 
 - **Fixed:** the PRO badge next to Run… in Developer Data was cut off. It now sits beside the button.

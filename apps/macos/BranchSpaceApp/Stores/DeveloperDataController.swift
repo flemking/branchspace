@@ -13,6 +13,10 @@ final class DeveloperDataController {
     private(set) var lastScannedAt: Date?
     /// The target shown in the inspector.
     var selection: DevDataTarget.ID?
+    /// How much each target grew this week, in bytes on disk (negative when it shrank).
+    var growth: [DevDataTarget.ID: Int64] = [:]
+    /// Called after each full scan, so the sizes can be recorded.
+    var onScanned: (([DevDataMeasurement]) -> Void)?
 
     private let scanner: DevDataScanner
     private let memoryReader: @Sendable () -> SystemMemorySnapshot
@@ -77,7 +81,10 @@ final class DeveloperDataController {
                 Task { @MainActor in owner.upsert(measurement) }
             }
             guard !Task.isCancelled else { return }
-            if let results { owner.measurements = results }
+            if let results {
+                owner.measurements = results
+                owner.onScanned?(results)
+            }
             owner.lastScannedAt = Date()
             owner.isScanning = false
         }

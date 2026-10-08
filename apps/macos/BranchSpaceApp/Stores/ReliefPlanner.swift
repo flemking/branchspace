@@ -10,6 +10,10 @@ struct ReliefSuggestion: Identifiable, Equatable {
         case prune(targetID: String)
         case dockerBuildCache
         case dockerImages(count: Int)
+        /// A Developer Data target's old items (recordings, DerivedData) to the Trash, with Put Back.
+        case trash(targetID: String)
+        /// Simulator runtimes no simulator uses, deleted with simctl.
+        case simulatorRuntimes
         /// Rebuildable folders of these worktrees, reviewed before anything moves to the Trash.
         case folders(projectIDs: [String])
         /// What BranchSpace moved to the Trash: space comes back only once it's emptied.
@@ -35,7 +39,7 @@ struct ReliefSuggestion: Identifiable, Equatable {
     /// Whether "Free N GB" runs it (folders are reviewed on their own; the rest is information).
     var runsInBatch: Bool {
         switch kind {
-        case .prune, .dockerBuildCache, .dockerImages, .emptyTrash: true
+        case .prune, .dockerBuildCache, .dockerImages, .emptyTrash, .trash, .simulatorRuntimes: true
         case .folders, .restart, .openTarget: false
         }
     }
@@ -99,6 +103,25 @@ enum ReliefPlanner {
             }
         }
 
+        // Old items of Trash targets, keeping what's recent or newest. They free space once the Trash is emptied.
+        for measurement in inputs.measurements where measurement.keepInUseBytes >= minimumBytes {
+            guard case .trash = measurement.target.cleaning else { continue }
+            actionable.append(ReliefSuggestion(
+                id: "trash-\(measurement.target.id)", kind: .trash(targetID: measurement.target.id),
+                title: "Old \(measurement.target.name)", detail: measurement.target.whySafe,
+                bytes: measurement.keepInUseBytes, isUpperBound: false, isPermanent: false, caution: nil
+            ))
+        }
+        if let runtimes = inputs.measurements.first(where: { $0.target.probe == .simulatorRuntimes }), runtimes.keepInUseBytes >= minimumBytes {
+            let names = runtimes.items.filter { $0.keepReason == nil }.map(\.name)
+            actionable.append(ReliefSuggestion(
+                id: "simulator-runtimes", kind: .simulatorRuntimes,
+                title: "Unused simulator runtimes (\(names.joined(separator: ", ")))", detail: runtimes.target.whySafe,
+                bytes: runtimes.keepInUseBytes, isUpperBound: false, isPermanent: true,
+                caution: "Xcode downloads a runtime again if you need it."
+            ))
+        }
+
         // Rebuildable folders of idle worktrees: the usual, safest source.
         let idle = inputs.projects.filter { ($0.state == .dormant || $0.state == .recent) && $0.reclaimableBytes > 0 }
         let idleBytes = idle.reduce(UInt64(0)) { $0 + $1.reclaimableBytes }
@@ -125,11 +148,12 @@ enum ReliefPlanner {
             }
         }
 
-        if inputs.trashedBytes >= minimumBytes {
+        let movesToTrash = actionable.contains { if case .trash = $0.kind { true } else { false } }
+        if inputs.trashedBytes >= minimumBytes || movesToTrash {
             actionable.append(ReliefSuggestion(
                 id: "empty-trash", kind: .emptyTrash,
                 title: "Empty BranchSpace's items in the Trash",
-                detail: "Space from earlier cleanups only comes back once the Trash is emptied. Only folders BranchSpace moved are deleted, each only if it is still the same item.",
+                detail: "Space from cleanups, including what this run moves to the Trash, only comes back once the Trash is emptied. Only folders BranchSpace moved are deleted, each only if it is still the same item.",
                 bytes: inputs.trashedBytes, isUpperBound: false, isPermanent: true,
                 caution: "Put Back won't be possible afterwards."
             ))
@@ -137,7 +161,11 @@ enum ReliefPlanner {
 
         // Worth a look, but BranchSpace won't do them by itself.
         let manual = inputs.measurements
-            .filter { !$0.target.automatable && $0.target.cleaning != .informational && $0.freeableBytes >= 1_000_000_000 }
+            .filter { measurement in
+                if case .trash = measurement.target.cleaning { return false }
+                return !measurement.target.automatable && measurement.target.probe == nil && measurement.target.cleaning != .informational
+                    && measurement.freeableBytes >= 1_000_000_000
+            }
             .sorted { $0.freeableBytes > $1.freeableBytes }
             .prefix(3)
         for measurement in manual {
@@ -172,13 +200,24 @@ enum ReliefPlanner {
         return actionable + information
     }
 
-    /// The suggestions "Free N GB" runs by default: everything that keeps your work and doesn't remove Put Back.
+    /// The suggestions "Free N GB" runs by default: the tools' own prunes and Docker. Anything that removes Put Back,
+    /// moves your files or deletes a runtime is chosen by you.
     static func defaultSelection(_ suggestions: [ReliefSuggestion]) -> Set<String> {
-        Set(suggestions.filter { $0.runsInBatch && $0.kind != .emptyTrash }.map(\.id))
+        Set(suggestions.filter { suggestion in
+            switch suggestion.kind {
+            case .prune, .dockerBuildCache, .dockerImages: true
+            default: false
+            }
+        }.map(\.id))
     }
 
-    /// What the selected suggestions could return.
+    /// What the selected suggestions could return. What moves to the Trash only counts when the Trash is emptied too.
     static func selectedBytes(_ suggestions: [ReliefSuggestion], selection: Set<String>) -> UInt64 {
-        suggestions.filter { selection.contains($0.id) && $0.runsInBatch }.reduce(0) { $0 + $1.bytes }
+        let empties = suggestions.contains { $0.kind == .emptyTrash && selection.contains($0.id) }
+        return suggestions.filter { suggestion in
+            guard selection.contains(suggestion.id), suggestion.runsInBatch else { return false }
+            if case .trash = suggestion.kind { return empties }
+            return true
+        }.reduce(0) { $0 + $1.bytes }
     }
 }

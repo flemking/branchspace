@@ -50,6 +50,15 @@ final class HistoryStore {
         try await database.save(manifest: manifest)
     }
 
+    /// Records Developer Data sizes after a scan, for "what grew".
+    func saveDevDataSizes(_ sizes: [String: UInt64], at date: Date) async throws {
+        try await database.saveDevDataSizes(sizes, at: date)
+    }
+
+    func devDataSizes(since date: Date) async -> [DevDataSizeRecord] {
+        (try? await database.devDataSizes(since: date)) ?? []
+    }
+
     // MARK: - Receipt lifecycle
     //
     // Cleanup records a planned receipt before any file operation, appends each result as it happens,
@@ -144,6 +153,14 @@ private actor HistoryDatabase {
 
     func save(manifest: CleanupManifest) throws {
         try requireStore().save(manifest: manifest)
+    }
+
+    func saveDevDataSizes(_ sizes: [String: UInt64], at date: Date) throws {
+        try requireStore().saveDevDataSizes(sizes, at: date)
+    }
+
+    func devDataSizes(since date: Date) throws -> [DevDataSizeRecord] {
+        try requireStore().devDataSizes(since: date)
     }
 
     func saveScanCache(_ result: ScanResult, savedAt: Date) throws {

@@ -197,7 +197,11 @@ final class AppModel {
 
     /// Re-reads which agent folders exist (an agent may have created one since launch).
     func refreshAgentLocations() {
-        let fresh = AgentWorktrees.existing()
+        let documents = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents").standardizedFileURL.path
+        let fresh = AgentWorktrees.existing(documentsAllowed: locations.contains {
+            let path = $0.standardizedFileURL.path
+            return path == documents || path.hasPrefix(documents + "/")
+        })
         if fresh != detectedAgentLocations { detectedAgentLocations = fresh }
     }
 
@@ -491,6 +495,7 @@ final class AppModel {
             await self.refreshDiskState()
             if outcome.restored > 0 {
                 self.scan()
+                if targets.contains(where: { $0.projectID.hasPrefix("devdata:") }) { self.developerData.refresh() }
             }
             self.toast = CleanupToast.putBack(outcome, receipts: targets)
             self.statusMessage = outcome.problems.isEmpty ? "Folders put back." : "Some folders couldn't be put back."
@@ -559,8 +564,16 @@ final class AppModel {
         guard devDataCleaning?.isRunning != true else { return }
         devDataCleaning = DevDataCleaningSession(plan: plan, history: history) { [weak self] session in
             self?.developerDataCleaningFinished(session)
-            if case .finished(let freed, _) = session.state {
-                AccessibilityNotification.Announcement("Freed \(branchSpaceFormatBytes(freed)) from \(session.plan.name).").post()
+            guard case .finished(let bytes, _) = session.state else { return }
+            if session.plan.isTrash {
+                AccessibilityNotification.Announcement("Moved \(branchSpaceFormatBytes(bytes)) of \(session.plan.name) to the Trash.").post()
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    await self.history.reloadReceipts()
+                    self.toast = CleanupToast.moved(self.history.receipts.filter { $0.id == session.receiptID })
+                }
+            } else {
+                AccessibilityNotification.Announcement("Freed \(branchSpaceFormatBytes(bytes)) from \(session.plan.name).").post()
             }
         }
     }
@@ -838,6 +851,24 @@ extension AppModel {
         }
         diskWatcher.onReading = { [weak self] reading in self?.diskReading(reading) }
         if settings.watchesDisk { diskWatcher.start() }
+        developerData.onScanned = { [weak self] measurements in self?.recordDeveloperDataSizes(measurements) }
+        diskAlerts?.growthSummary = { [weak self] in
+            guard let self else { return nil }
+            let names = Dictionary(self.developerData.measurements.map { ($0.id, $0.target.name) }, uniquingKeysWith: { first, _ in first })
+            return DevDataGrowth.summary(self.developerData.growth, names: names)
+        }
+    }
+
+    /// Records each target's size after a scan and works out what grew this week.
+    private func recordDeveloperDataSizes(_ measurements: [DevDataMeasurement]) {
+        let now = Date()
+        let sizes = Dictionary(measurements.map { ($0.id, $0.onDiskBytes) }, uniquingKeysWith: { first, _ in first })
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let samples = await self.history.devDataSizes(since: now.addingTimeInterval(-8 * 86_400))
+            self.developerData.growth = DevDataGrowth.deltas(samples: samples, current: sizes, now: now)
+            try? await self.history.saveDevDataSizes(sizes, at: now)
+        }
     }
 
     /// Applies the thresholds and the on/off switch from Settings.
@@ -938,8 +969,12 @@ extension AppModel {
 
     private func reliefStep(for suggestion: ReliefSuggestion) -> ReliefStep? {
         switch suggestion.kind {
-        case .prune(let id):
+        case .prune(let id), .trash(let id):
             guard let measurement = developerData.measurements.first(where: { $0.id == id }),
+                  let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
+            return cleaningStep(plan, id: suggestion.id)
+        case .simulatorRuntimes:
+            guard let measurement = developerData.measurements.first(where: { $0.target.probe == .simulatorRuntimes }),
                   let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
             return cleaningStep(plan, id: suggestion.id)
         case .dockerBuildCache:
@@ -972,6 +1007,10 @@ extension AppModel {
             if case .review(let reason?) = session.state { return .skipped(reason) }
             await session.runAndWait()
             switch session.state {
+            case .finished(let moved, _) where plan.isTrash:
+                // The Empty Trash step that may follow must see this run's receipt.
+                await self.history.reloadReceipts()
+                return .moved(moved)
             case .finished(let freed, _): return .freed(freed)
             case .failed(let message): return .failed(message)
             default: return .failed("It didn't finish.")
@@ -991,9 +1030,7 @@ extension AppModel {
     private func runAutoPrune() async {
         // The map is only measured when someone looks at it; measure it now so the prunes are worth their while.
         await developerData.refreshAndWait()
-        let candidates = developerData.measurements.map {
-            ReliefCandidate(id: $0.id, name: $0.target.name, freeableBytes: $0.freeableBytes, isAutomatable: $0.target.automatable)
-        }
+        let candidates = developerData.measurements.map(ReliefCandidate.init)
         let outcome = await autoPruner.run(candidates) { [weak self] candidate in
             guard let self,
                   let measurement = self.developerData.measurements.first(where: { $0.id == candidate.id }),

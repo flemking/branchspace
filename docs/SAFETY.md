@@ -56,6 +56,16 @@ BranchSpace keeps logical and allocated measurements separate. Hard-linked files
 
 Moving Basic candidates to Trash is not reported as immediate free space. The UI explains that the user must empty Trash for the disk blocks to be reclaimed.
 
+## Developer Data outside projects
+
+Caches clean with the tool's own command. Everything else either moves to the Trash or is only shown:
+
+- **Trash targets** (DerivedData, archives, Playwright, Cargo, Hugging Face, Codex sessions, Antigravity recordings…) declare a rule in the catalog: which depth holds the items, how old an item must be, and how many of the newest stay. Every age or "newest" promise in a target's safety text is checked against its rule by a test. Hidden entries and files above the item depth never move.
+- Before anything moves, the in-use check runs (fail closed). A planned receipt is written first, then right before each move BranchSpace re-checks that the item is still there, strictly inside the target's folders and not a symlink, and records each result before the next move. A result that can't be recorded stops the run.
+- Moved items are reported as moved, never as freed, until the Trash is emptied. Put Back uses the same device and inode checks as project folders.
+- **Simulator runtimes** are deleted one by one with `xcrun simctl runtime delete <identifier>`, never `all` or `unavailable`; the newest runtime of each platform and any runtime a simulator uses are kept when keeping what's in use.
+- **Shown only:** folders holding your data or managed by their own app (toolchains, Ollama models, Claude Code transcripts, Gemini, the Claude desktop app's VM and sessions, Codex runtimes). A folder inside another target is measured once, by its own row.
+
 ## Execution
 
 The app does not shell out for deletion; it uses `FileManager`'s Trash API. Wake uses a lockfile-compatible command preview, a fixed project working directory, direct executable arguments, and lifecycle scripts disabled by default. Users must explicitly confirm any action that changes files or enables package scripts.

@@ -1,4 +1,5 @@
 import Foundation
+import DeveloperData
 
 /// Runs the safe cache prunes by itself when the disk is critically low (Pro), and remembers when it last did, so a
 /// cache is never pruned more than once in six hours and a failing tool isn't retried every few seconds.
@@ -67,6 +68,10 @@ final class AutoPruner {
                 outcome.freedBytes += bytes
                 outcome.pruned.append(candidate.name)
                 defaults.set(now().timeIntervalSince1970, forKey: Self.targetKey(candidate.id))
+            case .moved:
+                // Automatic prunes only run tool commands; nothing they do goes to the Trash.
+                outcome.pruned.append(candidate.name)
+                defaults.set(now().timeIntervalSince1970, forKey: Self.targetKey(candidate.id))
             case .skipped(let reason):
                 // Left for the next attempt: nothing ran, so nothing counts as pruned.
                 outcome.skipped[candidate.name] = reason
@@ -84,4 +89,13 @@ struct ReliefCandidate: Equatable {
     let name: String
     let freeableBytes: UInt64
     let isAutomatable: Bool
+}
+
+extension ReliefCandidate {
+    /// What the prune that keeps what's in use frees: for Docker only dangling images and build cache, not every unused
+    /// image the "up to" figure counts.
+    init(_ measurement: DevDataMeasurement) {
+        self.init(id: measurement.id, name: measurement.target.name, freeableBytes: measurement.keepInUseBytes,
+                  isAutomatable: measurement.target.automatable)
+    }
 }

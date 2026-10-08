@@ -104,7 +104,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DeveloperDataTests",
-            dependencies: ["DeveloperData", "StorageEngine"],
+            dependencies: ["DeveloperData", "StorageEngine", "SafetyEngine", "BranchSpaceModels"],
             path: "packages/devdata-engine/Tests/DeveloperDataTests"
         ),
         // Shared test fixtures. Test targets depend on it; it is deliberately not a product.

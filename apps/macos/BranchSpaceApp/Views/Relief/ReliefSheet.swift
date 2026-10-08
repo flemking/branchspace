@@ -141,11 +141,28 @@ struct ReliefSheet: View {
                     Spacer()
                     if case .done(let bytes) = row.status {
                         Text(branchSpaceFormatBytes(bytes)).monospacedDigit().foregroundStyle(.secondary)
+                    } else if case .moved(let bytes) = row.status {
+                        Text("\(branchSpaceFormatBytes(bytes)) moved").monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
             }
             .listStyle(.inset)
 
+            if relief.phase == .finished, relief.movedBytes > 0 {
+                HStack(spacing: BSSpacing.s) {
+                    Text("\(branchSpaceFormatBytes(relief.movedBytes)) is in the Trash and comes back once it's deleted from there.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Button("Delete from Trash") {
+                        Task { @MainActor in
+                            if let outcome = await model.deleteBranchSpaceTrash() { model.relief.trashEmptied(freedBytes: outcome.freedBytes) }
+                        }
+                    }
+                    .disabled(model.isEmptyingTrash)
+                }
+                .padding(.horizontal, BSSpacing.l)
+                .padding(.bottom, BSSpacing.s)
+            }
             if relief.phase == .finished {
                 Text("OrbStack and Docker hand freed space back to macOS over a few moments.")
                     .font(.caption)
@@ -168,6 +185,7 @@ struct ReliefSheet: View {
         case .waiting: Image(systemName: "circle").foregroundStyle(.tertiary)
         case .running: ProgressView().controlSize(.small)
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(BSColor.active)
+        case .moved: Image(systemName: "trash.circle.fill").foregroundStyle(BSColor.active)
         case .skipped: Image(systemName: "pause.circle.fill").foregroundStyle(BSColor.warning)
         case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(BSColor.danger)
         }
@@ -175,6 +193,7 @@ struct ReliefSheet: View {
 
     private func note(for status: ReliefController.Status) -> String? {
         switch status {
+        case .moved: "In the Trash, with Put Back. The space comes back once it's deleted from the Trash."
         case .skipped(let reason): "Left alone: \(reason)"
         case .failed(let reason): reason
         default: nil
@@ -258,7 +277,7 @@ private struct SuggestionRow: View {
         case .openTarget(let id):
             Button("Show") { model.openDeveloperData(target: id) }
                 .controlSize(.small)
-        case .prune, .dockerBuildCache, .dockerImages, .emptyTrash, .restart:
+        case .prune, .dockerBuildCache, .dockerImages, .emptyTrash, .restart, .trash, .simulatorRuntimes:
             EmptyView()
         }
     }

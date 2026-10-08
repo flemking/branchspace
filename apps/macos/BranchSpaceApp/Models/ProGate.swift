@@ -34,7 +34,7 @@ enum ProGate: String, Identifiable, CaseIterable {
         case .locations: "Free scans one folder. Pro scans every folder where your projects and agent worktrees live, together."
         case .wake: "Pro reinstalls a worktree's dependencies from its lockfile for you, with the log in view. Free gives you the command to copy."
         case .menuBar: "Pro keeps the recoverable total and Scan Now in the menu bar, even with the window closed."
-        case .devData: "Pro runs each tool's own clean command for you — uv, npm, pnpm, Docker and more — and shows exactly what came back. Free shows the commands to copy."
+        case .devData: "Pro runs each tool's own clean command for you — uv, npm, pnpm, Docker and more — moves old DerivedData, recordings and downloads to the Trash with Put Back, and removes unused simulator runtimes. Free shows what's there and the commands to copy."
         case .freeSpace: "Pro clears safe caches, unused Docker images and BranchSpace's Trash for you — and can run the safe prunes by itself when the disk is almost full. Free still warns you and shows every command to copy."
         case .upgrade: "One payment of \(LicenseConfiguration.price) unlocks everything below on your Macs, with every 1.x update."
         }

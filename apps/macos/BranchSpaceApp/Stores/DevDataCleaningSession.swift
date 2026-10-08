@@ -20,13 +20,42 @@ struct DevDataCleaningPlan {
     let isDocker: Bool
     /// The catalog target to measure again afterwards. Docker cleanups measure Docker again instead.
     let remeasureTargetID: String?
+    /// What moves to the Trash, with Put Back, instead of running commands.
+    var trashItems: [DevDataItem] = []
+    var isTrash: Bool { !trashItems.isEmpty }
+    /// Simulator runtimes: each command frees a known size.
+    var freedPerCommand: Bool { if case .perCommand(let bytes) = freed { !bytes.isEmpty } else { false } }
 
     static let projectsAndSettings = ["Your projects, source code and uncommitted work", "Settings and history of every tool"]
     static let dockerKeeps = ["Containers — running or stopped — and their data", "Volumes (databases, uploads) and Linux machines"]
 
-    /// Cleaning a catalog target at a level with its own commands.
+    /// Cleaning a catalog target at a level: its items to the Trash, its simulator runtimes deleted one by one, or its
+    /// own commands.
     static func target(_ measurement: DevDataMeasurement, level: DevDataCleanLevel) -> DevDataCleaningPlan? {
         let target = measurement.target
+        if case .trash = target.cleaning {
+            guard let items = measurement.items(for: level) else { return nil }
+            let count = items.count
+            return DevDataCleaningPlan(
+                receiptID: target.id, name: target.name,
+                title: "Move \(count) \(count == 1 ? "item" : "items") of \(target.name) to the Trash", commands: [],
+                estimatedBytes: items.reduce(0) { $0 + $1.freeableBytes }, whySafe: target.whySafe,
+                untouched: (level == .keepInUse ? ["Anything changed recently, or kept as the newest"] : []) + projectsAndSettings,
+                restore: target.restore, locations: measurement.locations, guardNames: target.inUseProcesses,
+                freed: .perCommand([]), isDocker: false, remeasureTargetID: target.id, trashItems: items
+            )
+        }
+        if target.probe == .simulatorRuntimes {
+            guard let items = measurement.items(for: level) else { return nil }
+            return DevDataCleaningPlan(
+                receiptID: target.id, name: target.name,
+                title: "Delete \(items.map(\.name).joined(separator: ", "))", commands: items.map(SimulatorRuntimes.deleteCommand),
+                estimatedBytes: items.reduce(0) { $0 + $1.freeableBytes }, whySafe: target.whySafe,
+                untouched: ["Your simulators and their apps' data"] + (level == .keepInUse ? ["The newest runtime of each platform"] : []),
+                restore: target.restore, locations: [], guardNames: target.inUseProcesses,
+                freed: .perCommand(items.map(\.freeableBytes)), isDocker: false, remeasureTargetID: target.id
+            )
+        }
         guard let commands = target.cleaning.commands(for: level) else { return nil }
         let isDocker = target.probe == .docker
         // A fresh map measurement saves walking the folders twice.
@@ -94,6 +123,8 @@ final class DevDataCleaningSession: Identifiable {
     let plan: DevDataCleaningPlan
     private(set) var state: State
     private(set) var log = ""
+    /// The receipt a Trash cleanup wrote, for its Put Back toast.
+    private(set) var receiptID: String?
 
     private let cleaner: DevDataCleaner
     private let history: ReceiptWriting
@@ -132,6 +163,7 @@ final class DevDataCleaningSession: Identifiable {
     }
 
     private func perform() async {
+        if plan.isTrash { return await performTrash() }
         let receiptID = UUID().uuidString
         let planned = CleanupReceipt(
             id: receiptID, projectID: "devdata:\(plan.receiptID)", mode: .toolCommand, createdAt: Date(),
@@ -175,6 +207,51 @@ final class DevDataCleaningSession: Identifiable {
         onFinished(self)
     }
 
+    /// Moves the plan's items to the Trash, one result recorded per item, under a Trash receipt so Activity's Put Back,
+    /// the Trash card and Empty Trash treat it like any other cleanup. The figure it finishes with was moved, not freed.
+    private func performTrash() async {
+        let receiptID = UUID().uuidString
+        let planned = CleanupReceipt(
+            id: receiptID, projectID: "devdata:\(plan.receiptID)", mode: .trash, createdAt: Date(),
+            paths: plan.trashItems.compactMap(\.url?.path), estimatedBytes: 0, status: .planned, wakeCommand: nil,
+            repositoryName: plan.name, command: nil
+        )
+        do {
+            try await history.insertPlannedReceipt(planned)
+        } catch {
+            state = .failed("BranchSpace couldn't record this cleanup, so it didn't run it. \(error.localizedDescription)")
+            return
+        }
+
+        let outcome: DevDataTrashOutcome
+        do {
+            let history = self.history
+            outcome = try await cleaner.trash(plan.trashItems, inside: plan.locations, guardNames: plan.guardNames) { ordinal, result in
+                try await history.appendResult(receiptID: receiptID, ordinal: ordinal, result: result)
+            }
+        } catch {
+            try? await history.finalizeReceipt(id: receiptID, status: .canceled, paths: [], estimatedBytes: 0)
+            state = .failed(error.localizedDescription)
+            return
+        }
+
+        let moved = outcome.results.filter { if case .trashed = $0.outcome { true } else { false } }.map(\.path)
+        let problem = outcome.stoppedReason ?? outcome.results.lazy.compactMap { result -> String? in
+            if case .failed(let message) = result.outcome { return message }
+            return nil
+        }.first
+        let status: CleanupStatus = moved.isEmpty ? .failed : (moved.count == plan.trashItems.count ? .completed : .partial)
+        try? await history.finalizeReceipt(id: receiptID, status: status, paths: moved, estimatedBytes: outcome.movedBytes)
+        self.receiptID = receiptID
+
+        if moved.isEmpty {
+            state = .failed(problem ?? "Nothing could be moved; it may have changed since the scan.")
+        } else {
+            state = .finished(freedBytes: outcome.movedBytes, problem: status == .completed ? nil : (problem ?? "Some items were skipped."))
+        }
+        onFinished(self)
+    }
+
     private func append(_ text: String) {
         log += text
         if log.count > 200_000 { log = String(log.suffix(200_000)) }
@@ -183,7 +260,7 @@ final class DevDataCleaningSession: Identifiable {
 
 /// The receipt calls a Developer Data cleanup needs; `HistoryStore` provides them.
 @MainActor
-protocol ReceiptWriting: AnyObject {
+protocol ReceiptWriting: AnyObject, Sendable {
     func insertPlannedReceipt(_ receipt: CleanupReceipt) async throws
     func appendResult(receiptID: String, ordinal: Int, result: CandidateResult) async throws
     func finalizeReceipt(id: String, status: CleanupStatus, paths: [String], estimatedBytes: UInt64) async throws

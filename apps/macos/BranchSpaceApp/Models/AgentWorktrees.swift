@@ -18,12 +18,17 @@ enum AgentWorktrees {
         Location(agent: "Windsurf", path: ".windsurf/worktrees"),
         Location(agent: "Conductor", path: "conductor/workspaces"),
         // Superpowers (Claude Code) keeps one worktree per branch in <project>/<branch>.
-        Location(agent: "Superpowers", path: ".config/superpowers/worktrees")
+        Location(agent: "Superpowers", path: ".config/superpowers/worktrees"),
+        // The Codex app's task folders: <date>/<task>/{work,worktrees,outputs}, repositories and worktrees inside.
+        Location(agent: "Codex tasks", path: "Documents/Codex")
     ]
 
-    /// The known agent folders that exist in `home`, as folder URLs.
-    static func existing(in home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [URL] {
+    /// The known agent folders that exist in `home`, as folder URLs. Folders inside ~/Documents are only looked at when
+    /// `documentsAllowed` (a scanned location is already there): checking them would otherwise ask for macOS's
+    /// Documents permission out of nowhere.
+    static func existing(in home: URL = FileManager.default.homeDirectoryForCurrentUser, documentsAllowed: Bool = false) -> [URL] {
         known.compactMap { location in
+            guard documentsAllowed || !location.path.hasPrefix("Documents/") else { return nil }
             let url = home.appendingPathComponent(location.path, isDirectory: true)
             var isDirectory: ObjCBool = false
             return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue ? url : nil

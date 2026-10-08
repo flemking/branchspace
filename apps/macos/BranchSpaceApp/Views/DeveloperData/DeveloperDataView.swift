@@ -196,6 +196,7 @@ private struct BranchSpaceTrashCard: View {
 // MARK: - Rows
 
 private struct DevDataRow: View {
+    @Environment(AppModel.self) private var model
     let measurement: DevDataMeasurement
 
     var body: some View {
@@ -226,6 +227,10 @@ private struct DevDataRow: View {
 
     private var caption: String {
         if let note = measurement.note, measurement.freeableBytes == 0 { return note }
+        if let grew = model.developerData.growth[measurement.id], grew >= 500_000_000 {
+            return "+\(branchSpaceFormatBytes(UInt64(grew))) this week"
+        }
+        if measurement.target.probe == .simulatorRuntimes { return "Unused ones deleted with simctl" }
         return switch measurement.target.cleaning {
         case .toolCommands: "Its own clean command"
         case .trash: "To the Trash, with Put Back"
@@ -258,6 +263,61 @@ private struct DevDataLevelRow: View {
                 .disabled(model.developerData.isScanning && measurement.freeableBytes == 0)
             }
             CommandField(command: commands.map(\.display).joined(separator: "\n"))
+        }
+    }
+}
+
+/// One level of an item-by-item cleanup (to the Trash, or simulator runtimes): what would go, and Run (Pro).
+private struct DevDataItemsLevelRow: View {
+    @Environment(AppModel.self) private var model
+    let measurement: DevDataMeasurement
+    let level: DevDataCleanLevel
+    let items: [DevDataItem]
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: BSSpacing.xxs) {
+                Text(measurement.items(for: .everything) == nil ? "Clean" : level.title)
+                    .font(.subheadline.weight(.medium))
+                Text("\(items.count) \(items.count == 1 ? "item" : "items") · \(branchSpaceFormatBytes(items.reduce(0) { $0 + $1.freeableBytes }))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Spacer()
+            if !model.isPro { ProBadge() }
+            Button("Run…") {
+                model.cleanDeveloperData(measurement, level: level)
+            }
+            .controlSize(.small)
+            .disabled(model.developerData.isScanning)
+        }
+    }
+}
+
+/// Every item of a target, largest first, with why it stays when keeping what's in use.
+private struct DevDataItemsList: View {
+    let items: [DevDataItem]
+    /// Item lists can run into the thousands (Codex days); the largest ones are what matter.
+    private let shown = 50
+
+    var body: some View {
+        DisclosureGroup("What's inside (\(items.count))") {
+            ForEach(items.prefix(shown)) { item in
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name).lineLimit(1).truncationMode(.middle)
+                        Text(item.keepReason.map { "Kept · \($0)" } ?? "Goes")
+                            .font(.caption)
+                            .foregroundStyle(item.keepReason == nil ? AnyShapeStyle(BSColor.accent) : AnyShapeStyle(.secondary))
+                    }
+                    Spacer()
+                    Text(branchSpaceFormatBytes(item.freeableBytes)).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            if items.count > shown {
+                Text("and \(items.count - shown) smaller ones").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -309,6 +369,10 @@ private struct DevDataInspector: View {
             }
 
             switch target.cleaning {
+            case .toolCommands where target.probe == .simulatorRuntimes:
+                itemsSection(footer: "Permanent. Xcode downloads a runtime again when you need it.")
+            case .trash:
+                itemsSection(footer: "Items go to the Trash, with Put Back. The space comes back once they're deleted from the Trash.")
             case .toolCommands:
                 Section {
                     ForEach(DevDataCleanLevel.allCases, id: \.self) { level in
@@ -323,15 +387,9 @@ private struct DevDataInspector: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            case .trash:
-                Section("How to clean") {
-                    Text("Coming to BranchSpace Pro: move what isn't needed to the Trash from here, with Put Back.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             case .informational:
                 Section("Why BranchSpace doesn't clean it") {
-                    Text("It holds your settings, history or profiles. Clean it from the app that owns it.")
+                    Text("It holds your data or another app manages it. Clean it with the tool or app that owns it.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -362,5 +420,27 @@ private struct DevDataInspector: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private extension DevDataInspector {
+    @ViewBuilder
+    func itemsSection(footer: String) -> some View {
+        Section {
+            let levels = DevDataCleanLevel.allCases.compactMap { level in measurement.items(for: level).map { (level, $0) } }
+            if levels.isEmpty {
+                Text("Nothing needs to go right now.").foregroundStyle(.secondary)
+            }
+            ForEach(levels, id: \.0) { level, items in
+                DevDataItemsLevelRow(measurement: measurement, level: level, items: items)
+            }
+            if !measurement.items.isEmpty {
+                DevDataItemsList(items: measurement.items)
+            }
+        } header: {
+            Text("How to clean")
+        } footer: {
+            Text(footer).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }

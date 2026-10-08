@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 import BranchSpaceModels
+import BranchSpacePersistence
+import SafetyEngine
 import DeveloperData
 import ProServices
 import UserNotifications
@@ -8,9 +10,10 @@ import UserNotifications
 
 // MARK: - Helpers
 
-private func measurement(_ id: String, freeable: UInt64) throws -> DevDataMeasurement {
+private func measurement(_ id: String, freeable: UInt64, keepInUse: UInt64? = nil, items: [DevDataItem] = []) throws -> DevDataMeasurement {
     let target = try #require(DevDataCatalog.target(id: id))
-    return DevDataMeasurement(target: target, locations: [], onDiskBytes: freeable, freeableBytes: freeable, isPartial: false, measuredAt: Date())
+    return DevDataMeasurement(target: target, locations: [], onDiskBytes: freeable, freeableBytes: freeable, isPartial: false, measuredAt: Date(),
+                              items: items, keepInUseBytes: keepInUse)
 }
 
 private func project(_ name: String, state: ProjectState, reclaimable: UInt64) -> ProjectRecord {
@@ -554,5 +557,163 @@ struct DiskSettingsTests {
         settings.setOpensAtLogin(false)
         #expect(settings.opensAtLogin, "the system refused, so it stays on")
         #expect(settings.loginItemProblem == "Not allowed here.")
+    }
+}
+
+// MARK: - Trash cleaning, runtimes and what grew
+
+@MainActor
+@Suite("Free space now: Trash targets and simulator runtimes")
+struct ReliefTrashTests {
+    @Test("old items of a Trash target are a choice of their own, counted only when the Trash is emptied too")
+    func trashRows() throws {
+        let plan = ReliefPlanner.plan(ReliefInputs(measurements: [
+            try measurement("antigravity-recordings", freeable: 14 * gigabyte, keepInUse: 12 * gigabyte),
+            try measurement("uv", freeable: 1 * gigabyte)
+        ]))
+        let row = try #require(plan.first { $0.id == "trash-antigravity-recordings" })
+        #expect(row.bytes == 12 * gigabyte, "what keeping what's in use moves, not the whole folder")
+        #expect(!row.isPermanent && row.runsInBatch)
+        #expect(plan.contains { $0.kind == .emptyTrash }, "offered whenever something goes to the Trash, even if the Trash is empty now")
+        #expect(!plan.contains { $0.id == "look-antigravity-recordings" })
+
+        let selection = ReliefPlanner.defaultSelection(plan)
+        #expect(selection == ["prune-uv"], "moving files and emptying the Trash are the user's call")
+        #expect(ReliefPlanner.selectedBytes(plan, selection: ["trash-antigravity-recordings"]) == 0, "moved isn't freed")
+        #expect(ReliefPlanner.selectedBytes(plan, selection: ["trash-antigravity-recordings", "empty-trash"]) == 12 * gigabyte)
+    }
+
+    @Test("unused simulator runtimes are one permanent row, never chosen by default")
+    func runtimeRow() throws {
+        let unused = DevDataItem(id: "B", name: "iOS 26.4.1", url: nil, freeableBytes: 8 * gigabyte, lastModified: nil)
+        let newest = DevDataItem(id: "A", name: "iOS 26.5", url: nil, freeableBytes: 8 * gigabyte, lastModified: nil, keepReason: "The newest one is kept")
+        let plan = ReliefPlanner.plan(ReliefInputs(measurements: [
+            try measurement("simulator-runtimes", freeable: 16 * gigabyte, keepInUse: 8 * gigabyte, items: [unused, newest])
+        ]))
+        let row = try #require(plan.first { $0.kind == .simulatorRuntimes })
+        #expect(row.bytes == 8 * gigabyte && row.isPermanent && row.caution != nil)
+        #expect(row.title.contains("iOS 26.4.1") && !row.title.contains("26.5"))
+        #expect(ReliefPlanner.defaultSelection(plan).isEmpty)
+    }
+
+    @Test("an automatic Docker prune counts only what it can remove, not every unused image")
+    func dockerEligibility() throws {
+        let docker = try measurement("orbstack", freeable: 10 * gigabyte, keepInUse: 100_000_000)
+        let candidate = ReliefCandidate(docker)
+        #expect(candidate.freeableBytes == 100_000_000)
+        let pruner = makeAutoPruner()
+        #expect(pruner.eligible([candidate]).isEmpty)
+    }
+
+    @Test("what a run moves to the Trash is kept apart from what it freed")
+    func movedIsNotFreed() async {
+        let controller = ReliefController()
+        controller.present()
+        await controller.run([
+            ReliefStep(id: "a", title: "A") { .moved(3 * gigabyte) },
+            ReliefStep(id: "b", title: "B") { .freed(gigabyte) }
+        ], availableBefore: nil)
+        #expect(controller.freedBytes == gigabyte)
+        #expect(controller.movedBytes == 3 * gigabyte)
+        controller.trashEmptied(freedBytes: 3 * gigabyte)
+        #expect(controller.freedBytes == 4 * gigabyte && controller.movedBytes == 0)
+    }
+}
+
+/// An auto-pruner on throwaway defaults.
+@MainActor
+private func makeAutoPruner() -> AutoPruner {
+    AutoPruner(defaults: UserDefaults(suiteName: "autoprune-\(UUID().uuidString)")!)
+}
+
+@MainActor
+private final class RecordingReceipts: ReceiptWriting {
+    var planned: [CleanupReceipt] = []
+    var results: [CandidateResult] = []
+    var finalized: (status: CleanupStatus, paths: [String], bytes: UInt64)?
+    func insertPlannedReceipt(_ receipt: CleanupReceipt) async throws { planned.append(receipt) }
+    func appendResult(receiptID: String, ordinal: Int, result: CandidateResult) async throws { results.append(result) }
+    func finalizeReceipt(id: String, status: CleanupStatus, paths: [String], estimatedBytes: UInt64) async throws {
+        finalized = (status, paths, estimatedBytes)
+    }
+}
+
+private struct NoProcesses: RunningProcessSource {
+    func processes() -> [RunningProcess]? { [] }
+}
+
+@MainActor
+@Suite("Developer Data to the Trash")
+struct DevDataTrashSessionTests {
+    @Test("a Trash cleanup writes a Trash receipt first, one result per item, and Put Back works on it")
+    func receipt() async throws {
+        let folder = try TemporaryFolder("devdata-trash")
+        defer { folder.remove() }
+        let location = try folder.child("browser_recordings")
+        let old = try folder.child("browser_recordings/old")
+        let target = try #require(DevDataCatalog.target(id: "antigravity-recordings"))
+        let item = DevDataItem(id: old.path, name: "old", url: old, freeableBytes: 5_000, lastModified: .distantPast)
+        let measurement = DevDataMeasurement(target: target, locations: [location], onDiskBytes: 5_000, freeableBytes: 5_000,
+                                             isPartial: false, measuredAt: Date(), items: [item])
+        let plan = try #require(DevDataCleaningPlan.target(measurement, level: .keepInUse))
+        #expect(plan.isTrash && plan.commands.isEmpty)
+
+        let receipts = RecordingReceipts()
+        let cleaner = DevDataCleaner(guardian: InUseGuard(source: NoProcesses()), moveToTrash: { url in
+            TrashedItem(url: URL(fileURLWithPath: "/tmp/.Trash").appendingPathComponent(url.lastPathComponent), device: 1, inode: 2)
+        })
+        var finished = false
+        let session = DevDataCleaningSession(plan: plan, cleaner: cleaner, history: receipts) { _ in finished = true }
+        await session.runAndWait()
+
+        #expect(finished)
+        #expect(session.state == .finished(freedBytes: 5_000, problem: nil))
+        #expect(receipts.planned.first?.mode == .trash)
+        #expect(receipts.planned.first?.projectID == "devdata:antigravity-recordings")
+        #expect(receipts.finalized?.status == .completed)
+        let written = CleanupReceipt(id: "r", projectID: "devdata:antigravity-recordings", mode: .trash, createdAt: Date(),
+                                     paths: receipts.finalized?.paths ?? [], estimatedBytes: 5_000, status: .completed,
+                                     wakeCommand: nil, results: receipts.results)
+        #expect(written.canPutBack)
+    }
+
+    @Test("a simulator runtime plan deletes exactly the unused runtimes and counts each one's size")
+    func runtimePlan() throws {
+        let target = try #require(DevDataCatalog.target(id: "simulator-runtimes"))
+        let unused = DevDataItem(id: "B", name: "iOS 26.4.1", url: nil, freeableBytes: 8, lastModified: nil)
+        let newest = DevDataItem(id: "A", name: "iOS 26.5", url: nil, freeableBytes: 9, lastModified: nil, keepReason: "The newest one is kept")
+        let measurement = DevDataMeasurement(target: target, locations: [], onDiskBytes: 17, freeableBytes: 17, isPartial: false,
+                                             measuredAt: Date(), items: [unused, newest], keepInUseBytes: 8)
+        let keep = try #require(DevDataCleaningPlan.target(measurement, level: .keepInUse))
+        #expect(keep.commands.map(\.display) == ["xcrun simctl runtime delete B"])
+        #expect(keep.estimatedBytes == 8 && !keep.isTrash)
+        let all = try #require(DevDataCleaningPlan.target(measurement, level: .everything))
+        #expect(all.commands.count == 2)
+    }
+}
+
+@Suite("What grew")
+struct DevDataGrowthTests {
+    private let day: TimeInterval = 86_400
+
+    @Test("growth is measured against the oldest scan between one and eight days ago")
+    func deltas() {
+        let now = Date()
+        let samples = [
+            DevDataSizeRecord(targetID: "recordings", measuredAt: now.addingTimeInterval(-10 * day), bytes: 1),
+            DevDataSizeRecord(targetID: "recordings", measuredAt: now.addingTimeInterval(-6 * day), bytes: 10 * gigabyte),
+            DevDataSizeRecord(targetID: "recordings", measuredAt: now.addingTimeInterval(-2 * day), bytes: 12 * gigabyte),
+            DevDataSizeRecord(targetID: "npm", measuredAt: now.addingTimeInterval(-3600), bytes: 1),
+        ]
+        let deltas = DevDataGrowth.deltas(samples: samples, current: ["recordings": 14 * gigabyte, "npm": 5 * gigabyte, "new": 1], now: now)
+        #expect(deltas == ["recordings": Int64(4 * gigabyte)], "npm's only sample is too recent; new has none")
+    }
+
+    @Test("a warning names the biggest growth of at least a gigabyte")
+    func summary() {
+        let names = ["recordings": "Antigravity browser recordings", "npm": "npm cache"]
+        #expect(DevDataGrowth.summary(["recordings": Int64(3 * gigabyte), "npm": 600_000_000], names: names)?
+            .hasPrefix("Antigravity browser recordings grew") == true)
+        #expect(DevDataGrowth.summary(["npm": 600_000_000], names: names) == nil)
     }
 }

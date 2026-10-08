@@ -452,6 +452,16 @@ struct AgentWorktreesTests {
         #expect(found.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) } == [".codex/worktrees", ".windsurf/worktrees", ".config/superpowers/worktrees"])
     }
 
+    @Test("Codex task folders in Documents are only looked at once Documents is already scanned")
+    func documentsGate() throws {
+        let home = try TemporaryFolder("agent-home")
+        defer { home.remove() }
+        _ = try home.child("Documents/Codex")
+        #expect(AgentWorktrees.existing(in: home.url).isEmpty, "no Documents permission prompt out of nowhere")
+        #expect(AgentWorktrees.existing(in: home.url, documentsAllowed: true).map(\.lastPathComponent) == ["Codex"])
+        #expect(AgentWorktrees.displayName(for: home.url.appendingPathComponent("Documents/Codex"), home: home.url) == "Codex tasks")
+    }
+
     @Test("an agent folder is named after its agent; ordinary folders keep their name")
     func names() {
         let home = URL(fileURLWithPath: "/Users/ada", isDirectory: true)

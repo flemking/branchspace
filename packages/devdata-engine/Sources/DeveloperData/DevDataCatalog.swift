@@ -60,8 +60,8 @@ public enum DevDataCleaning: Equatable, Codable, Sendable {
     /// The tool's own commands, run in order. Permanent, but everything downloads again when it's needed. `prune`
     /// keeps what's in use; `full` empties it. Either can be empty when the tool doesn't offer it.
     case toolCommands(prune: [ToolCommand], full: [ToolCommand])
-    /// Folders inside it can go to the Trash, with Put Back.
-    case trash
+    /// Folders inside it can go to the Trash, with Put Back; the rule says which.
+    case trash(DevDataTrashRule)
     /// Shown for information only: it holds your data (history, settings), so BranchSpace never cleans it.
     case informational
 
@@ -103,6 +103,81 @@ public enum DevDataCleanLevel: String, Codable, Sendable, CaseIterable {
 public enum DevDataProbe: String, Equatable, Codable, Sendable {
     /// Ask Docker (`docker system df`): its data lives inside a virtual disk, and only Docker knows what's reclaimable.
     case docker
+    /// Ask `simctl`: runtimes live in /Library/Developer/CoreSimulator as disk images only it manages.
+    case simulatorRuntimes
+}
+
+/// Which things inside a Trash target go. Only items at exactly `depth` below a location move; files above that depth
+/// and hidden entries never do.
+public struct DevDataTrashRule: Equatable, Codable, Sendable {
+    /// 1 = a location's entries; 3 = `sessions/yyyy/mm/dd`.
+    public var depth: Int
+    /// Keeping what's in use, an item goes only when its newest file is at least this many days old. 0 = any age.
+    public var olderThanDays: Int
+    /// Keeping what's in use, the newest N items of each location stay — per name with the version suffix removed
+    /// (`chromium-1140` → `chromium`) when `newestPerName` is set.
+    public var keepNewest: Int
+    public var newestPerName: Bool
+    /// Whether "Clean everything" (every item, any age) is offered.
+    public var allowsEverything: Bool
+
+    public init(depth: Int = 1, olderThanDays: Int = 0, keepNewest: Int = 0, newestPerName: Bool = false, allowsEverything: Bool = false) {
+        self.depth = max(1, depth)
+        self.olderThanDays = olderThanDays
+        self.keepNewest = keepNewest
+        self.newestPerName = newestPerName
+        self.allowsEverything = allowsEverything
+    }
+
+    /// The same items, each with why it stays when keeping what's in use (nil = it goes).
+    public func marked(_ items: [DevDataItem], now: Date) -> [DevDataItem] {
+        var result = items
+        if keepNewest > 0 {
+            let groups = Dictionary(grouping: items.indices) { group(of: items[$0]) }
+            for indices in groups.values {
+                let newest = indices.sorted { (items[$0].lastModified ?? .distantPast) > (items[$1].lastModified ?? .distantPast) }
+                for index in newest.prefix(keepNewest) { result[index].keepReason = "The newest one is kept" }
+            }
+        }
+        if olderThanDays > 0 {
+            let cutoff = now.addingTimeInterval(-Double(olderThanDays) * 86_400)
+            for index in result.indices where result[index].keepReason == nil && (result[index].lastModified ?? .distantPast) > cutoff {
+                result[index].keepReason = "Changed in the last \(olderThanDays) days"
+            }
+        }
+        return result
+    }
+
+    /// The location an item sits in, plus its name without a version suffix when `newestPerName` is set.
+    private func group(of item: DevDataItem) -> String {
+        var location = item.url ?? URL(fileURLWithPath: "/")
+        for _ in 0..<depth { location.deleteLastPathComponent() }
+        guard newestPerName else { return location.path }
+        return location.path + "/" + item.name.replacing(/-[0-9]+$/, with: "")
+    }
+}
+
+/// One thing that can go: a folder or file moved to the Trash, or a simulator runtime.
+public struct DevDataItem: Identifiable, Equatable, Sendable {
+    /// Its path, or a runtime's identifier.
+    public let id: String
+    public let name: String
+    /// Nil for a simulator runtime.
+    public let url: URL?
+    public let freeableBytes: UInt64
+    /// The newest file inside, or when a runtime was last used.
+    public let lastModified: Date?
+    /// Why it stays when keeping what's in use; nil when it goes.
+    public var keepReason: String?
+
+    public init(id: String, name: String, url: URL?, freeableBytes: UInt64, lastModified: Date?, keepReason: String? = nil) {
+        self.id = id
+        self.name = name
+        self.url = url
+        self.freeableBytes = freeableBytes
+        self.lastModified = lastModified
+        self.keepReason = keepReason
+    }
 }
 
 /// One place developer tools keep data, described declaratively.
@@ -194,8 +269,8 @@ public enum DevDataCatalog {
         DevDataTarget(
             id: "npx", name: "npx packages", category: .packageCaches, paths: [".npm/_npx"],
             summary: "Tools npx downloaded to run once — create-* starters, MCP servers, CLIs.",
-            cleaning: .trash,
-            whySafe: "npx downloads them again the next time they're run. Ones in use right now are kept.", restore: "Run the tool again with npx; it downloads what it needs."),
+            cleaning: .trash(DevDataTrashRule(olderThanDays: 30, allowsEverything: true)),
+            whySafe: "Only packages npx downloaded more than 30 days ago are suggested; npx downloads them again the next time they're run.", restore: "Run the tool again with npx; it downloads what it needs."),
         DevDataTarget(
             id: "pnpm", name: "pnpm store", category: .packageCaches, paths: ["Library/pnpm/store"], environmentOverride: nil,
             summary: "The content-addressed store pnpm links or clones into node_modules.",
@@ -235,19 +310,19 @@ public enum DevDataCatalog {
         DevDataTarget(
             id: "cargo", name: "Cargo registry", category: .packageCaches, paths: [".cargo/registry", ".cargo/git"], environmentOverride: nil,
             summary: "Crates Cargo downloaded and unpacked.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule()),
             whySafe: "Cargo re-downloads crates when a build needs them.", restore: redownload,
             inUseProcesses: ["cargo", "rustc", "rust-analyzer"]),
         DevDataTarget(
             id: "gradle", name: "Gradle caches", category: .packageCaches, paths: [".gradle/caches", ".gradle/wrapper/dists"], environmentOverride: "GRADLE_USER_HOME",
             summary: "Dependencies and Gradle distributions.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule()),
             whySafe: "Gradle re-downloads what a build needs.", restore: redownload,
             inUseProcesses: ["gradle"]),
         DevDataTarget(
             id: "maven", name: "Maven repository", category: .packageCaches, paths: [".m2/repository"],
             summary: "Artifacts Maven downloaded.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule()),
             whySafe: "Maven re-downloads what a build needs.", restore: redownload,
             inUseProcesses: ["mvn"]),
         DevDataTarget(
@@ -267,21 +342,21 @@ public enum DevDataCatalog {
         DevDataTarget(
             id: "xcode-deriveddata", name: "Xcode DerivedData", category: .xcode, paths: ["Library/Developer/Xcode/DerivedData"],
             summary: "Build products and indexes for every project Xcode opened.",
-            cleaning: .trash,
-            whySafe: "Xcode rebuilds it. Projects open in Xcode are kept.", restore: "Xcode rebuilds on the next build.",
+            cleaning: .trash(DevDataTrashRule(olderThanDays: 14, allowsEverything: true)),
+            whySafe: "Xcode rebuilds it. Keeping what's in use keeps projects built in the last 14 days; quit Xcode first.", restore: "Xcode rebuilds on the next build.",
             inUseProcesses: ["Xcode", "xcodebuild"]),
         DevDataTarget(
             id: "xcode-archives", name: "Xcode archives", category: .xcode, paths: ["Library/Developer/Xcode/Archives"],
             summary: "App archives from Product → Archive, with their debug symbols.",
-            cleaning: .trash,
-            whySafe: "Only old archives are suggested. Keep the ones you need to symbolicate crash reports.", restore: "Put Back from the Trash.",
+            cleaning: .trash(DevDataTrashRule(depth: 2, olderThanDays: 180, keepNewest: 1)),
+            whySafe: "Only archives older than 180 days are suggested, and the newest always stays. Keep the ones you need to symbolicate crash reports.", restore: "Put Back from the Trash.",
             inUseProcesses: ["Xcode"]),
         DevDataTarget(
             id: "xcode-devicesupport", name: "Device support files", category: .xcode,
             paths: ["Library/Developer/Xcode/iOS DeviceSupport", "Library/Developer/Xcode/watchOS DeviceSupport", "Library/Developer/Xcode/tvOS DeviceSupport", "Library/Developer/Xcode/visionOS DeviceSupport"],
             summary: "Symbols Xcode copied from each OS version of devices you connected.",
-            cleaning: .trash,
-            whySafe: "Xcode copies them again when that device connects. The newest version is kept.", restore: "Connect the device; Xcode prepares it again.",
+            cleaning: .trash(DevDataTrashRule(keepNewest: 1, allowsEverything: true)),
+            whySafe: "Xcode copies them again when that device connects. The newest version for each kind of device is kept.", restore: "Connect the device; Xcode prepares it again.",
             inUseProcesses: ["Xcode"]),
         DevDataTarget(
             id: "xcode-simulators", name: "Simulators", category: .xcode, paths: ["Library/Developer/CoreSimulator/Devices", "Library/Developer/CoreSimulator/Caches"],
@@ -289,6 +364,15 @@ public enum DevDataCatalog {
             cleaning: .toolCommand(prune: ToolCommand("xcrun", ["simctl", "delete", "unavailable"]), full: nil),
             whySafe: "Only simulators for runtimes that are no longer installed are removed.", restore: "Create simulators again in Xcode.",
             inUseProcesses: ["Simulator"]),
+        DevDataTarget(
+            id: "simulator-runtimes", name: "Simulator runtimes", category: .xcode,
+            // Only checked to exist: runtimes live in /Library/Developer/CoreSimulator/Volumes, and simctl measures them.
+            paths: ["Library/Developer/CoreSimulator"],
+            summary: "The iOS, watchOS, tvOS and visionOS systems simulators run on, each several gigabytes.",
+            cleaning: .toolCommands(prune: [], full: []),
+            whySafe: "Keeping what's in use keeps the newest runtime of each platform and any runtime a simulator uses.",
+            restore: "Xcode → Settings → Components downloads a runtime again.",
+            inUseProcesses: ["Simulator"], probe: .simulatorRuntimes),
 
         // MARK: Containers
         DevDataTarget(
@@ -310,70 +394,78 @@ public enum DevDataCatalog {
         DevDataTarget(
             id: "nvm", name: "Node versions (nvm)", category: .toolchains, paths: [".nvm/versions/node"], environmentOverride: nil,
             summary: "Node.js versions installed with nvm.",
-            cleaning: .trash,
-            whySafe: "Your default version and versions pinned by your projects are kept.", restore: "Put Back, or `nvm install` the version again."),
+            cleaning: .informational,
+            whySafe: "Removing a version your shell or a project uses would break it, so BranchSpace only shows its size. Use `nvm uninstall <version>`.", restore: "—"),
         DevDataTarget(
             id: "volta", name: "Node versions (Volta)", category: .toolchains, paths: [".volta/tools/image/node"],
             summary: "Node.js versions installed with Volta.",
-            cleaning: .trash,
-            whySafe: "Your default and pinned versions are kept.", restore: "Volta installs it again when a project needs it."),
+            cleaning: .informational,
+            whySafe: "Removing a version a project pins would break it, so BranchSpace only shows its size. Use `volta uninstall`.", restore: "—"),
         DevDataTarget(
             id: "pyenv", name: "Python versions (pyenv)", category: .toolchains, paths: [".pyenv/versions"],
             summary: "Python versions installed with pyenv.",
-            cleaning: .trash,
-            whySafe: "Your global version and versions pinned by projects are kept.", restore: "Put Back, or `pyenv install` it again."),
+            cleaning: .informational,
+            whySafe: "Removing a version your shell or a project uses would break it, so BranchSpace only shows its size. Use `pyenv uninstall <version>`.", restore: "—"),
         DevDataTarget(
             id: "rustup", name: "Rust toolchains", category: .toolchains, paths: [".rustup/toolchains"], environmentOverride: "RUSTUP_HOME",
             summary: "Rust toolchains installed with rustup.",
-            cleaning: .trash,
-            whySafe: "Your default toolchain and pinned ones are kept.", restore: "`rustup toolchain install` it again."),
+            cleaning: .informational,
+            whySafe: "Removing a toolchain a project pins would break it, so BranchSpace only shows its size. Use `rustup toolchain uninstall <name>`.", restore: "—"),
 
         // MARK: Test browsers
         DevDataTarget(
             id: "playwright", name: "Playwright browsers", category: .testBrowsers, paths: ["Library/Caches/ms-playwright"],
             summary: "Browser builds Playwright downloaded, one folder per revision.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule(keepNewest: 1, newestPerName: true, allowsEverything: true)),
             whySafe: "The newest revision of each browser is kept; older ones are left over from upgrades.", restore: "`npx playwright install` downloads the revision your project needs."),
         DevDataTarget(
             id: "puppeteer", name: "Puppeteer browsers", category: .testBrowsers, paths: [".cache/puppeteer"],
             summary: "Chrome builds Puppeteer downloaded.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule()),
             whySafe: "Puppeteer downloads the build it needs again.", restore: redownload),
 
         // MARK: AI models
         DevDataTarget(
             id: "huggingface", name: "Hugging Face models", category: .mlModels, paths: [".cache/huggingface"], environmentOverride: "HF_HOME",
             summary: "Models and datasets downloaded from the Hugging Face Hub.",
-            cleaning: .trash,
-            whySafe: "Models you haven't used recently are suggested; each one downloads again when needed.", restore: "Put Back, or the library downloads it again."),
+            cleaning: .trash(DevDataTrashRule(depth: 2, olderThanDays: 30, allowsEverything: true)),
+            whySafe: "Only models downloaded more than 30 days ago are suggested; each one downloads again when needed.", restore: "Put Back, or the library downloads it again."),
         DevDataTarget(
             id: "whisper", name: "Whisper models", category: .mlModels, paths: [".cache/whisper"],
             summary: "Speech-recognition models downloaded by Whisper.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule()),
             whySafe: "Whisper downloads a model again when it's used.", restore: redownload),
         DevDataTarget(
             id: "torch", name: "PyTorch hub", category: .mlModels, paths: [".cache/torch"],
             summary: "Model checkpoints downloaded by PyTorch.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule()),
             whySafe: "PyTorch downloads checkpoints again when needed.", restore: redownload),
         DevDataTarget(
             id: "ollama", name: "Ollama models", category: .mlModels, paths: [".ollama/models"], environmentOverride: "OLLAMA_MODELS",
             summary: "Local LLMs pulled with Ollama.",
-            cleaning: .trash,
-            whySafe: "Models loaded right now are kept; others pull again with `ollama pull`.", restore: "`ollama pull` the model again.",
+            cleaning: .informational,
+            whySafe: "Models share files, so BranchSpace can't remove one safely and only shows the size. Use `ollama rm <model>`.", restore: "—",
             inUseProcesses: ["ollama"]),
 
         // MARK: AI agent data
         DevDataTarget(
             id: "codex-sessions", name: "Codex sessions", category: .agentData, paths: [".codex/sessions"],
             summary: "Transcripts of past Codex sessions.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule(depth: 3, olderThanDays: 30)),
             whySafe: "Only sessions older than 30 days are suggested; they're history, not settings.", restore: "Put Back from the Trash."),
         DevDataTarget(
             id: "claude-projects", name: "Claude Code transcripts", category: .agentData, paths: [".claude/projects"],
             summary: "Conversation logs Claude Code keeps per project.",
-            cleaning: .trash,
-            whySafe: "Only logs older than 30 days are suggested. Claude Code's cleanupPeriodDays setting can do this automatically.", restore: "Put Back from the Trash."),
+            cleaning: .informational,
+            whySafe: "Claude Code deletes transcripts older than its cleanupPeriodDays setting (30 days by default) itself, and each folder also holds its memory, so BranchSpace only shows the size.", restore: "—"),
+        DevDataTarget(
+            id: "antigravity-recordings", name: "Antigravity browser recordings", category: .agentData,
+            paths: [".gemini/antigravity-ide/browser_recordings"],
+            summary: "Screenshots Antigravity's browser agent saved, one folder per conversation.",
+            cleaning: .trash(DevDataTrashRule(olderThanDays: 14, allowsEverything: true)),
+            whySafe: "Only recordings of conversations not touched in 14 days are suggested. They're screenshots of past browser sessions, not code or settings.",
+            restore: "Put Back from the Trash.",
+            inUseProcesses: ["Antigravity"]),
         DevDataTarget(
             id: "gemini", name: "Gemini & Antigravity", category: .agentData, paths: [".gemini"],
             summary: "Gemini CLI and Antigravity data: settings, history and browser profiles.",
@@ -390,20 +482,31 @@ public enum DevDataCatalog {
             summary: "The virtual machine disk the Claude desktop app runs its agent features in.",
             cleaning: .informational,
             whySafe: "The Claude app owns and manages it, so BranchSpace only shows its size.", restore: "—"),
+        DevDataTarget(
+            id: "claude-agent-sessions", name: "Claude desktop agent sessions", category: .agentData,
+            paths: ["Library/Application Support/Claude/local-agent-mode-sessions"],
+            summary: "Files the Claude desktop app keeps for its agent sessions.",
+            cleaning: .informational,
+            whySafe: "The Claude app manages them, so BranchSpace only shows their size.", restore: "—"),
+        DevDataTarget(
+            id: "codex-runtimes", name: "Codex runtimes", category: .agentData, paths: [".cache/codex-runtimes"],
+            summary: "The runtime and plugins the Codex app runs agents with.",
+            cleaning: .informational,
+            whySafe: "Codex uses it to run agents, so BranchSpace only shows its size.", restore: "—"),
 
         // MARK: Editors
         DevDataTarget(
             id: "vscode-cache", name: "VS Code caches", category: .editors,
             paths: ["Library/Application Support/Code/CachedData", "Library/Application Support/Code/Cache", "Library/Application Support/Code/CachedExtensionVSIXs"],
             summary: "Compiled code and extension downloads VS Code rebuilds.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule()),
             whySafe: "VS Code rebuilds its caches. Quit it first.", restore: "VS Code recreates them on launch.",
             inUseProcesses: ["Code"]),
         DevDataTarget(
             id: "cursor-cache", name: "Cursor caches", category: .editors,
             paths: ["Library/Application Support/Cursor/CachedData", "Library/Application Support/Cursor/Cache", "Library/Application Support/Cursor/CachedExtensionVSIXs"],
             summary: "Compiled code and extension downloads Cursor rebuilds.",
-            cleaning: .trash,
+            cleaning: .trash(DevDataTrashRule()),
             whySafe: "Cursor rebuilds its caches. Quit it first.", restore: "Cursor recreates them on launch.",
             inUseProcesses: ["Cursor"]),
     ]

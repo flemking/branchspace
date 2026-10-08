@@ -10,6 +10,8 @@ struct ReliefStep {
 
 enum ReliefStepResult: Equatable {
     case freed(UInt64)
+    /// Moved to the Trash: it comes back only once the Trash is emptied.
+    case moved(UInt64)
     /// Left alone on purpose: something that uses it is running.
     case skipped(String)
     case failed(String)
@@ -29,6 +31,7 @@ final class ReliefController {
         case waiting
         case running
         case done(UInt64)
+        case moved(UInt64)
         case skipped(String)
         case failed(String)
     }
@@ -43,6 +46,8 @@ final class ReliefController {
     private(set) var phase: Phase = .choosing
     private(set) var rows: [Row] = []
     private(set) var freedBytes: UInt64 = 0
+    /// What went to the Trash and is still there: never counted as freed.
+    private(set) var movedBytes: UInt64 = 0
     /// Free space when the run started, to show "now N free" against.
     private(set) var availableBefore: UInt64?
 
@@ -67,6 +72,7 @@ final class ReliefController {
         phase = .choosing
         rows = []
         freedBytes = 0
+        movedBytes = 0
         hasChosen = false
         chosen = []
         isPresented = true
@@ -82,6 +88,7 @@ final class ReliefController {
         guard phase != .running, !steps.isEmpty else { return }
         phase = .running
         freedBytes = 0
+        movedBytes = 0
         self.availableBefore = availableBefore
         rows = steps.map { Row(id: $0.id, title: $0.title, status: .waiting) }
         for (index, step) in steps.enumerated() {
@@ -91,6 +98,9 @@ final class ReliefController {
             case .freed(let bytes):
                 freedBytes += bytes
                 rows[index].status = .done(bytes)
+            case .moved(let bytes):
+                movedBytes += bytes
+                rows[index].status = .moved(bytes)
             case .skipped(let reason):
                 rows[index].status = .skipped(reason)
             case .failed(let reason):
@@ -98,5 +108,11 @@ final class ReliefController {
             }
         }
         phase = .finished
+    }
+
+    /// The Trash was emptied after the run: what it moved is freed now.
+    func trashEmptied(freedBytes bytes: UInt64) {
+        freedBytes += bytes
+        movedBytes = 0
     }
 }

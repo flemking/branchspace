@@ -37,8 +37,8 @@ My Mac ran out of disk space mid-session and needed a restart. BranchSpace didn'
 - The scan found 58.7 GB recoverable across about 119 projects, including a 15.7 GB Tauri `src-tauri/target` and an 11.5 GB Rust `target`.
 
 ## Never say
-- That it cleans Cargo/Playwright/Hugging Face/DerivedData/nvm/Codex-session folders: today it only shows them ("coming to Pro").
-- "Scheduled scans", "what grew this week", "automatic rules": not built yet.
+- That it cleans nvm/Volta/pyenv/rustup toolchains, Ollama models or Claude Code transcripts: it only shows them. (DerivedData, archives, Playwright, Cargo, Gradle, Hugging Face, Codex sessions and Antigravity recordings go to the Trash with Put Back since 1.2; simulator runtimes are deleted with simctl.)
+- "Scheduled scans", "automatic rules": not built yet. "What grew this week" compares scans, so say "since your last scans", not "tracked continuously".
 - That it deletes worktrees (it never does), or that anything runs without a receipt.
 - Any Docker image, container or volume name, client project name, or the repository link (the repo is private).
 - That the notification or menu bar readout was verified visually (it wasn't); don't add screenshots of them.

@@ -74,14 +74,14 @@ struct BranchSpacePersistenceTests {
 
     // MARK: - v3 open sequence
 
-    @Test("fresh database opens at schema version 4 with WAL, 0600 permissions, and every table/column")
+    @Test("fresh database opens at schema version 5 with WAL, 0600 permissions, and every table/column")
     func freshDatabaseOpensAtV3() throws {
         let url = temporaryDatabaseURL()
         defer { try? FileManager.default.removeItem(at: url) }
 
         let store = try SQLiteStore(url: url)
 
-        #expect(try rawSchemaVersion(url) == 4)
+        #expect(try rawSchemaVersion(url) == 5)
 
         let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
         #expect(permissions?.uint16Value == 0o600)
@@ -111,6 +111,22 @@ struct BranchSpacePersistenceTests {
         #expect(try store.scanCache(root: URL(fileURLWithPath: "/Projects/BranchSpace"))?.payload == Data("cache".utf8))
     }
 
+    @Test("Developer Data sizes round trip, oldest first, and sizes older than 30 days are forgotten")
+    func devDataSizes() throws {
+        let url = temporaryDatabaseURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = try SQLiteStore(url: url)
+        let now = Date(timeIntervalSince1970: 100 * 86_400)
+
+        try store.saveDevDataSizes(["npm": 1], at: now.addingTimeInterval(-40 * 86_400))
+        try store.saveDevDataSizes(["npm": 2, "uv": 3], at: now.addingTimeInterval(-5 * 86_400))
+        try store.saveDevDataSizes(["npm": 4], at: now)
+
+        let all = try store.devDataSizes(since: .distantPast)
+        #expect(all.map(\.bytes) == [2, 3, 4] || all.map(\.bytes) == [3, 2, 4], "the 40-day-old size is gone")
+        #expect(try store.devDataSizes(since: now.addingTimeInterval(-86_400)).map(\.targetID) == ["npm"])
+    }
+
     @Test("a hand-built v2 database upgrades in place to v3 with its receipt preserved")
     func v2DatabaseUpgradesToV3() throws {
         let url = temporaryDatabaseURL()
@@ -119,7 +135,7 @@ struct BranchSpacePersistenceTests {
         try buildHandRolledV2Database(at: url, receiptID: "legacy-receipt")
 
         let store = try SQLiteStore(url: url)
-        #expect(try rawSchemaVersion(url) == 4)
+        #expect(try rawSchemaVersion(url) == 5)
 
         let receipts = try store.receipts()
         #expect(receipts.count == 1)
@@ -220,7 +236,7 @@ struct BranchSpacePersistenceTests {
             group.wait()
 
             #expect(errorBox.errors.isEmpty)
-            #expect(try rawSchemaVersion(url) == 4)
+            #expect(try rawSchemaVersion(url) == 5)
         }
     }
 

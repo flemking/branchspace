@@ -48,7 +48,7 @@ export const faqItems = [
   ],
   [
     "Can it clean npm, uv and Docker too?",
-    "Yes. Developer Data maps what tools keep outside your projects — package caches, Xcode data, AI models, agent logs, toolchains and Docker — and cleans each with the tool's own command, such as uv cache prune or docker builder prune, keeping what's in use first. Nothing runs while the tool is open. Docker containers and volumes are never removed.",
+    "Yes. Developer Data maps what tools keep outside your projects — package caches, Xcode data, AI models, agent logs, toolchains and Docker — and cleans caches with the tool's own command, such as uv cache prune or docker builder prune, moves old build data like DerivedData or agent recordings to the Trash with Put Back, and deletes simulator runtimes no simulator uses, keeping what's in use first. Nothing runs while the tool is open. Docker containers and volumes are never removed.",
   ],
   [
     "How do I send feedback or get help?",

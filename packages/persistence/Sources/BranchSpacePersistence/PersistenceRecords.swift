@@ -119,3 +119,16 @@ public struct ScanCacheRecord: Codable, Equatable, Sendable {
         self.payload = payload
     }
 }
+
+/// One Developer Data target's size at one scan.
+public struct DevDataSizeRecord: Equatable, Sendable {
+    public let targetID: String
+    public let measuredAt: Date
+    public let bytes: UInt64
+
+    public init(targetID: String, measuredAt: Date, bytes: UInt64) {
+        self.targetID = targetID
+        self.measuredAt = measuredAt
+        self.bytes = bytes
+    }
+}

@@ -36,21 +36,32 @@ struct DevDataCleanSheet: View {
                         Text(plan.title)
                             .font(.title2.weight(.semibold))
                             .bsRounded()
-                        Text(plan.isDocker
+                        Text(plan.isTrash
+                             ? "\(branchSpaceFormatBytes(plan.estimatedBytes)) moves to the Trash. The space comes back once it's deleted from there."
+                             : plan.isDocker
                              ? "Up to \(branchSpaceFormatBytes(plan.estimatedBytes)) could come back."
                              : "Up to \(branchSpaceFormatBytes(plan.estimatedBytes)) could come back — what the tool keeps stays.")
                             .foregroundStyle(.secondary)
                     }
                 }
                 TrustSection(question: .whatChanges) {
+                    ForEach(plan.trashItems.prefix(12)) { item in
+                        LabeledContent(item.name, value: branchSpaceFormatBytes(item.freeableBytes)).monospacedDigit()
+                    }
+                    if plan.trashItems.count > 12 {
+                        Text("and \(plan.trashItems.count - 12) more").font(.caption).foregroundStyle(.secondary)
+                    }
                     ForEach(plan.commands, id: \.display) { command in
                         CommandField(command: Self.shortened(command), onCopy: {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(command.display, forType: .string)
                         })
                     }
-                    Label(plan.isDocker ? "Permanent: pull or rebuild an image to get it back." : "Permanent: it downloads again when a project needs it.",
-                          systemImage: "arrow.down.circle")
+                    Label(plan.isTrash ? "Goes to the Trash, with Put Back."
+                          : plan.isDocker ? "Permanent: pull or rebuild an image to get it back."
+                          : plan.freedPerCommand ? "Permanent: \(plan.restore)"
+                          : "Permanent: it downloads again when a project needs it.",
+                          systemImage: plan.isTrash ? "trash" : "arrow.down.circle")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -78,12 +89,19 @@ struct DevDataCleanSheet: View {
                 if blockingReason != nil {
                     Button("Check Again") { session.recheck() }
                 }
-                Button(plan.commands.count == 1 && plan.commands[0].arguments.count < 5 ? "Run \(plan.commands[0].display)" : plan.commands.count == 1 ? "Run" : "Run \(plan.commands.count) Commands") { session.run() }
+                Button(runTitle) { session.run() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(blockingReason != nil)
             }
         }
+    }
+
+    private var runTitle: String {
+        let commands = session.plan.commands
+        if session.plan.isTrash { return "Move to Trash" }
+        if commands.count == 1 && commands[0].arguments.count < 5 { return "Run \(commands[0].display)" }
+        return commands.count == 1 ? "Run" : "Run \(commands.count) Commands"
     }
 
     // MARK: Running
@@ -109,11 +127,14 @@ struct DevDataCleanSheet: View {
                     .font(.system(size: 44))
                     .foregroundStyle(BSColor.active)
                     .symbolEffect(.bounce, value: freed)
-                Text(freed > 0 ? "Freed \(branchSpaceFormatBytes(freed))" : "Nothing needed cleaning")
+                Text(freed == 0 ? "Nothing needed cleaning"
+                     : session.plan.isTrash ? "Moved \(branchSpaceFormatBytes(freed)) to the Trash"
+                     : "Freed \(branchSpaceFormatBytes(freed))")
                     .font(.title.weight(.semibold))
                     .bsRounded()
                     .monospacedDigit()
                 Text(freed == 0 ? "\(session.plan.name) had nothing that could be removed."
+                     : session.plan.isTrash ? "The space comes back once it's deleted from the Trash. Put Back from Activity if you need any of it."
                      : session.plan.isDocker ? "Pull or rebuild an image when you need it again."
                      : "\(session.plan.name) is lighter. What projects need downloads again when they need it.")
                     .foregroundStyle(.secondary)

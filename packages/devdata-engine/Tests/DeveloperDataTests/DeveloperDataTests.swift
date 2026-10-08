@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+import BranchSpaceModels
+import SafetyEngine
 import StorageEngine
 @testable import DeveloperData
 
@@ -477,5 +479,224 @@ struct ToolCommandOutputTests {
         let result = ToolCommandRunner.runBlocking(command, path: "/usr/bin:/bin", timeout: 30, outputLimit: 1000) { _ in }
         #expect(result.output.utf8.count == 1000)
         #expect(result.output.hasSuffix("END"))
+    }
+}
+
+// MARK: - Trash cleaning
+
+private extension TemporaryHome {
+    /// A file whose modification date is `daysAgo` days back.
+    func file(_ path: String, bytes: Int, daysAgo: Double) throws {
+        try file(path, bytes: bytes)
+        let date = Date().addingTimeInterval(-daysAgo * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.appendingPathComponent(path).path)
+    }
+}
+
+private final class ResultLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [CandidateResult] = []
+    var results: [CandidateResult] { lock.withLock { stored } }
+    func record(_ result: CandidateResult) { lock.withLock { stored.append(result) } }
+}
+
+@Suite("Trash rules")
+struct DevDataTrashRuleTests {
+    @Test("keeping what's in use keeps recent recordings; everything takes all of them")
+    func ageFilter() throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        try home.file(".gemini/antigravity-ide/browser_recordings/old/1.jpg", bytes: 200_000, daysAgo: 40)
+        try home.file(".gemini/antigravity-ide/browser_recordings/new/1.jpg", bytes: 100_000, daysAgo: 1)
+        let target = try #require(DevDataCatalog.target(id: "antigravity-recordings"))
+        let measurement = try DevDataScanner.measure(target, locations: target.existingLocations(home: home.url, environment: [:]))
+
+        #expect(measurement.items.count == 2)
+        #expect(measurement.items(for: .keepInUse)?.map(\.name) == ["old"])
+        #expect(measurement.items(for: .everything)?.count == 2)
+        #expect(measurement.keepInUseBytes >= 200_000 && measurement.keepInUseBytes < measurement.freeableBytes)
+        #expect(measurement.items.first { $0.name == "new" }?.keepReason == "Changed in the last 14 days")
+    }
+
+    @Test("only entries at the rule's depth move; shallower files and hidden folders never do")
+    func depthAndHidden() throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        try home.file(".codex/sessions/2026/01/02/a.jsonl", bytes: 10_000, daysAgo: 90)
+        try home.file(".codex/sessions/2026/notes.txt", bytes: 10_000, daysAgo: 90)
+        try home.file(".codex/sessions/.hidden/01/02/b.jsonl", bytes: 10_000, daysAgo: 90)
+        let target = try #require(DevDataCatalog.target(id: "codex-sessions"))
+        let measurement = try DevDataScanner.measure(target, locations: target.existingLocations(home: home.url, environment: [:]))
+
+        #expect(measurement.items.map(\.name) == ["2026/01/02"])
+        #expect(measurement.items(for: .everything) == nil, "Codex sessions only offer what's older than 30 days")
+    }
+
+    @Test("the newest revision of each browser stays")
+    func newestPerName() {
+        let rule = DevDataTrashRule(keepNewest: 1, newestPerName: true)
+        let base = URL(fileURLWithPath: "/tmp/ms-playwright")
+        func item(_ name: String, _ daysAgo: Double) -> DevDataItem {
+            DevDataItem(id: name, name: name, url: base.appendingPathComponent(name), freeableBytes: 1, lastModified: Date().addingTimeInterval(-daysAgo * 86_400))
+        }
+        let marked = rule.marked([item("chromium-1140", 90), item("chromium-1148", 5), item("firefox-1466", 60)], now: Date())
+        #expect(marked.filter { $0.keepReason == nil }.map(\.name) == ["chromium-1140"])
+    }
+
+    @Test("a folder inside another target's folder is counted once, by its own row")
+    func nestedCountedOnce() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        try home.file(".gemini/settings.json", bytes: 50_000)
+        try home.file(".gemini/antigravity-ide/browser_recordings/a/1.jpg", bytes: 500_000, daysAgo: 30)
+        let results = try await DevDataScanner(home: home.url, environment: [:]).scan()
+        let gemini = try #require(results.first { $0.id == "gemini" })
+        let recordings = try #require(results.first { $0.id == "antigravity-recordings" })
+        #expect(gemini.onDiskBytes < 200_000, "the recordings aren't part of .gemini's figure")
+        #expect(recordings.onDiskBytes >= 500_000)
+    }
+
+    @Test("every age or newest promise in the copy is backed by the rule")
+    func catalogHonesty() {
+        for target in DevDataCatalog.targets {
+            guard case .trash(let rule) = target.cleaning else { continue }
+            if rule.olderThanDays > 0 { #expect(target.whySafe.contains("\(rule.olderThanDays) days"), "\(target.id)") }
+            if rule.keepNewest > 0 { #expect(target.whySafe.lowercased().contains("newest"), "\(target.id)") }
+        }
+        for id in ["claude-projects", "nvm", "volta", "pyenv", "rustup", "ollama", "codex-runtimes", "claude-agent-sessions", "claude-desktop-vm"] {
+            #expect(DevDataCatalog.target(id: id)?.cleaning == .informational, "\(id)")
+        }
+    }
+}
+
+@Suite("Moving to the Trash")
+struct DevDataTrashCleaningTests {
+    private func items(in home: TemporaryHome) throws -> (DevDataMeasurement, DevDataTarget) {
+        try home.file(".gemini/antigravity-ide/browser_recordings/a/1.jpg", bytes: 100_000, daysAgo: 30)
+        try home.file(".gemini/antigravity-ide/browser_recordings/b/1.jpg", bytes: 100_000, daysAgo: 30)
+        let target = try #require(DevDataCatalog.target(id: "antigravity-recordings"))
+        return (try DevDataScanner.measure(target, locations: target.existingLocations(home: home.url, environment: [:])), target)
+    }
+
+    @Test("each item is moved and recorded in order, with where it went")
+    func movesInOrder() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let (measurement, _) = try items(in: home)
+        let log = ResultLog()
+        let cleaner = DevDataCleaner(guardian: InUseGuard(source: FixedProcesses(list: [])), moveToTrash: { url in
+            TrashedItem(url: URL(fileURLWithPath: "/Trash").appendingPathComponent(url.lastPathComponent), device: 1, inode: 2)
+        })
+        let picked = try #require(measurement.items(for: .keepInUse))
+        let outcome = try await cleaner.trash(picked, inside: measurement.locations, guardNames: ["Antigravity"]) { _, result in log.record(result) }
+
+        #expect(log.results == outcome.results)
+        #expect(outcome.results.count == 2)
+        #expect(outcome.results.allSatisfy { if case .trashed(_, 1, 2) = $0.outcome { true } else { false } })
+        #expect(outcome.movedBytes == picked.reduce(0) { $0 + $1.freeableBytes })
+        #expect(outcome.stoppedReason == nil)
+    }
+
+    @Test("nothing moves while the app runs; outside items and links are skipped; a lost record stops the run")
+    func guards() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        let (measurement, _) = try items(in: home)
+        let running = DevDataCleaner(guardian: InUseGuard(source: FixedProcesses(list: [
+            RunningProcess(pid: 1, name: "Antigravity", appName: "Antigravity", executablePath: "/Applications/Antigravity.app/Contents/MacOS/Antigravity")
+        ])), moveToTrash: { _ in Issue.record("moved while in use"); throw CocoaError(.fileWriteUnknown) })
+        await #expect(throws: DevDataCleaner.Refusal.self) {
+            try await running.trash(measurement.items, inside: measurement.locations, guardNames: ["Antigravity"]) { _, _ in }
+        }
+
+        let outside = DevDataItem(id: "/etc", name: "etc", url: URL(fileURLWithPath: "/etc"), freeableBytes: 1, lastModified: nil)
+        let linkURL = measurement.locations[0].appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: home.url)
+        let link = DevDataItem(id: linkURL.path, name: "link", url: linkURL, freeableBytes: 1, lastModified: nil)
+        let cleaner = DevDataCleaner(guardian: InUseGuard(source: FixedProcesses(list: [])), moveToTrash: { _ in
+            Issue.record("should not move"); throw CocoaError(.fileWriteUnknown)
+        })
+        let skipped = try await cleaner.trash([outside, link], inside: measurement.locations, guardNames: []) { _, _ in }
+        #expect(skipped.results.allSatisfy { if case .skipped = $0.outcome { true } else { false } })
+        #expect(skipped.movedBytes == 0)
+
+        struct Lost: Error {}
+        let moving = DevDataCleaner(guardian: InUseGuard(source: FixedProcesses(list: [])), moveToTrash: { url in TrashedItem(url: url, device: nil, inode: nil) })
+        let stopped = try await moving.trash(measurement.items, inside: measurement.locations, guardNames: []) { _, _ in throw Lost() }
+        #expect(stopped.results.count == 1)
+        #expect(stopped.stoppedReason != nil)
+    }
+}
+
+@Suite("Simulator runtimes")
+struct SimulatorRuntimeTests {
+    static let runtimes = """
+    {"A":{"identifier":"A","deletable":true,"version":"26.5","platformIdentifier":"com.apple.platform.iphonesimulator","runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-5","sizeBytes":8494282293,"lastUsedAt":"2026-07-18T14:18:42Z"},
+     "B":{"identifier":"B","deletable":true,"version":"26.4.1","platformIdentifier":"com.apple.platform.iphonesimulator","runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-4","sizeBytes":8485014416},
+     "C":{"identifier":"C","deletable":true,"version":"18.0","platformIdentifier":"com.apple.platform.iphonesimulator","runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.iOS-18-0","sizeBytes":7000000000},
+     "D":{"identifier":"D","deletable":false,"version":"11.0","platformIdentifier":"com.apple.platform.watchsimulator","runtimeIdentifier":"com.apple.CoreSimulator.SimRuntime.watchOS-11-0","sizeBytes":3000000000}}
+    """
+    static let devices = """
+    {"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-18-0":[{"name":"iPhone 16"}],"com.apple.CoreSimulator.SimRuntime.iOS-26-4":[]}}
+    """
+
+    @Test("the newest of each platform and any runtime a simulator uses stay; non-deletable ones aren't listed")
+    func keepReasons() throws {
+        let items = try #require(SimulatorRuntimes.items(runtimesJSON: Self.runtimes, devicesJSON: Self.devices))
+        #expect(Set(items.map(\.id)) == ["A", "B", "C"])
+        #expect(items.first { $0.id == "A" }?.keepReason == "The newest one is kept")
+        #expect(items.first { $0.id == "C" }?.keepReason == "A simulator uses it")
+        #expect(items.filter { $0.keepReason == nil }.map(\.name) == ["iOS 26.4.1"])
+    }
+
+    @Test("each runtime is deleted by its own identifier, never all or unavailable")
+    func deleteCommands() throws {
+        let item = try #require(SimulatorRuntimes.items(runtimesJSON: Self.runtimes, devicesJSON: Self.devices)?.first { $0.id == "B" })
+        #expect(SimulatorRuntimes.deleteCommand(for: item).display == "xcrun simctl runtime delete B")
+    }
+
+    @Test("the scanner measures runtimes by asking simctl")
+    func measuredByProbe() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        try home.folder("Library/Developer/CoreSimulator")
+        let items = SimulatorRuntimes.items(runtimesJSON: Self.runtimes, devicesJSON: Self.devices)
+        let scanner = DevDataScanner(home: home.url, environment: [:], simulatorProbe: { items })
+        let runtimes = try #require(try await scanner.scan().first { $0.id == "simulator-runtimes" })
+        #expect(runtimes.keepInUseBytes == 8485014416)
+        #expect(runtimes.freeableBytes == 8494282293 + 8485014416 + 7000000000)
+        #expect(runtimes.items(for: .everything)?.count == 3)
+    }
+
+    @Test("a command's freed figure counts only when it succeeded")
+    func perCommand() async throws {
+        let cleaner = DevDataCleaner(guardian: InUseGuard(source: FixedProcesses(list: [])), run: { command, _ in
+            ToolCommandResult(exitStatus: command.arguments.last == "A" ? 0 : 1, output: "", timedOut: false)
+        })
+        let outcome = try await cleaner.run([ToolCommand("xcrun", ["simctl", "runtime", "delete", "A"]), ToolCommand("xcrun", ["simctl", "runtime", "delete", "B"])],
+                                            guardNames: [], guardPaths: [], freed: .perCommand([5, 7]))
+        #expect(outcome.freedBytes == 5)
+    }
+}
+
+@Suite("Docker automatic prune estimate")
+struct DockerDanglingTests {
+    @Test("only untagged unused images count toward what an automatic prune frees")
+    func dangling() throws {
+        let inventory = try #require(DockerInventory.parse(DockerInventoryTests.sample))
+        let usage = DockerUsage(inventory: inventory)
+        #expect(usage.danglingImagesReclaimable == 1_190_000_000)
+    }
+
+    @Test("Docker's keep-in-use figure is dangling images plus build cache")
+    func keepInUse() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        try home.folder("Library/Group Containers/HUAQ24HBR6.dev.orbstack")
+        let usage = DockerUsage(imagesReclaimable: 10_000_000_000, buildCacheReclaimable: 1_000_000, containersReclaimable: 0,
+                                volumesReclaimable: 0, danglingImagesReclaimable: 100_000_000)
+        let orb = try #require(try await DevDataScanner(home: home.url, environment: [:], dockerProbe: { usage }).scan().first { $0.id == "orbstack" })
+        #expect(orb.freeableBytes == 10_001_000_000)
+        #expect(orb.keepInUseBytes == 101_000_000)
     }
 }

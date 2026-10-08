@@ -210,6 +210,48 @@ public final class SQLiteStore: @unchecked Sendable {
         return ScanCacheRecord(root: URL(fileURLWithPath: rootPath), version: version, savedAt: savedAt, payload: payload)
     }
 
+    // MARK: - Developer Data sizes
+
+    /// Records each target's size at `measuredAt`, and forgets sizes older than `keeping`.
+    public func saveDevDataSizes(_ sizes: [String: UInt64], at measuredAt: Date, keeping: TimeInterval = 30 * 86_400) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.saveDevDataSizes")
+        try inTransaction {
+            var statement: OpaquePointer?
+            try prepare("INSERT OR REPLACE INTO devdata_sizes (target_id, measured_at, bytes) VALUES (?, ?, ?)", statement: &statement)
+            defer { sqlite3_finalize(statement) }
+            for (id, bytes) in sizes {
+                sqlite3_reset(statement)
+                bind(text: id, at: 1, statement: statement)
+                sqlite3_bind_double(statement, 2, measuredAt.timeIntervalSince1970)
+                sqlite3_bind_int64(statement, 3, Int64(clamping: bytes))
+                guard sqlite3_step(statement) == SQLITE_DONE else { throw statementError() }
+            }
+            var prune: OpaquePointer?
+            try prepare("DELETE FROM devdata_sizes WHERE measured_at < ?", statement: &prune)
+            defer { sqlite3_finalize(prune) }
+            sqlite3_bind_double(prune, 1, measuredAt.timeIntervalSince1970 - keeping)
+            guard sqlite3_step(prune) == SQLITE_DONE else { throw statementError() }
+        }
+    }
+
+    /// Sizes recorded since `date`, oldest first.
+    public func devDataSizes(since date: Date) throws -> [DevDataSizeRecord] {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.devDataSizes")
+        var statement: OpaquePointer?
+        try prepare("SELECT target_id, measured_at, bytes FROM devdata_sizes WHERE measured_at >= ? ORDER BY measured_at", statement: &statement)
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_double(statement, 1, date.timeIntervalSince1970)
+        var values: [DevDataSizeRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            values.append(DevDataSizeRecord(
+                targetID: string(column: 0, statement: statement),
+                measuredAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)),
+                bytes: UInt64(max(0, sqlite3_column_int64(statement, 2)))
+            ))
+        }
+        return values
+    }
+
     public func save(scan: ScanSnapshot) throws {
         ThreadDiagnostics.assertOffMain("SQLiteStore.save")
         let sql = """
@@ -472,6 +514,7 @@ public final class SQLiteStore: @unchecked Sendable {
             if version < 2 { try migrateToV2() }
             if version < 3 { try migrateToV3() }
             if version < 4 { try migrateToV4() }
+            if version < 5 { try migrateToV5() }
         }
     }
 
@@ -563,6 +606,19 @@ public final class SQLiteStore: @unchecked Sendable {
     private func migrateToV4() throws {
         try execute("ALTER TABLE cleanup_receipts ADD COLUMN command TEXT;")
         try setSchemaVersion(4)
+    }
+
+    /// V5: Developer Data sizes per scan, so BranchSpace can say what grew.
+    private func migrateToV5() throws {
+        try execute("""
+        CREATE TABLE IF NOT EXISTS devdata_sizes (
+            target_id TEXT NOT NULL,
+            measured_at REAL NOT NULL,
+            bytes INTEGER NOT NULL,
+            PRIMARY KEY (target_id, measured_at)
+        );
+        """)
+        try setSchemaVersion(5)
     }
 
     private func migrateToV3() throws {
