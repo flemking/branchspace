@@ -75,6 +75,12 @@ glass to controls that float over content (the toolbar scan control, the cleanup
 Overview hero and metric tiles sit on accent-tinted glass cards that tilt a few degrees toward the pointer with a gliding
 highlight (`bsGlassPanel`, `bsTilt`; no tilt under Reduce Motion). Tables, the inspector, forms and sheets stay opaque.
 
+**The hero screens are the exception.** Smart Scan, Space Lens and the welcome screen are full-bleed and few-worded,
+in the spirit of CleanMyMac: a soft accent mesh behind everything (`HeroBackdrop`), one big emblem (`HeroEmblem`, with a
+spinning arc while busy and a filling ring when progress is known), a large rounded headline, and one big round button
+(`BigRoundButton`). No window title, no project scan control in the toolbar. Results are glass tiles you click to check.
+Space Lens shows its folder as a glass list beside a bubble map (`BubbleLayout`). Everything else stays native and calm.
+
 ## Colors
 
 - **One accent.** Brand purple, applied once with `.tint` at the window root. It marks primary actions, the
@@ -83,7 +89,8 @@ highlight (`bsGlassPanel`, `bsTilt`; no tilt under Reduce Motion). Tables, the i
   Active teal `bolt.fill`, Recent blue `clock`, Dormant accent `moon.zzz.fill`, Protected secondary label `lock.shield`,
   In use orange `lock.fill`, Hibernated cyan `moon.zzz`.
 - Every color resolves for light, dark and both Increase Contrast appearances. Text uses system label colors.
-- Backgrounds are the system window and content backgrounds. No tinted canvases, no radial glows.
+- Backgrounds are the system window and content backgrounds — except the hero screens' accent mesh. No other tinted
+  canvases or radial glows.
 
 ## Typography
 

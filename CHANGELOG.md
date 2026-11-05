@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Smart Scan.** The new home screen. One round Scan button looks at your projects, developer caches, Docker and BranchSpace's items in the Trash all at once, then shows what it found as four tiles — Project junk, Developer caches, Docker, Trash. Check what you want, press Clean. Caches and Docker clean straight away; project folders still go through the usual review. It replaces Overview.
+- **Space Lens.** A bubble map of any folder — Home by default — sized by what each item takes up. Click a bubble to open it, check what can go and move it to the Trash, with Undo right after. Source code, Git history, standard macOS folders and other apps' data are locked, and inside a project only build folders can go. Free.
+- **Xcode DerivedData can be cleaned.** So can npx packages, the Cargo registry, Gradle caches and VS Code and Cursor caches: they go to the Trash with a receipt and Put Back, never while Xcode or the tool is running.
+- **One-button start.** The first launch no longer asks for folders: BranchSpace finds where your projects live (`~/Developer`, `~/Projects`, `~/Code`…) and runs the first Smart Scan. Choosing folders yourself is still one click away.
+- **It checks for you.** A quiet Smart Scan runs when BranchSpace opens and once a day while it's running; the sidebar shows what's waiting, and a notification tells you when more than 5 GB has piled up (at most every three days). Turn it off in Settings → General.
+- **Clearer names.** Worktrees is now Projects and Activity is now History.
+
 ## 1.1.1
 
 - **Fixed:** the PRO badge next to Run… in Developer Data was cut off. It now sits beside the button.
