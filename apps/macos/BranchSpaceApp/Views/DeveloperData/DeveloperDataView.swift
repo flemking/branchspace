@@ -263,6 +263,7 @@ private struct DevDataLevelRow: View {
 }
 
 private struct DevDataInspector: View {
+    @Environment(AppModel.self) private var model
     let measurement: DevDataMeasurement
 
     var body: some View {
@@ -325,9 +326,21 @@ private struct DevDataInspector: View {
                 }
             case .trash:
                 Section("How to clean") {
-                    Text("Coming to BranchSpace Pro: move what isn't needed to the Trash from here, with Put Back.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if DevDataTrashing.isSafe(target) {
+                        HStack {
+                            Text("Everything in it rebuilds by itself. It goes to the Trash, with Put Back.")
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            if !model.isPro { ProBadge() }
+                            Button("Move to Trash") { model.trashDeveloperData(measurement) }
+                                .disabled(measurement.freeableBytes == 0 || model.developerData.isScanning)
+                        }
+                    } else {
+                        Text("It may hold things you still want, so BranchSpace leaves the choice to you: reveal it below and remove what you don't need.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             case .informational:
                 Section("Why BranchSpace doesn't clean it") {

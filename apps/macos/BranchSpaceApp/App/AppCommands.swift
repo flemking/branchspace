@@ -23,6 +23,12 @@ struct BranchSpaceCommands: Commands {
             Button("Add Folder…") { model.chooseAdditionalLocations() }
                 .keyboardShortcut("o", modifiers: .command)
             Divider()
+            Button("Smart Scan") {
+                model.selection = .smartScan
+                model.runSmartScan()
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(!model.hasOnboarded || model.smartScan.phase == .scanning || model.smartScan.phase == .cleaning)
             Button("Scan Projects") { model.scan() }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(model.root == nil || model.isScanning)
@@ -33,7 +39,7 @@ struct BranchSpaceCommands: Commands {
 
         CommandGroup(after: .textEditing) {
             Button("Find…") {
-                if model.selection == .overview { model.selection = .worktrees }
+                if model.selection.isHeroScreen { model.selection = .worktrees }
                 model.searchFocusRequest &+= 1
             }
             .keyboardShortcut("f", modifiers: .command)
@@ -50,7 +56,7 @@ struct BranchSpaceCommands: Commands {
                 model.isInspectorPresented.toggle()
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
-            .disabled(model.selection == .overview)
+            .disabled(model.selection.isHeroScreen)
             Button(model.worktreeGrouping == .repository ? "Stop Grouping by Repository" : "Group by Repository") {
                 model.worktreeGrouping = model.worktreeGrouping == .repository ? .none : .repository
             }

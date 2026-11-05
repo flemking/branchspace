@@ -73,11 +73,13 @@ struct MenuBarContent: View {
                 }
                 if showsCompanion {
                     Button {
-                        model.scan()
+                        model.selection = .smartScan
+                        model.runSmartScan()
+                        openMainWindow()
                     } label: {
-                        Text(model.isScanning ? "Scanning…" : "Scan Now").frame(maxWidth: .infinity)
+                        Text(model.smartScan.phase == .scanning ? "Scanning…" : "Smart Scan").frame(maxWidth: .infinity)
                     }
-                    .disabled(model.root == nil || model.isScanning)
+                    .disabled(!model.hasOnboarded || model.smartScan.phase == .scanning || model.smartScan.phase == .cleaning)
                 }
             }
             .controlSize(.large)

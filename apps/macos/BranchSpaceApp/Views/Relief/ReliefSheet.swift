@@ -258,7 +258,7 @@ private struct SuggestionRow: View {
         case .openTarget(let id):
             Button("Show") { model.openDeveloperData(target: id) }
                 .controlSize(.small)
-        case .prune, .dockerBuildCache, .dockerImages, .emptyTrash, .restart:
+        case .prune, .trashTarget, .dockerBuildCache, .dockerImages, .emptyTrash, .restart:
             EmptyView()
         }
     }

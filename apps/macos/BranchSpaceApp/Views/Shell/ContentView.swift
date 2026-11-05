@@ -1,7 +1,7 @@
 import SwiftUI
 import ProServices
 
-/// The main window: first-run onboarding until a folder is chosen, then the split-view shell.
+/// The main window: the welcome screen on first run, then the split-view shell.
 ///
 /// This view and the shell read only values that change at boundaries — the root, the selection, the cleanup sheet,
 /// the alert — never the scan's streaming state, so nothing here re-renders while a scan runs.
@@ -10,7 +10,7 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if model.root == nil {
+            if !model.hasOnboarded {
                 OnboardingView()
             } else {
                 AppShell()
@@ -60,10 +60,13 @@ private struct AppShell: View {
                     .accessibilityIdentifier("toolbar-free-space")
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                ScanToolbarControl()
+            // Smart Scan and Space Lens have their own big Scan button; the project scan control would only confuse.
+            if !model.selection.isHeroScreen {
+                ToolbarItem(placement: .primaryAction) {
+                    ScanToolbarControl()
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
-            .sharedBackgroundVisibility(.hidden)
         }
         // The review lives here, not in one section, so a prepared review appears whatever section is visible.
         // The setter closes only the sheet this render presented: a late nil written back after a programmatic
@@ -94,8 +97,9 @@ private struct DetailRouter: View {
     var body: some View {
         TimelineView(.everyMinute) { _ in
             content
-                .navigationTitle(model.selection.title)
-                .navigationSubtitle(subtitle)
+                // The hero screens carry their own big title.
+                .navigationTitle(model.selection.isHeroScreen ? "" : model.selection.title)
+                .navigationSubtitle(model.selection.isHeroScreen ? "" : subtitle)
         }
         .overlay(alignment: .bottom) {
             ToastOverlay()
@@ -108,7 +112,8 @@ private struct DetailRouter: View {
     @ViewBuilder
     private var content: some View {
         switch model.selection {
-        case .overview: OverviewView()
+        case .smartScan: SmartScanView()
+        case .spaceLens: SpaceLensView()
         case .worktrees: WorktreesView()
         case .activity: ActivityView()
         case .developerData: DeveloperDataView()

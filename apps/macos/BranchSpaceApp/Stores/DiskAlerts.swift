@@ -12,6 +12,8 @@ struct DiskAlert: Equatable {
     let body: String
     /// The disk warnings offer "Free Space…" and "Snooze"; a plain report doesn't.
     let offersActions: Bool
+    /// A Smart Scan reminder: clicking it opens the Smart Scan results.
+    var opensSmartScan = false
 }
 
 /// Where notifications go. The real one is the system's; tests use a recorder.
@@ -76,6 +78,32 @@ final class DiskAlerts {
         await notifier.post(Self.autoPruneAlert(freedBytes: freedBytes, names: names, remainingLevel: remainingLevel, availableBytes: availableBytes))
     }
 
+    /// Posts a reminder (junk piled up) only if notifications are already allowed: a reminder never asks.
+    func postReminder(_ alert: DiskAlert) async -> Bool {
+        await refreshAuthorization()
+        guard authorization == .authorized || authorization == .provisional else { return false }
+        await notifier.post(alert)
+        return true
+    }
+
+    /// Asks for notification permission if it was never asked: after the first Smart Clean, when a reminder is
+    /// something the user can see the point of.
+    func requestPermissionIfUndetermined() async {
+        await refreshAuthorization()
+        guard authorization == .notDetermined else { return }
+        _ = await notifier.requestAuthorization()
+        await refreshAuthorization()
+    }
+
+    static func junkReminder(bytes: UInt64) -> DiskAlert {
+        DiskAlert(
+            title: "\(branchSpaceFormatBytes(bytes)) of developer junk piled up",
+            body: "Build folders, caches and Docker leftovers. Clean them in one click.",
+            offersActions: false,
+            opensSmartScan: true
+        )
+    }
+
     // MARK: - Words
 
     static func alert(for reading: DiskWatcher.Reading, growth: String?) -> DiskAlert {
@@ -120,10 +148,13 @@ final class SystemNotifier: NSObject, DiskNotifying, UNUserNotificationCenterDel
     enum Action: String {
         case freeSpace = "branchspace.free"
         case snooze = "branchspace.snooze"
+        /// A Smart Scan reminder was clicked.
+        case openSmartScan = "branchspace.smartscan"
     }
 
     static let warningCategory = "branchspace.disk-warning"
     static let reportCategory = "branchspace.disk-report"
+    nonisolated static let reminderCategory = "branchspace.junk-reminder"
 
     var onAction: ((Action?) -> Void)?
     private let center: UNUserNotificationCenter
@@ -136,7 +167,8 @@ final class SystemNotifier: NSObject, DiskNotifying, UNUserNotificationCenterDel
         let snooze = UNNotificationAction(identifier: Action.snooze.rawValue, title: "Snooze 2 h", options: [])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.warningCategory, actions: [free, snooze], intentIdentifiers: []),
-            UNNotificationCategory(identifier: Self.reportCategory, actions: [], intentIdentifiers: [])
+            UNNotificationCategory(identifier: Self.reportCategory, actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.reminderCategory, actions: [], intentIdentifiers: [])
         ])
     }
 
@@ -152,9 +184,9 @@ final class SystemNotifier: NSObject, DiskNotifying, UNUserNotificationCenterDel
         let content = UNMutableNotificationContent()
         content.title = alert.title
         content.body = alert.body
-        content.categoryIdentifier = alert.offersActions ? Self.warningCategory : Self.reportCategory
+        content.categoryIdentifier = alert.opensSmartScan ? Self.reminderCategory : (alert.offersActions ? Self.warningCategory : Self.reportCategory)
         content.interruptionLevel = alert.offersActions ? .timeSensitive : .active
-        content.threadIdentifier = "branchspace.disk"
+        content.threadIdentifier = alert.opensSmartScan ? "branchspace.junk" : "branchspace.disk"
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
@@ -168,7 +200,8 @@ final class SystemNotifier: NSObject, DiskNotifying, UNUserNotificationCenterDel
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        let action = Action(rawValue: response.actionIdentifier)
+        let isReminder = response.notification.request.content.categoryIdentifier == Self.reminderCategory
+        let action = isReminder ? Action.openSmartScan : Action(rawValue: response.actionIdentifier)
         await MainActor.run { onAction?(action) }
     }
 }

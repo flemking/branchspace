@@ -20,9 +20,9 @@ import ScannerCore
 final class AppModel {
     /// The sidebar's selection, stored as the optional `List(selection:)` expects so the sidebar binds to it directly.
     /// Deselecting isn't a state the app understands, so reads fall back to Overview.
-    var sidebarSelection: NavigationItem? = .overview
+    var sidebarSelection: NavigationItem? = .smartScan
     var selection: NavigationItem {
-        get { sidebarSelection ?? .overview }
+        get { sidebarSelection ?? .smartScan }
         set { sidebarSelection = newValue }
     }
     /// The worktrees selected in the Worktrees table, by project id.
@@ -65,6 +65,15 @@ final class AppModel {
     private var isPreparingOneClickReview = false
     /// The review a one-click Clean Up produced; running it uses up the free one-click.
     private var oneClickReviewID: String?
+    /// Whether the welcome screen has been passed. Installs that already have a folder count as onboarded.
+    private(set) var hasOnboarded = UserDefaults.standard.bool(forKey: AppModel.onboardedKey)
+    static let onboardedKey = "BranchSpace.hasOnboarded"
+    /// True while the welcome screen looks for project folders.
+    var isFindingProjects = false
+    /// Smart Scan: everything worth cleaning, found and cleaned in one go.
+    let smartScan = SmartScanState()
+    /// Space Lens: the bubble map of a folder.
+    let spaceLens = SpaceLensController()
 
     /// A review on screen. `id` is the review's, so switching the sheet from the review to its results keeps it open.
     struct CleanupSheet: Identifiable {
@@ -120,6 +129,10 @@ final class AppModel {
         settings = AppSettings()
         license = LicenseStore()
         presenter = WorkspacePresenter(scanner: scanner)
+        if scanner.root != nil { hasOnboarded = true }
+        #if DEBUG
+        if ScanDebugOptions.forcesOnboarding { hasOnboarded = false }
+        #endif
         applyEdition()
         #if DEBUG
         paywall = ScanDebugOptions.paywall
@@ -396,6 +409,7 @@ final class AppModel {
             if !cleanup.isExecuting {
                 cleanupSheet = nil
                 cleanup.currentReview = nil
+                smartProjectReviewEnded(movedBytes: 0, finished: true)
             }
             return
         }
@@ -415,6 +429,7 @@ final class AppModel {
         }
 
         let results = CleanupResults(outcome: outcome)
+        smartProjectReviewEnded(movedBytes: results.movedBytes, finished: !results.needsAttention)
         if results.needsAttention {
             cleanupSheet?.results = results
             statusMessage = "Cleanup finished with items needing attention."
@@ -440,6 +455,7 @@ final class AppModel {
         )
         guard closing.closesSheet, let sheet = cleanupSheet else { return }
         cleanupSheet = nil
+        smartProjectReviewEnded(movedBytes: 0, finished: true)
         if closing.clearsReview {
             cleanup.currentReview = nil
         }
@@ -579,6 +595,24 @@ final class AppModel {
         }
     }
 
+    /// Moves a fully rebuildable Developer Data target (Xcode DerivedData) to the Trash, with a receipt and Put Back (Pro).
+    func trashDeveloperData(_ measurement: DevDataMeasurement) {
+        guard requirePro(.devData) else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await DevDataTrashing.run(measurement, history: self.history)
+            self.developerData.remeasure(measurement.id)
+            await self.history.reloadReceipts()
+            await self.refreshDiskState()
+            switch result {
+            case .freed(let bytes):
+                self.toast = CleanupToast.message("Moved \(branchSpaceFormatBytes(bytes)) of \(measurement.target.name) to the Trash.")
+            case .skipped(let reason), .failed(let reason):
+                self.toast = CleanupToast.message("\(measurement.target.name) wasn't moved: \(reason)")
+            }
+        }
+    }
+
     /// Opens the Trash in Finder, where it can be emptied.
     func openTrash() {
         workspace.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash", isDirectory: true))
@@ -604,6 +638,59 @@ final class AppModel {
                 self.errorMessage = failure
             }
         }
+    }
+
+    // MARK: - Smart Scan's project review
+
+    /// Smart Clean's last step: one review of every idle project's rebuildable folders, like a one-click Clean Up
+    /// (the free one-click counts once it moves something). The review is the confirmation.
+    func smartCleanProjects(_ projects: [ProjectRecord]) {
+        guard !projects.isEmpty, !cleanup.isExecuting, !cleanup.isBuildingCleanupReview else {
+            smartProjectReviewEnded(movedBytes: 0, finished: true)
+            return
+        }
+        isPreparingOneClickReview = true
+        cleanup.buildPlans(for: projects, mode: .trash)
+    }
+
+    /// The projects review closed, ran or couldn't be prepared: the Smart Clean run counts what moved and, once nothing
+    /// is left on screen, finishes.
+    func smartProjectReviewEnded(movedBytes: UInt64, finished: Bool) {
+        guard smartScan.isAwaitingProjectReview else { return }
+        if movedBytes > 0 {
+            smartScan.update("projects", .done(movedBytes))
+        }
+        guard finished else { return }
+        if let step = smartScan.steps.first(where: { $0.id == "projects" }), step.status == .running {
+            smartScan.update("projects", .skipped("Nothing moved"))
+        }
+        finishSmartClean()
+    }
+
+    // MARK: - Welcome
+
+    /// The welcome screen's one button: find the project folders by itself, then run the first Smart Scan. With none
+    /// found, Smart Scan still checks caches and Docker; folders can be added later.
+    func startFromWelcome() {
+        guard !hasOnboarded, !isFindingProjects else { return }
+        isFindingProjects = true
+        Task { @MainActor [weak self] in
+            let found = await Task.detached(priority: .userInitiated) { ProjectFolderFinder.find() }.value
+            guard let self else { return }
+            self.isFindingProjects = false
+            self.completeOnboarding()
+            if self.root == nil, !found.isEmpty {
+                self.addLocations(found)
+            }
+            self.runSmartScan()
+        }
+    }
+
+    func completeOnboarding() {
+        guard !hasOnboarded else { return }
+        hasOnboarded = true
+        UserDefaults.standard.set(true, forKey: Self.onboardedKey)
+        selection = .smartScan
     }
 
     // MARK: - Controller events
@@ -636,9 +723,13 @@ final class AppModel {
         case .rootAccessNotSaved:
             errorMessage = "BranchSpace could not save access to this folder. Choose it again from the folder picker and try once more."
         case .rootSelected:
-            selection = .overview
             worktreeSelection = []
             activitySelection = nil
+            // Folders chosen from the welcome screen: that's the start, so run the first Smart Scan.
+            if !hasOnboarded {
+                completeOnboarding()
+                Task { @MainActor [weak self] in self?.runSmartScan() }
+            }
         case .blockedByCleanup:
             statusMessage = "Finish the current cleanup before scanning again."
         case .started(let root):
@@ -723,6 +814,7 @@ final class AppModel {
                     errorMessage = result.blockedProjects.map(\.message).joined(separator: " ")
                 }
                 statusMessage = "No cleanup review could be prepared."
+                smartProjectReviewEnded(movedBytes: 0, finished: true)
                 return
             }
 
@@ -831,6 +923,7 @@ extension AppModel {
             notifier.onAction = { [weak self] action in
                 switch action {
                 case .snooze: self?.diskAlerts?.snooze()
+                case .openSmartScan: self?.openSmartScan()
                 case .freeSpace, nil: self?.openRelief()
                 }
             }
@@ -838,6 +931,18 @@ extension AppModel {
         }
         diskWatcher.onReading = { [weak self] reading in self?.diskReading(reading) }
         if settings.watchesDisk { diskWatcher.start() }
+        startSmartScanSchedule()
+    }
+
+    /// Posts a Smart Scan reminder if notifications are allowed. Returns whether it was posted.
+    func postJunkReminder(bytes: UInt64) async -> Bool {
+        guard let alerts = diskAlerts else { return false }
+        return await alerts.postReminder(DiskAlerts.junkReminder(bytes: bytes))
+    }
+
+    /// Asks for notification permission once, after the first Smart Clean.
+    func requestReminderPermission() async {
+        await diskAlerts?.requestPermissionIfUndetermined()
     }
 
     /// Applies the thresholds and the on/off switch from Settings.
@@ -936,12 +1041,22 @@ extension AppModel {
         developerData.selection = id
     }
 
-    private func reliefStep(for suggestion: ReliefSuggestion) -> ReliefStep? {
+    func reliefStep(for suggestion: ReliefSuggestion) -> ReliefStep? {
         switch suggestion.kind {
         case .prune(let id):
             guard let measurement = developerData.measurements.first(where: { $0.id == id }),
                   let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
             return cleaningStep(plan, id: suggestion.id)
+        case .trashTarget(let id):
+            guard let measurement = developerData.measurements.first(where: { $0.id == id }) else { return nil }
+            return ReliefStep(id: suggestion.id, title: measurement.target.name) { [weak self] in
+                guard let self else { return .failed("BranchSpace was closed.") }
+                let result = await DevDataTrashing.run(measurement, history: self.history)
+                self.developerData.remeasure(id)
+                await self.history.reloadReceipts()
+                await self.refreshDiskState()
+                return result
+            }
         case .dockerBuildCache:
             return cleaningStep(.dockerBuildCache(everything: false, estimatedBytes: suggestion.bytes), id: suggestion.id)
         case .dockerImages:

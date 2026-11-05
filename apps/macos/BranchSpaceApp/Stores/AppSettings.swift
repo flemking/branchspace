@@ -72,6 +72,7 @@ final class AppSettings {
     private static let lowThresholdKey = "BranchSpace.lowThresholdGB"
     private static let criticalThresholdKey = "BranchSpace.criticalThresholdGB"
     private static let pinsFreeSpaceKey = "BranchSpace.pinsFreeSpaceInMenuBar"
+    private static let remindsAboutJunkKey = "BranchSpace.remindsAboutJunk"
 
     static let defaultLowThresholdGB = 20.0
     static let defaultCriticalThresholdGB = 8.0
@@ -150,6 +151,15 @@ final class AppSettings {
         }
     }
 
+    /// Whether BranchSpace checks for build junk and caches in the background and sends a reminder when a lot has piled
+    /// up. On by default; the reminder never asks for notification permission by itself.
+    var remindsAboutJunk: Bool {
+        didSet {
+            guard remindsAboutJunk != oldValue else { return }
+            defaults.set(remindsAboutJunk, forKey: Self.remindsAboutJunkKey)
+        }
+    }
+
     /// Called when a proactive-mode setting changes, so the disk watch can apply it.
     @ObservationIgnored var onProactiveChange: (() -> Void)?
 
@@ -192,6 +202,7 @@ final class AppSettings {
         lowThresholdGB = max(low, critical)
         criticalThresholdGB = min(low, critical)
         pinsFreeSpaceInMenuBar = defaults.bool(forKey: Self.pinsFreeSpaceKey)
+        remindsAboutJunk = defaults.object(forKey: Self.remindsAboutJunkKey) as? Bool ?? true
         terminalBundleID = defaults.string(forKey: Self.terminalBundleIDKey) ?? Self.defaultTerminalBundleID
         scanOnLaunch = defaults.object(forKey: Self.scanOnLaunchKey) as? Bool ?? true
         showsMenuBarExtra = defaults.bool(forKey: Self.showsMenuBarExtraKey)

@@ -8,6 +8,8 @@ struct ReliefSuggestion: Identifiable, Equatable {
     enum Kind: Equatable {
         /// A tool's own prune of a cache (`uv cache prune`).
         case prune(targetID: String)
+        /// A fully rebuildable cache (Xcode DerivedData) moved to the Trash, with Put Back.
+        case trashTarget(targetID: String)
         case dockerBuildCache
         case dockerImages(count: Int)
         /// Rebuildable folders of these worktrees, reviewed before anything moves to the Trash.
@@ -35,7 +37,7 @@ struct ReliefSuggestion: Identifiable, Equatable {
     /// Whether "Free N GB" runs it (folders are reviewed on their own; the rest is information).
     var runsInBatch: Bool {
         switch kind {
-        case .prune, .dockerBuildCache, .dockerImages, .emptyTrash: true
+        case .prune, .trashTarget, .dockerBuildCache, .dockerImages, .emptyTrash: true
         case .folders, .restart, .openTarget: false
         }
     }
@@ -75,6 +77,16 @@ enum ReliefPlanner {
                 id: "prune-\(measurement.target.id)", kind: .prune(targetID: measurement.target.id),
                 title: "Prune the \(measurement.target.name)", detail: measurement.target.whySafe,
                 bytes: measurement.freeableBytes, isUpperBound: true, isPermanent: true, caution: nil
+            ))
+        }
+
+        // Caches that rebuild themselves entirely (Xcode DerivedData): to the Trash, with Put Back.
+        for measurement in inputs.measurements
+        where DevDataTrashing.isSafe(measurement.target) && measurement.freeableBytes >= minimumBytes {
+            actionable.append(ReliefSuggestion(
+                id: "trash-\(measurement.target.id)", kind: .trashTarget(targetID: measurement.target.id),
+                title: measurement.target.name, detail: measurement.target.whySafe,
+                bytes: measurement.freeableBytes, isUpperBound: false, isPermanent: false, caution: nil
             ))
         }
 
@@ -137,7 +149,7 @@ enum ReliefPlanner {
 
         // Worth a look, but BranchSpace won't do them by itself.
         let manual = inputs.measurements
-            .filter { !$0.target.automatable && $0.target.cleaning != .informational && $0.freeableBytes >= 1_000_000_000 }
+            .filter { !$0.target.automatable && !DevDataTrashing.isSafe($0.target) && $0.target.cleaning != .informational && $0.freeableBytes >= 1_000_000_000 }
             .sorted { $0.freeableBytes > $1.freeableBytes }
             .prefix(3)
         for measurement in manual {

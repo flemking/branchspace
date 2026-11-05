@@ -114,7 +114,9 @@ private struct GeneralSettingsTab: View {
             }
 
             Section("Scanning") {
-                Toggle("Scan on launch", isOn: $settings.scanOnLaunch)
+                Toggle("Smart Scan in the background when BranchSpace opens", isOn: $settings.scanOnLaunch)
+                Toggle("Remind me when junk piles up", isOn: $settings.remindsAboutJunk)
+                    .help("A quiet check once a day. A notification when more than 5 GB can be cleaned, at most every 3 days.")
             }
             Section {
                 Toggle(isOn: $settings.showsMenuBarExtra) {

@@ -15,12 +15,17 @@ struct SidebarView: View {
         #endif
         @Bindable var model = model
         List(selection: $model.sidebarSelection) {
-            Section {
-                ForEach(NavigationItem.allCases, id: \.self) { item in
-                    Label(item.title, systemImage: item.systemImage)
-                        .badge(badge(for: item))
-                        .accessibilityIdentifier("sidebar-\(item.rawValue)")
-                        .tag(Optional(item))
+            ForEach(NavigationItem.sidebarGroups.indices, id: \.self) { index in
+                let group = NavigationItem.sidebarGroups[index]
+                Section {
+                    ForEach(group.items, id: \.self) { item in
+                        Label(item.title, systemImage: item.systemImage)
+                            .badge(badge(for: item))
+                            .accessibilityIdentifier("sidebar-\(item.rawValue)")
+                            .tag(Optional(item))
+                    }
+                } header: {
+                    if let title = group.title { Text(title) }
                 }
             }
 
@@ -74,12 +79,16 @@ struct SidebarView: View {
         }
     }
 
-    private func badge(for item: NavigationItem) -> Int {
+    private func badge(for item: NavigationItem) -> Text? {
+        func count(_ value: Int) -> Text? { value > 0 ? Text("\(value)") : nil }
         switch item {
-        case .overview: return 0
-        case .worktrees: return model.presenter.sidebarBadge
-        case .activity: return ReceiptPresentation.attentionCount(model.receipts)
-        case .developerData, .docker: return 0
+        case .smartScan:
+            // Set when a scan finishes, so a streaming scan never reloads the sidebar.
+            let bytes = model.smartScan.foundBytes
+            return bytes >= 500_000_000 && model.smartScan.phase != .cleaning ? Text(branchSpaceFormatBytes(bytes)) : nil
+        case .worktrees: return count(model.presenter.sidebarBadge)
+        case .activity: return count(ReceiptPresentation.attentionCount(model.receipts))
+        case .spaceLens, .developerData, .docker: return nil
         }
     }
 }
