@@ -13,6 +13,9 @@ import Foundation
 /// - `BRANCHSPACE_NO_CACHE=1`: skip the saved results on launch, so the first scan starts from empty (for recordings).
 /// - `BRANCHSPACE_WINDOW_SIZE=<w>x<h>`: size the main window once on launch, overriding state restoration, for
 ///   screenshots at a given size (the minimum is 920x600).
+/// - `BRANCHSPACE_SECTION=<NavigationItem raw value>`: open that section on launch (`smartScan`, `spaceLens`…).
+/// - `BRANCHSPACE_SMART_SCAN=1`: start a Smart Scan on launch, as if Scan was pressed.
+/// - `BRANCHSPACE_LENS=<path>`: start Space Lens on that folder on launch.
 enum ScanDebugOptions {
     private static let environment = ProcessInfo.processInfo.environment
     private static let qaSuiteName = "com.webxify.branchspace.qa"
@@ -27,6 +30,13 @@ enum ScanDebugOptions {
     static let forcesOnboarding = environment["BRANCHSPACE_FORCE_ONBOARDING"] == "1"
 
     static let skipsCache = environment["BRANCHSPACE_NO_CACHE"] == "1"
+
+    static let section = environment["BRANCHSPACE_SECTION"].flatMap(NavigationItem.init(rawValue:))
+
+    static let startsSmartScan = environment["BRANCHSPACE_SMART_SCAN"] == "1"
+
+    static let lensFolder: URL? = environment["BRANCHSPACE_LENS"]
+        .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
 
     static let paywall = environment["BRANCHSPACE_PAYWALL"].flatMap(ProGate.init(rawValue:))
 

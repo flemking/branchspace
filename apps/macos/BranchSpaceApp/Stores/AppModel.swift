@@ -136,6 +136,14 @@ final class AppModel {
         applyEdition()
         #if DEBUG
         paywall = ScanDebugOptions.paywall
+        if let section = ScanDebugOptions.section { selection = section }
+        if let folder = ScanDebugOptions.lensFolder { spaceLens.scan(folder) }
+        if ScanDebugOptions.startsSmartScan {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.runSmartScan()
+            }
+        }
         #endif
         scanner.onEvent = { [weak self] event in self?.handle(event) }
         scanner.canStartScan = { [weak self] in !(self?.cleanup.isExecuting ?? false) }
