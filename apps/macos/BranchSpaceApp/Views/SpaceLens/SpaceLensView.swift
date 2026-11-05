@@ -40,8 +40,7 @@ private struct LensStart: View {
                 .accessibilityIdentifier("space-lens-scan")
             Spacer().frame(height: BSSpacing.l)
         }
-        .padding(BSSpacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .heroScreen()
     }
 }
 
@@ -106,8 +105,7 @@ private struct LensScanning: View {
             BigRoundButton(title: "Stop", isProminent: false) { lens.cancel() }
             Spacer().frame(height: BSSpacing.l)
         }
-        .padding(BSSpacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .heroScreen()
     }
 }
 

@@ -46,11 +46,14 @@ struct HeroEmblem: View {
     var isBusy = false
     /// 0...1 when known; draws a filling ring instead of the spinning arc.
     var progress: Double?
-    var size: CGFloat = 220
+    /// Nil follows the hero screen's height (`heroEmblemSize`).
+    var size: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.heroEmblemSize) private var environmentSize
     @State private var isBreathing = false
 
     var body: some View {
+        let size = self.size ?? environmentSize
         ZStack {
             // Soft glow.
             Circle()
@@ -199,4 +202,35 @@ struct HeroTitle: View {
             }
         }
     }
+}
+
+
+extension EnvironmentValues {
+    /// How big a hero screen's emblem is: smaller in a short window, so the big button always fits.
+    @Entry var heroEmblemSize: CGFloat = 220
+}
+
+/// Lays out a hero screen: centered in the window when it fits, scrolling when the window is short, with the emblem
+/// sized to the height so the big button stays in view.
+struct HeroScreen<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                content()
+                    .padding(.horizontal, BSSpacing.xl)
+                    .padding(.vertical, BSSpacing.l)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.never)
+            .environment(\.heroEmblemSize, min(220, max(110, (proxy.size.height - 400) * 0.6)))
+        }
+    }
+}
+
+extension View {
+    /// Wraps a hero screen's column in `HeroScreen`.
+    func heroScreen() -> some View { HeroScreen { self } }
 }

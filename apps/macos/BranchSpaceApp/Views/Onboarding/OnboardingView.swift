@@ -34,7 +34,7 @@ struct OnboardingView: View {
                     .disabled(model.isFindingProjects)
                 Spacer().frame(height: BSSpacing.m)
             }
-            .padding(BSSpacing.xl)
+            .heroScreen()
             .opacity(hasAppeared || reduceMotion ? 1 : 0)
             .offset(y: hasAppeared || reduceMotion ? 0 : 14)
         }

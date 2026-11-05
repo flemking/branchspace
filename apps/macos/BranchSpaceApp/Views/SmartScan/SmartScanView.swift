@@ -40,8 +40,7 @@ private struct SmartScanStart: View {
                 .accessibilityIdentifier("smart-scan-start")
             Spacer().frame(height: BSSpacing.l)
         }
-        .padding(BSSpacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .heroScreen()
     }
 }
 
@@ -124,8 +123,7 @@ private struct SmartScanScanning: View {
             BigRoundButton(title: "Stop", isProminent: false) { model.cancelSmartScan() }
             Spacer().frame(height: BSSpacing.l)
         }
-        .padding(BSSpacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .heroScreen()
     }
 
     private var projectState: StepChip.State {
@@ -227,8 +225,7 @@ private struct SmartScanResults: View {
             }
             Spacer().frame(height: BSSpacing.s)
         }
-        .padding(BSSpacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .heroScreen()
         .bsAnimation(BSMotion.hero, value: total)
     }
 }
@@ -404,8 +401,7 @@ private struct SmartScanCleaning: View {
             .bsAnimation(BSMotion.snappy, value: state.steps)
             Spacer(minLength: BSSpacing.xl)
         }
-        .padding(BSSpacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .heroScreen()
     }
 }
 
@@ -480,7 +476,6 @@ private struct SmartScanDone: View {
             BigRoundButton(title: "Done") { model.smartScan.phase = .idle }
             Spacer().frame(height: BSSpacing.l)
         }
-        .padding(BSSpacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .heroScreen()
     }
 }
