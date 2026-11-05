@@ -24,10 +24,10 @@ jobs:
           sudo xcode-select -s "$XCODE"
           swift --version
       - name: Build app
-        run: swift build --product BranchSpaceApp 2>&1 | tee build.log | grep -E "error|warning:" | head -150
+        run: swift build --product BranchSpaceApp 2>&1 | tee build.log | { grep -E "error|warning:" || true; } | head -150
       - name: Test
         if: always()
-        run: swift test 2>&1 | tee test.log | grep -E "error|✘|failed|passed after|Test run" | head -150
+        run: swift test 2>&1 | tee test.log | { grep -E "error|✘|failed|passed after|Test run" || true; } | head -150
       - name: Fixture
         if: always()
         run: |
