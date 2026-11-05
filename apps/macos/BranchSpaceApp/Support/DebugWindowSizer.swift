@@ -11,6 +11,10 @@ struct DebugWindowSizer: NSViewRepresentable {
             guard let window = view.window else { return }
             window.setContentSize(size)
             window.center()
+            // A bare `swift build` binary doesn't come to the front on its own; screenshots need it active.
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
         }
         return view
     }

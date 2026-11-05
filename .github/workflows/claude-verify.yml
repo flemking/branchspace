@@ -24,9 +24,11 @@ jobs:
           sudo xcode-select -s "$XCODE"
           swift --version
       - name: Build app
+        shell: bash
         run: swift build --product BranchSpaceApp 2>&1 | tee build.log | { grep -E "error|warning:" || true; } | head -150
       - name: Test
         if: always()
+        shell: bash
         run: swift test 2>&1 | tee test.log | { grep -E "error|✘|failed|passed after|Test run" || true; } | head -150
       - name: Fixture
         if: always()
@@ -59,9 +61,10 @@ jobs:
         run: |
           BIN=$(swift build --show-bin-path)/BranchSpaceApp
           mkdir -p shots
+          APPEARANCE=light
           shoot() {
             local name=$1 wait=$2; shift 2
-            env BRANCHSPACE_WINDOW_SIZE=1360x860 BRANCHSPACE_EDITION=pro "$@" "$BIN" > "shots/$name.log" 2>&1 &
+            env BRANCHSPACE_WINDOW_SIZE=1000x680 BRANCHSPACE_EDITION=pro "$@" "$BIN" -BranchSpace.appearance "$APPEARANCE" > "shots/$name.log" 2>&1 &
             local pid=$!
             sleep "$wait"
             screencapture -x "shots/$name.png" || true
@@ -75,7 +78,7 @@ jobs:
           shoot 06-space-lens-start 6 BRANCHSPACE_ROOT=$HOME/fixture/Developer BRANCHSPACE_SECTION=spaceLens
           shoot 07-space-lens-map 45 BRANCHSPACE_ROOT=$HOME/fixture/Developer BRANCHSPACE_SECTION=spaceLens BRANCHSPACE_LENS=$GITHUB_WORKSPACE
           shoot 08-projects 25 BRANCHSPACE_ROOT=$HOME/fixture/Developer BRANCHSPACE_SECTION=worktrees
-          defaults write -g AppleInterfaceStyle Dark
+          APPEARANCE=dark
           shoot 09-smart-scan-results-dark 40 BRANCHSPACE_ROOT=$HOME/fixture/Developer BRANCHSPACE_NO_CACHE=1 BRANCHSPACE_SMART_SCAN=1
           shoot 10-space-lens-map-dark 45 BRANCHSPACE_ROOT=$HOME/fixture/Developer BRANCHSPACE_SECTION=spaceLens BRANCHSPACE_LENS=$GITHUB_WORKSPACE
           ls -la shots

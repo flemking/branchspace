@@ -247,6 +247,8 @@ enum SpaceLensSafety {
         if ["photoslibrary", "photolibrary", "musiclibrary", "tvlibrary"].contains(node.url.pathExtension.lowercased()) {
             return .blocked("Managed by its own app. Remove items from inside that app.")
         }
+        // Build folders and dependencies rebuild themselves, even when a package manager cloned Git repositories into them.
+        if node.kind == .rebuildable { return .allowed }
         if node.kind == .repository || node.containsRepository {
             return .blocked("Holds a Git repository. Clean its build folders from Projects instead.")
         }

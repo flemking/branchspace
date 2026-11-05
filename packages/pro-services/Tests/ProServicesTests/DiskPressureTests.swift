@@ -72,8 +72,11 @@ struct DiskPressureTests {
     func burnRateSlope() throws {
         let now = Date()
         // 6 GB lost over 30 minutes = 12 GB/h, starting from 12 GB free.
-        let samples = (0...6).map { step in
-            DiskSample(date: now.addingTimeInterval(Double(step - 6) * 300), availableBytes: UInt64(12 * Double(gigabyte) - Double(step) * Double(gigabyte)))
+        let gb = Double(gigabyte)
+        let samples = (0...6).map { (step: Int) -> DiskSample in
+            let offset = Double(step - 6) * 300
+            let available = 12 * gb - Double(step) * gb
+            return DiskSample(date: now.addingTimeInterval(offset), availableBytes: UInt64(available))
         }
         let rate = try #require(BurnRate(samples: samples, now: now))
         #expect(abs(rate.bytesPerHour - 12 * Double(gigabyte)) < 0.01 * Double(gigabyte))

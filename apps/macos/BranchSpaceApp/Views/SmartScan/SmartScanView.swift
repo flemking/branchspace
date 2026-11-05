@@ -190,8 +190,9 @@ private struct SmartScanResults: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                 }
+                let columns = min(groups.count + (model.root == nil ? 1 : 0), 4)
                 GlassEffectContainer(spacing: BSSpacing.l) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: BSSpacing.l)], spacing: BSSpacing.l) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 170, maximum: 240), spacing: BSSpacing.l), count: max(columns, 1)), spacing: BSSpacing.l) {
                         ForEach(groups) { group in
                             GroupTile(group: group)
                         }
@@ -200,7 +201,7 @@ private struct SmartScanResults: View {
                         }
                     }
                 }
-                .frame(maxWidth: 1100)
+                .frame(maxWidth: CGFloat(max(columns, 1)) * 256)
             }
             if groups.isEmpty, model.root == nil {
                 AddProjectsTile().frame(width: 240)
