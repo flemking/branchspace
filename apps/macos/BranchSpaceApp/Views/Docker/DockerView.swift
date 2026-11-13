@@ -1,8 +1,8 @@
 import SwiftUI
 import DeveloperData
 
-/// Docker at a glance: what it holds, what could come back, and the safe way to get it back. Only unused images and
-/// build cache can be removed; containers and volumes are shown, never touched.
+/// Docker at a glance: what it uses split three ways, the build cache over time, and three lanes — Safe to remove
+/// (ticked for you), Check first (volumes, never ticked, never removed here) and Keeps running (never touched).
 struct DockerView: View {
     @Environment(AppModel.self) private var model
 
@@ -10,10 +10,11 @@ struct DockerView: View {
         let docker = model.docker
         Group {
             if let inventory = docker.inventory {
-                // The window sizes the detail column from its content's ideal height; a geometry reader at the root
-                // takes the space the window has instead, as the Worktrees table does.
-                GeometryReader { proxy in
-                    content(inventory).frame(width: proxy.size.width, height: proxy.size.height)
+                if inventory.images.isEmpty && inventory.containers.isEmpty && inventory.volumes.isEmpty && inventory.buildCache.totalBytes == 0 {
+                    BSEmptyState(title: "Docker is empty", systemImage: "shippingbox",
+                                 detail: "No images, containers, volumes or build cache yet.")
+                } else {
+                    content(DockerLanes(inventory))
                 }
             } else if docker.isAvailable == false {
                 BSEmptyState(
@@ -38,249 +39,229 @@ struct DockerView: View {
         .task { docker.refreshIfStale() }
     }
 
-    @ViewBuilder
-    private func content(_ inventory: DockerInventory) -> some View {
-        @Bindable var docker = model.docker
-        VStack(spacing: 0) {
-            // The metric strip stretches its tiles to the tallest; fixed to its natural height it can't take the table's.
-            DockerHero(inventory: inventory)
+    private func content(_ lanes: DockerLanes) -> some View {
+        let docker = model.docker
+        let selected = lanes.selected(excluding: docker.deselected)
+        let bytes = selected.reduce(0) { $0 + $1.bytes }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top, spacing: 18) {
+                    DockerUsageCard(lanes: lanes)
+                    DockerCacheCard(points: model.trends.dockerCache, reclaimable: lanes.safe.contains { $0.id == DockerLanes.buildCacheID })
+                }
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, BSSpacing.xl)
-                .padding(.top, BSSpacing.l)
-            Picker("Show", selection: $docker.tab) {
-                ForEach(DockerController.Tab.allCases) { tab in Text(tab.title).tag(tab) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
+                    safeLane(lanes)
+                    checkLane(lanes)
+                    keptLane(lanes)
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 480)
-            .padding(BSSpacing.l)
+            .padding(24)
+            .frame(maxWidth: 980)
+            .frame(maxWidth: .infinity)
+        }
+        .bsPage()
+        .bsActionBar(
+            count: selected.isEmpty ? "Nothing selected" : "\(selected.count) selected",
+            note: "Runs docker builder prune and docker image rm for exactly these.",
+            title: bytes > 0 ? "Clean \(branchSpaceFormatBytes(bytes))" : "Clean",
+            isEnabled: !selected.isEmpty && model.relief.phase != .running
+        ) {
+            model.cleanUpDocker(imageIDs: Set(selected.map(\.id)), buildCache: selected.contains { $0.id == DockerLanes.buildCacheID })
+        }
+    }
 
-            // A macOS 26 table below other content asks for the height of all its rows, which stretched the window's
-            // content past its bounds. The geometry reader takes only the space left and gives the table exactly that.
-            GeometryReader { proxy in
-                Group {
-                    switch docker.tab {
-                    case .images: DockerImagesTable(inventory: inventory)
-                    case .buildCache: DockerBuildCachePane(inventory: inventory)
-                    case .containers: DockerContainersTable(inventory: inventory)
-                    case .volumes: DockerVolumesTable(inventory: inventory)
+    // MARK: Lanes
+
+    private func safeLane(_ lanes: DockerLanes) -> some View {
+        @Bindable var docker = model.docker
+        return DockerLane(title: "Safe to remove", detail: "Nothing uses these. Docker pulls or rebuilds them when needed.",
+                          rows: lanes.safe, accented: true,
+                          empty: "Nothing to clean: every image is in use and no build cache is spare.") { row in
+            Toggle(isOn: Binding(
+                get: { !docker.deselected.contains(row.id) },
+                set: { on in if on { docker.deselected.remove(row.id) } else { docker.deselected.insert(row.id) } }
+            )) { DockerRowLabel(row: row, monospaced: row.id != DockerLanes.buildCacheID) }
+            .toggleStyle(.checkbox)
+        }
+    }
+
+    private func checkLane(_ lanes: DockerLanes) -> some View {
+        DockerLane(title: "Check first", symbol: "exclamationmark.triangle.fill", tint: BSKindColor.warning,
+                   detail: "Volumes no container is attached to. They can hold old databases, so none is ticked for you.",
+                   footer: "BranchSpace doesn't remove volumes. Delete one you're sure about in Docker Desktop or with docker volume rm.",
+                   rows: lanes.check, empty: "Every volume is attached to a container.") { row in
+            Toggle(isOn: .constant(false)) { DockerRowLabel(row: row, monospaced: true) }
+                .toggleStyle(.checkbox)
+                .disabled(true)
+                .accessibilityHint("Remove volumes in Docker Desktop or with docker volume rm")
+        }
+    }
+
+    private func keptLane(_ lanes: DockerLanes) -> some View {
+        DockerLane(title: "Keeps running", symbol: "lock.fill", detail: "BranchSpace never touches these.",
+                   rows: lanes.kept, empty: "Nothing in use right now.") { row in
+            DockerRowLabel(row: row, monospaced: false)
+        }
+    }
+}
+
+// MARK: - Cards
+
+private struct DockerUsageCard: View {
+    let lanes: DockerLanes
+
+    var body: some View {
+        let parts = [
+            ChartPart(id: "in-use", label: "In use", value: Double(lanes.inUseBytes), color: BSKindColor.system),
+            ChartPart(id: "safe", label: "Safe to remove", value: Double(lanes.safeBytes), color: BSColor.accent),
+            ChartPart(id: "check", label: "Check first", value: Double(lanes.checkBytes), color: BSKindColor.warning)
+        ]
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(branchSpaceFormatBytes(lanes.totalBytes)).font(BSType.figure).monospacedDigit()
+                Text("used by Docker").foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            ProportionBar(parts: parts, height: 18)
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(parts) { part in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 2).fill(part.color).frame(width: 8, height: 8)
+                            Text(part.label).font(BSType.meta).foregroundStyle(.secondary)
+                        }
+                        Text(branchSpaceFormatBytes(UInt64(part.value)))
+                            .font(BSType.lexend(20, .bold, relativeTo: .title2))
+                            .foregroundStyle(part.id == "in-use" ? Color.primary : part.color)
+                            .monospacedDigit()
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                 }
-                .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-}
-
-// MARK: - Hero
-
-private struct DockerHero: View {
-    let inventory: DockerInventory
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: BSSpacing.l) {
-            VStack(alignment: .leading, spacing: BSSpacing.xxs) {
-                Text("Up to").font(.title3).foregroundStyle(.secondary)
-                SizeLabel(bytes: inventory.cleanableBytes)
-                    .bsHeroNumeral()
-                    .foregroundStyle(BSColor.accent)
-                Text("can be cleaned from unused images and build cache")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-            }
-            Text("Docker keeps everything in a virtual disk, and these are its figures for what's inside. Your Mac gets the space back as that disk shrinks, usually within a few minutes. Containers and volumes hold your data, so BranchSpace never touches them.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            MetricStrip {
-                MetricTile(label: "Images", value: "\(inventory.images.count)", numericValue: Double(inventory.images.count),
-                           footnote: "\(Set(inventory.unusedImages.map(\.imageID)).count) unused · \(branchSpaceFormatBytes(inventory.unusedImageBytes))")
-                MetricTile(label: "Build cache", value: branchSpaceFormatBytes(inventory.buildCache.totalBytes), numericValue: Double(inventory.buildCache.totalBytes),
-                           footnote: "\(branchSpaceFormatBytes(inventory.buildCache.reclaimableBytes)) unused")
-                MetricTile(label: "Containers", value: "\(inventory.containers.count)", numericValue: Double(inventory.containers.count),
-                           footnote: "\(inventory.containers.filter(\.isRunning).count) running · never removed")
-                MetricTile(label: "Volumes", value: "\(inventory.volumes.count)", numericValue: Double(inventory.volumes.count),
-                           footnote: "\(branchSpaceFormatBytes(inventory.volumes.reduce(0) { $0 + $1.sizeBytes })) · never removed")
-            }
-        }
-        .bsGlassPanel()
+        .frame(maxHeight: .infinity, alignment: .top)
+        .bsCard(radius: BSRadiusV2.hero, padding: 20)
     }
 }
 
-// MARK: - Images
-
-private struct DockerImagesTable: View {
-    @Environment(AppModel.self) private var model
-    let inventory: DockerInventory
-    @State private var sortOrder = [KeyPathComparator(\DockerInventory.Image.uniqueBytes, order: .reverse)]
+private struct DockerCacheCard: View {
+    let points: [TrendPoint]
+    let reclaimable: Bool
+    @State private var hoverLabel: String?
 
     var body: some View {
-        @Bindable var docker = model.docker
-        Table(inventory.images.sorted(using: sortOrder), selection: $docker.imageSelection, sortOrder: $sortOrder) {
-            TableColumn("Image", value: \.displayName) { image in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(image.displayName).lineLimit(1).truncationMode(.middle)
-                    Text(image.otherNames.isEmpty ? image.shortID : "\(image.shortID) · also \(image.otherNames.joined(separator: ", "))")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            TableColumn("Created", value: \.createdSince) { image in
-                Text(image.createdSince).foregroundStyle(.secondary)
-            }
-            .width(ideal: 120)
-            TableColumn("Used by", value: \.containers) { image in
-                if image.isInUse {
-                    Label("\(image.containers) container\(image.containers == 1 ? "" : "s")", systemImage: "lock.fill")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Unused").foregroundStyle(BSColor.accent)
-                }
-            }
-            .width(ideal: 130)
-            TableColumn("Size", value: \.sizeBytes) { image in
-                Text(branchSpaceFormatBytes(image.sizeBytes)).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .width(ideal: 80)
-            TableColumn("Frees", value: \.uniqueBytes) { image in
-                Text(image.isInUse ? "—" : branchSpaceFormatBytes(image.uniqueBytes))
-                    .monospacedDigit()
-                    .foregroundStyle(image.isInUse ? AnyShapeStyle(.secondary) : AnyShapeStyle(BSColor.accent))
-            }
-            .width(ideal: 90)
-        }
-        .bsBottomBar {
-            HStack(spacing: BSSpacing.m) {
-                let selected = docker.selectedRemovableImages
-                Text(selected.isEmpty
-                     ? "\(Set(inventory.unusedImages.map(\.imageID)).count) unused images · \(branchSpaceFormatBytes(inventory.unusedImageBytes))"
-                     : "\(docker.selectedImageCount) selected · frees \(branchSpaceFormatBytes(DockerInventory.uniqueBytes(of: selected)))")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+        let recent = Array(points.suffix(14))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Build cache").font(BSType.title)
                 Spacer()
-                Button("Select All Unused") { docker.selectAllUnused() }
-                    .disabled(inventory.unusedImages.isEmpty)
-                Button {
-                    if let plan = DevDataCleaningPlan.dockerImages(selected) { model.reviewDeveloperDataCleanup(plan) }
-                } label: {
-                    HStack(spacing: BSSpacing.xs) {
-                        Text(selected.isEmpty ? "Remove…" : "Remove \(docker.selectedImageCount)…")
-                        if !model.isPro { ProBadge() }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(selected.isEmpty)
-                .help("Images a container uses can't be removed here")
+                Text(hoverLabel ?? recent.last.map { "\(branchSpaceFormatBytes(UInt64($0.value))) now" } ?? "")
+                    .font(BSType.meta)
+                    .foregroundStyle(hoverLabel == nil ? .secondary : .primary)
+                    .monospacedDigit()
             }
-            .padding(.horizontal, BSSpacing.l)
-            .padding(.vertical, BSSpacing.s)
-        }
-    }
-}
-
-// MARK: - Build cache
-
-private struct DockerBuildCachePane: View {
-    @Environment(AppModel.self) private var model
-    let inventory: DockerInventory
-
-    var body: some View {
-        Form {
-            Section {
-                LabeledContent("Cache entries", value: "\(inventory.buildCache.entries)")
-                LabeledContent("Total", value: branchSpaceFormatBytes(inventory.buildCache.totalBytes)).monospacedDigit()
-                LabeledContent("Not used by any build", value: branchSpaceFormatBytes(inventory.buildCache.reclaimableBytes)).monospacedDigit()
-            } footer: {
-                Text("Build cache speeds up rebuilding images. It's safe to remove: builds recreate what they need.")
-                    .font(.caption).foregroundStyle(.secondary)
+            if !recent.isEmpty {
+                TrendChart(points: recent, color: BSKindColor.docker, height: 110, hoverLabel: $hoverLabel)
             }
-            Section("Clean") {
-                cleanRow(title: "Keep what's in use", detail: "Removes cache no build references (docker builder prune -f).", everything: false)
-                cleanRow(title: "Clean everything", detail: "Removes all build cache; the next build of each image takes longer (docker builder prune -a -f).", everything: true)
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private func cleanRow(title: String, detail: String, everything: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: BSSpacing.xxs) {
-                Text(title).font(.body.weight(.medium))
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            Button {
-                let estimate = everything ? inventory.buildCache.totalBytes : inventory.buildCache.reclaimableBytes
-                model.reviewDeveloperDataCleanup(.dockerBuildCache(everything: everything, estimatedBytes: estimate))
-            } label: {
-                HStack(spacing: BSSpacing.xs) {
-                    Text("Run…")
-                    if !model.isPro { ProBadge() }
-                }
-            }
-            .disabled(inventory.buildCache.totalBytes == 0)
-        }
-    }
-}
-
-// MARK: - Containers and volumes (read-only)
-
-private struct DockerContainersTable: View {
-    let inventory: DockerInventory
-
-    var body: some View {
-        Table(inventory.containers.sorted { ($0.isRunning ? 0 : 1, $0.name) < ($1.isRunning ? 0 : 1, $1.name) }) {
-            TableColumn("Name") { container in Text(container.name).lineLimit(1).truncationMode(.middle) }
-            TableColumn("Image") { container in Text(container.image).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary) }
-            TableColumn("State") { container in
-                Label(container.isRunning ? "Running" : "Stopped", systemImage: container.isRunning ? "play.circle.fill" : "stop.circle")
-                    .foregroundStyle(container.isRunning ? BSColor.active : .secondary)
-            }
-            .width(ideal: 100)
-            TableColumn("Status") { container in Text(container.status).foregroundStyle(.secondary).lineLimit(1) }
-        }
-        .bsBottomBar {
-            Label("Containers can hold changes made inside them, so BranchSpace never removes them. Use Docker to delete one you're sure about.", systemImage: "lock.shield")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, BSSpacing.l)
-                .padding(.vertical, BSSpacing.s)
-        }
-    }
-}
-
-private struct DockerVolumesTable: View {
-    let inventory: DockerInventory
-
-    var body: some View {
-        Table(inventory.volumes.sorted { $0.sizeBytes > $1.sizeBytes }) {
-            TableColumn("Volume") { volume in
-                Text(volume.isAnonymous ? "Anonymous volume \(volume.name.prefix(12))" : volume.name)
-                    .lineLimit(1).truncationMode(.middle)
-            }
-            TableColumn("Used by") { volume in
-                Text(volume.isInUse ? "\(volume.links) container\(volume.links == 1 ? "" : "s")" : "No container")
+            if let change = DockerLanes.todayChange(points) {
+                let headline = Text(DockerLanes.changeText(change))
+                    .foregroundStyle(change >= 1_000_000 ? BSKindColor.warning : .secondary)
+                    .fontWeight(.semibold)
+                Text("\(headline)\(reclaimable ? " Cache no build uses is in Safe to remove." : "")")
+                    .font(BSType.meta)
                     .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                BSTag(text: "Collecting history…")
             }
-            .width(ideal: 120)
-            TableColumn("Size") { volume in
-                Text(branchSpaceFormatBytes(volume.sizeBytes)).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .bsCard(radius: BSRadiusV2.hero, padding: 20)
+    }
+}
+
+// MARK: - Lane
+
+private struct DockerLane<Row: View>: View {
+    let title: String
+    var symbol: String?
+    var tint: Color?
+    let detail: String
+    var footer: String?
+    let rows: [DockerLanes.Row]
+    var accented = false
+    let empty: String
+    @ViewBuilder let row: (DockerLanes.Row) -> Row
+    @State private var showsAll = false
+
+    private let limit = 8
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Label {
+                    Text(title).font(BSType.bodyMedium)
+                } icon: {
+                    if let symbol { Image(systemName: symbol).foregroundStyle(tint ?? .secondary) }
+                }
+                Text(detail).font(BSType.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .width(ideal: 90)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            if rows.isEmpty {
+                Divider().opacity(0.6)
+                Text(empty).font(BSType.meta).foregroundStyle(.secondary)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+            }
+            ForEach(showsAll ? rows : Array(rows.prefix(limit))) { item in
+                Divider().opacity(0.6)
+                row(item).padding(.horizontal, 16).frame(minHeight: 48)
+            }
+            if rows.count > limit {
+                Divider().opacity(0.6)
+                Button(showsAll ? "Show fewer" : "Show all \(rows.count)") { withAnimation(BSMotion.snappy) { showsAll.toggle() } }
+                    .buttonStyle(.link)
+                    .font(BSType.meta)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+            if let footer {
+                Divider().opacity(0.6)
+                Text(footer).font(BSType.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+            }
         }
-        .bsBottomBar {
-            Label("Volumes hold databases, uploads and other data, so BranchSpace never removes them — even unused ones.", systemImage: "lock.shield")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, BSSpacing.l)
-                .padding(.vertical, BSSpacing.s)
+        .bsCard(padding: 0, accented: accented)
+        .overlay {
+            if let tint {
+                RoundedRectangle(cornerRadius: BSRadiusV2.card, style: .continuous).strokeBorder(tint.opacity(0.3))
+            }
         }
+    }
+}
+
+private struct DockerRowLabel: View {
+    let row: DockerLanes.Row
+    let monospaced: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name)
+                    .font(monospaced ? .system(size: 12, weight: .medium, design: .monospaced) : BSType.bodyMedium)
+                    .lineLimit(1).truncationMode(.middle)
+                Text(row.detail).font(BSType.meta).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(branchSpaceFormatBytes(row.bytes)).font(BSType.bodyMedium).monospacedDigit()
+        }
+        .padding(.vertical, 6)
+        .help(row.name)
     }
 }

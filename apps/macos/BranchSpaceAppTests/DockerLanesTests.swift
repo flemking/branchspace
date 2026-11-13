@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+@testable import BranchSpaceApp
+import DeveloperData
+
+@Suite("Docker lanes")
+struct DockerLanesTests {
+    private let anonymous = String(repeating: "ab", count: 32)
+
+    private var inventory: DockerInventory {
+        let json = """
+        {"Images":[
+          {"ID":"sha256:aaa","Repository":"postgres","Tag":"16","Containers":"1","Size":"400MB","SharedSize":"100MB","UniqueSize":"300MB","CreatedSince":"2 weeks ago"},
+          {"ID":"sha256:bbb","Repository":"php","Tag":"8.3","Containers":"0","Size":"700MB","SharedSize":"100MB","UniqueSize":"600MB","CreatedSince":"7 days ago"},
+          {"ID":"sha256:bbb","Repository":"php","Tag":"latest","Containers":"0","Size":"700MB","SharedSize":"100MB","UniqueSize":"600MB","CreatedSince":"7 days ago"},
+          {"ID":"sha256:ccc","Repository":"<none>","Tag":"<none>","Containers":"0","Size":"200MB","SharedSize":"0B","UniqueSize":"200MB","CreatedSince":"4 months ago"}],
+         "Containers":[
+          {"ID":"1","Names":"db","Image":"postgres:16","State":"running","Status":"Up","Size":"10MB"},
+          {"ID":"2","Names":"old","Image":"postgres:16","State":"exited","Status":"Exited","Size":"5MB"}],
+         "Volumes":[
+          {"Name":"pgdata","Links":"1","Size":"1GB"},
+          {"Name":"pgdata-old","Links":"0","Size":"2GB"},
+          {"Name":"\(anonymous)","Links":"0","Size":"500MB"}],
+         "BuildCache":[
+          {"Size":"1GB","InUse":"false","Shared":"false"},
+          {"Size":"3GB","InUse":"true","Shared":"false"}]}
+        """
+        return DockerInventory.parse(json)!
+    }
+
+    @Test("the three figures add up to what Docker uses")
+    func figures() {
+        let lanes = DockerLanes(inventory)
+        #expect(lanes.safeBytes == 1_000_000_000 + 600_000_000 + 200_000_000)
+        #expect(lanes.checkBytes == 2_500_000_000)
+        #expect(lanes.inUseBytes + lanes.safeBytes + lanes.checkBytes == lanes.totalBytes)
+        #expect(lanes.kept.reduce(0) { $0 + $1.bytes } == lanes.inUseBytes, "the kept lane is exactly the in-use figure")
+    }
+
+    @Test("safe lane: spare build cache first, then one row per unused image; in-use images never appear")
+    func safeLane() {
+        let lanes = DockerLanes(inventory)
+        #expect(lanes.safe.map(\.id) == [DockerLanes.buildCacheID, "sha256:bbb", "sha256:ccc"])
+        #expect(lanes.safe[1].name.hasSuffix("+1 more name"))
+        #expect(lanes.selected(excluding: ["sha256:ccc"]).map(\.id) == [DockerLanes.buildCacheID, "sha256:bbb"])
+    }
+
+    @Test("check lane holds only volumes no container is attached to")
+    func checkLane() {
+        let lanes = DockerLanes(inventory)
+        #expect(lanes.check.map(\.id) == ["pgdata-old", anonymous])
+        #expect(lanes.check[1].name == "abab…abab")
+    }
+
+    @Test("today's change needs both today and yesterday")
+    func todayChange() {
+        let calendar = Calendar(identifier: .gregorian)
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        #expect(DockerLanes.todayChange([TrendPoint(date: today, value: 5)], now: now, calendar: calendar) == nil)
+        let change = DockerLanes.todayChange([TrendPoint(date: yesterday, value: 7e9), TrendPoint(date: today, value: 10.1e9)],
+                                             now: now, calendar: calendar)
+        #expect(change == 3.1e9)
+        #expect(DockerLanes.changeText(3.1e9).hasPrefix("+"))
+        #expect(DockerLanes.changeText(-8e8).hasPrefix("−"))
+        #expect(DockerLanes.changeText(0) == "No change today")
+    }
+}

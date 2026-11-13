@@ -6,19 +6,6 @@ import DeveloperData
 @MainActor
 @Observable
 final class DockerController {
-    enum Tab: String, CaseIterable, Identifiable {
-        case images, buildCache, containers, volumes
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .images: "Images"
-            case .buildCache: "Build Cache"
-            case .containers: "Containers"
-            case .volumes: "Volumes"
-            }
-        }
-    }
-
     private(set) var inventory: DockerInventory?
     /// Called after each successful read (the build-cache history records it).
     @ObservationIgnored var onLoaded: ((DockerInventory) -> Void)?
@@ -26,8 +13,8 @@ final class DockerController {
     private(set) var isAvailable: Bool?
     private(set) var isLoading = false
     private(set) var lastLoadedAt: Date?
-    var tab: Tab = .images
-    var imageSelection = Set<DockerInventory.Image.ID>()
+    /// Safe-to-remove rows the user unticked (`DockerLanes.Row.id`). Everything else in that lane starts ticked.
+    var deselected = Set<String>()
 
     private let reader: @Sendable () async -> DockerInventory?
 
@@ -52,23 +39,141 @@ final class DockerController {
             if let inventory { owner.onLoaded?(inventory) }
             owner.lastLoadedAt = Date()
             owner.isLoading = false
-            // Keep only selections that still exist and can be removed.
-            let removable = Set(inventory?.images.filter { !$0.isInUse }.map(\.id) ?? [])
-            owner.imageSelection = owner.imageSelection.intersection(removable)
         }
     }
+}
 
-    /// The selected images that can be removed (never one a container uses), with every name of each: removing an
-    /// image removes all its names.
-    var selectedRemovableImages: [DockerInventory.Image] {
-        guard let inventory else { return [] }
-        return inventory.allNames(of: inventory.images.filter { imageSelection.contains($0.id) && !$0.isInUse })
+/// The Docker page from one inventory: what Docker uses split three ways, and a lane for each. Only "Safe to remove"
+/// can be cleaned; volumes are shown for review, containers and what they use are never touched.
+struct DockerLanes: Equatable {
+    struct Row: Identifiable, Equatable {
+        /// `DockerLanes.buildCacheID`, an image ID, a volume name, or a kept group.
+        let id: String
+        let name: String
+        let detail: String
+        let bytes: UInt64
     }
 
-    /// How many images the selection removes, each counted once however many names it has.
-    var selectedImageCount: Int { Set(selectedRemovableImages.map(\.imageID)).count }
+    static let buildCacheID = "build-cache"
 
-    func selectAllUnused() {
-        imageSelection = Set(inventory?.unusedImages.map(\.id) ?? [])
+    let totalBytes: UInt64
+    let inUseBytes: UInt64
+    let safeBytes: UInt64
+    let checkBytes: UInt64
+    /// Unused build cache first, then one row per unused image (every name of it), largest first.
+    let safe: [Row]
+    /// Volumes no container is attached to, largest first.
+    let check: [Row]
+    /// Containers, images in use, build cache in use and attached volumes, grouped.
+    let kept: [Row]
+
+    init(_ inventory: DockerInventory) {
+        var safe: [Row] = []
+        if inventory.buildCache.reclaimableBytes > 0 {
+            safe.append(Row(id: Self.buildCacheID, name: "Build cache", detail: "Not used by any build",
+                            bytes: inventory.buildCache.reclaimableBytes))
+        }
+        var seen = Set<String>()
+        for image in inventory.unusedImages where seen.insert(image.imageID).inserted {
+            let extra = inventory.images.filter { $0.imageID == image.imageID }.count - 1
+            let name = image.displayName + (extra > 0 ? " +\(extra) more name\(extra == 1 ? "" : "s")" : "")
+            safe.append(Row(id: image.imageID, name: name,
+                            detail: image.createdSince.isEmpty ? "Image" : "Image · created \(image.createdSince)",
+                            bytes: image.uniqueBytes))
+        }
+
+        let unattached = inventory.volumes.filter { !$0.isInUse }.sorted { $0.sizeBytes > $1.sizeBytes }
+        let check = unattached.map { volume in
+            Row(id: volume.name,
+                name: volume.isAnonymous ? "\(volume.name.prefix(4))…\(volume.name.suffix(4))" : volume.name,
+                detail: volume.isAnonymous ? "Anonymous volume · no container attached" : "Named volume · no container attached",
+                bytes: volume.sizeBytes)
+        }
+
+        var kept: [Row] = []
+        let running = inventory.containers.filter(\.isRunning)
+        let stopped = inventory.containers.filter { !$0.isRunning }
+        if !running.isEmpty {
+            kept.append(Row(id: "running", name: Self.count(running.count, "running container"),
+                            detail: Self.list(running.map(\.name)), bytes: running.reduce(0) { $0 + $1.sizeBytes }))
+        }
+        if !stopped.isEmpty {
+            kept.append(Row(id: "stopped", name: Self.count(stopped.count, "stopped container"),
+                            detail: "Kept with the changes made inside them", bytes: stopped.reduce(0) { $0 + $1.sizeBytes }))
+        }
+        let inUseImages = inventory.images.filter(\.isInUse)
+        let imagesInUseBytes = inventory.totalImageBytes - min(inventory.unusedImageBytes, inventory.totalImageBytes)
+        if !inUseImages.isEmpty || imagesInUseBytes > 0 {
+            var names: [String] = []
+            for image in inUseImages where !names.contains(image.displayName) { names.append(image.displayName) }
+            kept.append(Row(id: "images", name: "Images in use",
+                            detail: names.isEmpty ? "Layers images share" : Self.list(names), bytes: imagesInUseBytes))
+        }
+        let cacheInUse = inventory.buildCache.totalBytes - min(inventory.buildCache.reclaimableBytes, inventory.buildCache.totalBytes)
+        if cacheInUse > 0 {
+            kept.append(Row(id: "cache", name: "Build cache in use", detail: "Builds reference it", bytes: cacheInUse))
+        }
+        let attached = inventory.volumes.filter(\.isInUse)
+        if !attached.isEmpty {
+            kept.append(Row(id: "volumes", name: Self.count(attached.count, "attached volume"),
+                            detail: Self.list(attached.map(\.name)), bytes: attached.reduce(0) { $0 + $1.sizeBytes }))
+        }
+
+        self.safe = safe
+        self.check = check
+        self.kept = kept
+        totalBytes = inventory.totalBytes
+        safeBytes = inventory.cleanableBytes
+        checkBytes = unattached.reduce(0) { $0 + $1.sizeBytes }
+        inUseBytes = totalBytes - min(totalBytes, safeBytes + checkBytes)
+    }
+
+    /// The ticked safe rows.
+    func selected(excluding deselected: Set<String>) -> [Row] { safe.filter { !deselected.contains($0.id) } }
+
+    /// The build cache's change today against yesterday, in bytes; nil until both days have a sample.
+    static func todayChange(_ points: [TrendPoint], now: Date = Date(), calendar: Calendar = .current) -> Double? {
+        let today = calendar.startOfDay(for: now)
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
+              let last = points.last(where: { calendar.isDate($0.date, inSameDayAs: today) }),
+              let before = points.last(where: { calendar.isDate($0.date, inSameDayAs: yesterday) }) else { return nil }
+        return last.value - before.value
+    }
+
+    /// "+3.1 GB today", "−800 MB today", "No change today".
+    static func changeText(_ change: Double) -> String {
+        let bytes = UInt64(abs(change))
+        guard bytes >= 1_000_000 else { return "No change today" }
+        return "\(change > 0 ? "+" : "−")\(branchSpaceFormatBytes(bytes)) today"
+    }
+
+    private static func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+
+    private static func list(_ names: [String]) -> String {
+        names.count <= 3 ? names.joined(separator: ", ") : names.prefix(3).joined(separator: ", ") + " and \(names.count - 3) more"
+    }
+}
+
+extension AppModel {
+    /// Cleans the Docker page's selection in the Free Space sheet, the same steps Clean Up runs: the build-cache prune
+    /// that keeps what builds use, then `docker image rm` of the chosen unused images by every name.
+    func cleanUpDocker(imageIDs: Set<String>, buildCache: Bool) {
+        guard let inventory = docker.inventory, relief.phase != .running else { return }
+        var steps: [ReliefStep] = []
+        if buildCache, inventory.buildCache.reclaimableBytes > 0 {
+            steps.append(cleaningStep(.dockerBuildCache(everything: false, estimatedBytes: inventory.buildCache.reclaimableBytes),
+                                      id: "docker-build-cache"))
+        }
+        if let plan = DevDataCleaningPlan.dockerImages(inventory.images.filter { imageIDs.contains($0.imageID) }) {
+            steps.append(cleaningStep(plan, id: "docker-images"))
+        }
+        guard !steps.isEmpty, requirePro(.devData) else { return }
+        relief.present()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes)
+            self.docker.deselected = []
+            self.updateDockBadge()
+        }
     }
 }
