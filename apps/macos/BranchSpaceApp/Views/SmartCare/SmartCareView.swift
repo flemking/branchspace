@@ -269,6 +269,7 @@ private struct Rule: View {
             Spacer(minLength: 8)
             Toggle(title, isOn: $isOn)
                 .toggleStyle(.switch)
+                .tint(BSKindColor.free)
                 .labelsHidden()
                 .disabled(!isEnabled)
         }
