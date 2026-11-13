@@ -171,8 +171,10 @@ extension AppModel {
         relief.present()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes)
+            await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes, history: self.history)
+            await self.history.reloadReceipts()
             self.docker.deselected = []
+            await self.refreshDiskState()
             self.updateDockBadge()
         }
     }
