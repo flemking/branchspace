@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Projects</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1C1C1E}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: #1C1C1E; color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="projects" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.06)">
+      <div style="flex: 1; min-width: 200px">
+        <h1 style="margin: 0; font-size: 15px; font-weight: 600">Projects</h1>
+        <p style="margin: 2px 0 0; font-size: 12px; color: rgba(235,235,245,0.6)">64 projects and worktrees in 6 folders · scanned 1 hour ago</p>
+      </div>
+      <button type="button" style="height: 30px; padding: 0 12px; border-radius: 15px; border: 0; background: rgba(255,255,255,0.08); color: #F5F5F7; font: inherit; font-weight: 500">Add Folder…</button>
+    </header>
+
+    <div style="width: 100%; max-width: 980px; margin: 0 auto; box-sizing: border-box; padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 20px">
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px">
+        <div style="border-radius: 16px; padding: 16px 18px; background: rgba(156,140,255,0.12); border: 1px solid rgba(156,140,255,0.25); display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.75)">Idle · 27 projects</span>
+          <span style="font-size: 26px; font-weight: 700; color: {{accent}}">18.7 GB</span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Safe to clean — included in Clean Up</span>
+        </div>
+        <div style="border-radius: 16px; padding: 16px 18px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.75)">Working on · 16 projects</span>
+          <span style="font-size: 26px; font-weight: 700">29.9 GB</span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Comes back with the next install or build</span>
+        </div>
+        <div style="border-radius: 16px; padding: 16px 18px; background: rgba(255,159,10,0.1); border: 1px solid rgba(255,159,10,0.22); display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.75)">Not scanned yet · 5 folders</span>
+          <span style="font-size: 26px; font-weight: 700; color: #FF9F0A">70 GB</span>
+          <a href="Projects.dc.html" style="font-size: 12px; color: #FFB340">Scan these folders →</a>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+        <sc-for list="{{filters}}" as="f" hint-placeholder-count="4">
+          <button type="button" aria-pressed="{{f.pressed}}" onClick="{{f.pick}}" style="height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid {{f.border}}; background: {{f.bg}}; color: #F5F5F7; font: inherit; font-weight: 500">{{f.label}}</button>
+        </sc-for>
+        <span style="flex: 1"></span>
+        <label style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(255,255,255,0.08); color: rgba(235,235,245,0.6)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+          <input type="search" placeholder="Branch or repository" aria-label="Search projects" style="width: 150px; border: 0; background: transparent; color: #F5F5F7; font: inherit; outline: none">
+        </label>
+      </div>
+
+      <div style="overflow-x: auto; border-radius: 14px; background: rgba(255,255,255,0.05)">
+        <table style="width: 100%; min-width: 640px; border-collapse: collapse">
+          <thead>
+            <tr style="text-align: left; font-size: 12px; color: rgba(235,235,245,0.6)">
+              <th scope="col" style="padding: 10px 14px; font-weight: 500">Branch</th>
+              <th scope="col" style="padding: 10px 8px; font-weight: 500">State</th>
+              <th scope="col" style="padding: 10px 8px; font-weight: 500">Last change</th>
+              <th scope="col" style="padding: 10px 8px; font-weight: 500">What can go</th>
+              <th scope="col" style="padding: 10px 8px; font-weight: 500; text-align: right">Size</th>
+              <th scope="col" style="padding: 10px 14px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+              <tr style="border-top: 1px solid rgba(255,255,255,0.06)">
+                <td style="padding: 9px 14px">
+                  <div style="display: flex; flex-direction: column; gap: 1px"><span style="font-weight: 500">{{r.branch}}</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">{{r.repo}}</span></div>
+                </td>
+                <td style="padding: 9px 8px"><span style="display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; background: {{r.chipBg}}; color: {{r.chipFg}}; font-size: 12px; font-weight: 500">{{r.state}}</span></td>
+                <td style="padding: 9px 8px; color: rgba(235,235,245,0.6)">{{r.last}}</td>
+                <td style="padding: 9px 8px; color: rgba(235,235,245,0.6); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px">{{r.what}}</td>
+                <td style="padding: 9px 8px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums">{{r.size}}</td>
+                <td style="padding: 9px 14px; text-align: right"><button type="button" style="height: 26px; padding: 0 12px; border-radius: 13px; border: 0; background: rgba(156,140,255,0.2); color: #C9C0FF; font: inherit; font-weight: 600">Clean…</button></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { filter: 'all' };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const filter = this.state.filter;
+    const chips = {
+      idle: { bg: 'rgba(156,140,255,0.2)', fg: '#C9C0FF' },
+      active: { bg: 'rgba(48,209,88,0.16)', fg: '#30D158' },
+      recent: { bg: 'rgba(10,132,255,0.18)', fg: '#64A8FF' }
+    };
+    const data = [
+      { branch: 'main', repo: 'desktop-agent', state: 'Idle', kind: 'idle', last: '2 months ago', what: 'src-tauri/target', size: '6.8 GB' },
+      { branch: 'feature/onboarding', repo: 'whatsapp-platform', state: 'Working on', kind: 'active', last: 'Yesterday', what: 'node_modules, .next', size: '4.2 GB' },
+      { branch: 'launch/integrate', repo: 'scraper-suite', state: 'Recent', kind: 'recent', last: '2 months ago', what: 'node_modules', size: '2.4 GB' },
+      { branch: 'main', repo: 'booking-app', state: 'Idle', kind: 'idle', last: '3 months ago', what: 'node_modules', size: '2.1 GB' },
+      { branch: 'main', repo: 'rental-platform', state: 'Idle', kind: 'idle', last: '2 months ago', what: 'frontend/node_modules', size: '1.8 GB' },
+      { branch: 'main', repo: 'video-studio', state: 'Working on', kind: 'active', last: '3 days ago', what: 'node_modules', size: '1.4 GB' },
+      { branch: 'retire-legacy', repo: 'chat-dashboard', state: 'Recent', kind: 'recent', last: 'Last month', what: 'node_modules, .next', size: '3.3 GB' },
+      { branch: 'main', repo: 'ios-companion', state: 'Idle', kind: 'idle', last: '4 months ago', what: 'ios/Pods', size: '0.6 GB' }
+    ];
+    const visible = data.filter((d) => filter === 'all' || d.kind === filter);
+    const rows = visible.map((d) => ({ ...d, chipBg: chips[d.kind].bg, chipFg: chips[d.kind].fg }));
+    const filters = [['all', 'All 64'], ['idle', 'Idle 27'], ['recent', 'Recent'], ['active', 'Working on 16']].map(([id, label]) => ({
+      label,
+      pressed: id === filter ? 'true' : 'false',
+      bg: id === filter ? 'rgba(255,255,255,0.16)' : 'transparent',
+      border: id === filter ? 'transparent' : 'rgba(255,255,255,0.14)',
+      pick: () => this.setState({ filter: id })
+    }));
+    return { accent, rows, filters };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Docker</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1C1C1E}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: #1C1C1E; color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="docker" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.06)">
+      <div style="flex: 1; min-width: 200px">
+        <h1 style="margin: 0; font-size: 15px; font-weight: 600">Docker</h1>
+        <p style="margin: 2px 0 0; font-size: 12px; color: rgba(235,235,245,0.6)">OrbStack · 26 images · 25 containers (22 running) · 85 volumes</p>
+      </div>
+      <a href="Cleaning.dc.html" style="display: inline-flex; align-items: center; height: 32px; padding: 0 16px; border-radius: 16px; background: {{accent}}; color: #FFFFFF; font-weight: 600">Clean Up 4 GB</a>
+    </header>
+
+    <div style="width: 100%; max-width: 980px; margin: 0 auto; box-sizing: border-box; padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px">
+        <div style="border-radius: 16px; padding: 16px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Build cache</span>
+          <span style="font-size: 24px; font-weight: 700">10.2 GB</span>
+          <span style="font-size: 12px; color: {{accent}}">Unused cache can go</span>
+        </div>
+        <div style="border-radius: 16px; padding: 16px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Images</span>
+          <span style="font-size: 24px; font-weight: 700">17.3 GB</span>
+          <span style="font-size: 12px; color: {{accent}}">2.1 GB no container uses</span>
+        </div>
+        <div style="border-radius: 16px; padding: 16px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Volumes</span>
+          <span style="font-size: 24px; font-weight: 700">6 GB</span>
+          <span style="font-size: 12px; color: #FF9F0A">4.6 GB unattached — check first</span>
+        </div>
+        <div style="border-radius: 16px; padding: 16px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Containers</span>
+          <span style="font-size: 24px; font-weight: 700">21 MB</span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Never touched</span>
+        </div>
+      </div>
+
+      <div role="tablist" aria-label="Show" style="display: flex; align-self: flex-start; padding: 2px; border-radius: 9px; background: rgba(255,255,255,0.08)">
+        <sc-for list="{{tabs}}" as="tab" hint-placeholder-count="3">
+          <button type="button" role="tab" aria-selected="{{tab.on}}" onClick="{{tab.pick}}" style="height: 26px; padding: 0 14px; border: 0; border-radius: 7px; background: {{tab.bg}}; color: #F5F5F7; font: inherit; font-weight: 500">{{tab.label}}</button>
+        </sc-for>
+      </div>
+
+      <div style="border-radius: 14px; background: rgba(255,255,255,0.05); overflow: hidden">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+          <div style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 14px; border-top: 1px solid {{r.divider}}">
+            <input type="checkbox" aria-label="Select {{r.name}}" disabled="{{r.locked}}" checked="{{r.checked}}" style="margin: 0; accent-color: {{accent}}">
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+              <span style="font-weight: 500; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px">{{r.name}}</span>
+              <span style="font-size: 12px; color: rgba(235,235,245,0.6)">{{r.meta}}</span>
+            </div>
+            <span style="font-size: 11px; padding: 2px 8px; border-radius: 9px; background: {{r.chipBg}}; color: {{r.chipFg}}">{{r.status}}</span>
+            <span style="width: 70px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums">{{r.size}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <p style="margin: 0 4px; font-size: 12px; color: rgba(235,235,245,0.6)">Images a container uses, every container, and every volume stay. Unattached volumes can hold old databases — open one in Finder or remove it with <span style="font-family: ui-monospace, 'SF Mono', Menlo, monospace">docker volume rm</span> once you're sure.</p>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'images' };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const tab = this.state.tab;
+    const unused = { status: 'Unused', chipBg: 'rgba(156,140,255,0.2)', chipFg: '#C9C0FF', checked: true, locked: false };
+    const inUse = { status: 'In use', chipBg: 'rgba(48,209,88,0.16)', chipFg: '#30D158', checked: false, locked: true };
+    const unattached = { status: 'Unattached', chipBg: 'rgba(255,159,10,0.18)', chipFg: '#FFB340', checked: false, locked: false };
+    const sets = {
+      images: [
+        { name: 'workers-build (4 old tags)', meta: 'Built 1–2 days ago by wrangler', size: '1.3 GB', ...unused },
+        { name: 'php:8.3-cli', meta: 'Pulled 7 days ago', size: '741 MB', ...unused },
+        { name: '<untagged>', meta: '4 months old', size: '412 MB', ...unused },
+        { name: 'nginx:alpine', meta: 'Pulled 6 days ago', size: '95 MB', ...unused },
+        { name: 'postgres:16-alpine', meta: '2 containers', size: '412 MB', ...inUse },
+        { name: 'pgvector/pgvector:pg16', meta: '2 containers', size: '638 MB', ...inUse },
+        { name: 'dpage/pgadmin4', meta: '1 container', size: '776 MB', ...inUse }
+      ],
+      containers: [
+        { name: 'postgres (16-alpine)', meta: 'Up 6 hours', size: '197 kB', ...inUse, status: 'Running' },
+        { name: 'redis (7-alpine)', meta: 'Up 6 hours', size: '229 kB', ...inUse, status: 'Running' },
+        { name: 'minio', meta: 'Up 6 hours', size: '229 kB', ...inUse, status: 'Running' },
+        { name: 'mailpit', meta: 'Up 6 hours', size: '8.6 MB', ...inUse, status: 'Running' }
+      ],
+      volumes: [
+        { name: 'a3f9…e21c', meta: 'Anonymous · no container', size: '1.9 GB', ...unattached },
+        { name: 'pgdata-old', meta: 'Named · no container', size: '1.2 GB', ...unattached },
+        { name: 'redis-data', meta: 'Used by 1 container', size: '48 MB', ...inUse }
+      ]
+    };
+    const rows = sets[tab].map((r, i) => ({ ...r, divider: i === 0 ? 'transparent' : 'rgba(255,255,255,0.06)' }));
+    const tabs = [['images', 'Images'], ['containers', 'Containers'], ['volumes', 'Volumes']].map(([id, label]) => ({
+      label, on: id === tab ? 'true' : 'false',
+      bg: id === tab ? 'rgba(255,255,255,0.18)' : 'transparent',
+      pick: () => this.setState({ tab: id })
+    }));
+    return { accent, rows, tabs };
+  }
+}
+</script>
+</body>
+</html>

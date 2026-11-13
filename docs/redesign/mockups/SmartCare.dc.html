@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Smart Care</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#161618}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: radial-gradient(120% 80% at 80% 0%, #102A2A 0%, #161618 55%); color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="care" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; align-items: center; gap: 10px; padding: 14px 24px">
+      <h1 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">Smart Care</h1>
+      <span style="font-size: 11px; padding: 2px 8px; border-radius: 8px; background: rgba(255,255,255,0.08); color: rgba(235,235,245,0.55)">Sample history</span>
+    </header>
+
+    <div style="width: 100%; max-width: 980px; margin: 0 auto; box-sizing: border-box; padding: 8px 24px 48px; display: flex; flex-direction: column; gap: 20px">
+
+      <section aria-label="Status" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px">
+        <div style="grid-column: span 2; min-width: 0; border-radius: 24px; padding: 22px; background: linear-gradient(150deg, rgba(48,209,88,0.22), rgba(48,209,88,0.06)); border: 1px solid rgba(48,209,88,0.3); display: flex; align-items: center; gap: 18px">
+          <div style="position: relative; width: 84px; height: 84px; flex: none">
+            <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true">
+              <circle cx="42" cy="42" r="36" fill="none" stroke="rgba(48,209,88,0.18)" stroke-width="6"></circle>
+              <circle cx="42" cy="42" r="36" fill="none" stroke="#30D158" stroke-width="6" stroke-linecap="round" stroke-dasharray="170 226" transform="rotate(-90 42 42)"></circle>
+            </svg>
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#30D158" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; left: 27px; top: 27px"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4"></path></svg>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 22px; font-weight: 700">Watching your Mac</span>
+            <span style="font-size: 13px; color: rgba(235,235,245,0.7)">Next Smart Scan in 3 h 40 min</span>
+          </div>
+        </div>
+        <div style="border-radius: 24px; padding: 18px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Recovered this month</span>
+          <span style="font-size: 30px; font-weight: 700; color: {{accent}}">{{monthTotal}}</span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">5 cleanups</span>
+        </div>
+        <div style="border-radius: 24px; padding: 18px; background: rgba(255,69,58,0.1); border: 1px solid rgba(255,69,58,0.25); display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Disk</span>
+          <span style="font-size: 30px; font-weight: 700; color: #FF6961">95%</span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Full in [N] days</span>
+        </div>
+      </section>
+
+      <section aria-label="Recovered per week" style="border-radius: 24px; padding: 20px 24px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: baseline; gap: 10px">
+          <h2 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">Recovered per week</h2>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6); font-variant-numeric: tabular-nums">{{barLabel}}</span>
+        </div>
+        <div style="display: flex; align-items: flex-end; gap: 10px; height: 150px">
+          <sc-for list="{{bars}}" as="b" hint-placeholder-count="8">
+            <button type="button" onMouseEnter="{{b.enter}}" onFocus="{{b.enter}}" aria-label="{{b.aria}}" style="flex: 1; height: 100%; padding: 0; border: 0; background: transparent; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 6px; cursor: pointer">
+              <span style="display: flex; flex-direction: column; justify-content: flex-end; height: {{b.h}}; border-radius: 8px; overflow: hidden; opacity: {{b.op}}">
+                <span style="flex: {{b.auto}}; background: #63E6E2"></span>
+                <span style="flex: {{b.manual}}; background: {{accent}}"></span>
+              </span>
+              <span style="font-size: 11px; color: rgba(235,235,245,0.55); text-align: center">{{b.label}}</span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="display: flex; gap: 16px; font-size: 12px; color: rgba(235,235,245,0.6)">
+          <span><span style="color: {{accent}}">■</span> You cleaned</span>
+          <span><span style="color: #63E6E2">■</span> Autopilot</span>
+        </div>
+      </section>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 20px">
+        <section aria-label="Autopilot" style="flex: 1 1 320px; border-radius: 24px; padding: 8px 0; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column">
+          <h2 style="margin: 12px 20px 6px; font-size: 15px; font-weight: 600">Autopilot</h2>
+          <sc-for list="{{rules}}" as="r" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 20px; border-top: 1px solid {{r.divider}}">
+              <span style="width: 30px; height: 30px; flex: none; border-radius: 8px; background: {{r.color}}; display: flex; align-items: center; justify-content: center">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.icon}}"></path></svg>
+              </span>
+              <div style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-weight: 500">{{r.title}}</span><span style="font-size: 12px; color: rgba(235,235,245,0.55)">{{r.when}}</span></div>
+              <button type="button" role="switch" aria-checked="{{r.ariaOn}}" aria-label="{{r.title}}" onClick="{{r.toggle}}" style="width: 44px; height: 26px; flex: none; padding: 2px; border: 0; border-radius: 13px; background: {{r.track}}; display: flex; justify-content: {{r.align}}; cursor: pointer">
+                <span style="width: 22px; height: 22px; border-radius: 11px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.3)"></span>
+              </button>
+            </div>
+          </sc-for>
+        </section>
+
+        <section aria-label="Noticed" style="flex: 1 1 360px; border-radius: 24px; padding: 8px 0; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column">
+          <div style="display: flex; align-items: baseline; margin: 12px 20px 6px">
+            <h2 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">Noticed</h2>
+            <span style="font-size: 12px; color: rgba(235,235,245,0.55)">{{feedCount}}</span>
+          </div>
+          <sc-for list="{{feed}}" as="f" hint-placeholder-count="5">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 20px; border-top: 1px solid {{f.divider}}">
+              <span style="width: 8px; height: 8px; flex: none; border-radius: 4px; background: {{f.dot}}"></span>
+              <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+                <span style="font-weight: 500">{{f.title}}</span>
+                <span style="font-size: 12px; color: rgba(235,235,245,0.55)">{{f.when}}</span>
+              </div>
+              <span style="font-weight: 600; font-variant-numeric: tabular-nums">{{f.size}}</span>
+              <button type="button" onClick="{{f.done}}" style="height: 26px; padding: 0 12px; border: 0; border-radius: 13px; background: {{f.btnBg}}; color: #F5F5F7; font: inherit; font-weight: 600">{{f.action}}</button>
+            </div>
+          </sc-for>
+          <sc-if value="{{feedEmpty}}" hint-placeholder-val="{{false}}">
+            <div style="padding: 28px 20px; text-align: center; color: rgba(235,235,245,0.55)">All caught up</div>
+          </sc-if>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { hover: 7, rules: { weekly: true, low: true, remind: true, report: false }, done: {} };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const weeks = [
+      ['Sep 22', 3.1, 0], ['Sep 29', 0, 1.2], ['Oct 6', 8.4, 2.0], ['Oct 13', 0, 1.6],
+      ['Oct 20', 5.2, 4.2], ['Oct 27', 0, 2.4], ['Nov 3', 12.6, 3.1], ['Nov 10', 6.0, 4.2]
+    ];
+    const max = 18;
+    const hover = this.state.hover;
+    const bars = weeks.map(([label, manual, auto], i) => ({
+      label,
+      h: Math.max(4, Math.round((manual + auto) / max * 120)) + 'px',
+      manual: String(manual), auto: String(auto),
+      op: i === hover ? '1' : '0.55',
+      aria: label + ': ' + (manual + auto).toFixed(1) + ' GB recovered',
+      enter: () => this.setState({ hover: i })
+    }));
+    const h = weeks[hover];
+    const month = weeks.slice(4).reduce((s, w) => s + w[1] + w[2], 0);
+
+    const rulesState = this.state.rules;
+    const ruleDefs = [
+      { id: 'weekly', title: 'Clean safe items weekly', when: 'Sundays at 03:00 · only when the Mac is idle', color: '#9C8CFF', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2' },
+      { id: 'low', title: 'Prune caches when space is low', when: 'Below 20 GB free · tools’ own prune', color: '#FF9F0A', icon: 'M3 7h18v10H3z M7 13h.01 M11 13h6' },
+      { id: 'remind', title: 'Tell me when 5 GB is ready', when: 'At most every 3 days', color: '#0A84FF', icon: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10 21h4' },
+      { id: 'report', title: 'Monthly report', when: 'First Monday · what came back, what grew', color: '#63E6E2', icon: 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2' }
+    ];
+    const rules = ruleDefs.map((r, i) => {
+      const on = !!rulesState[r.id];
+      return {
+        ...r, ariaOn: on ? 'true' : 'false',
+        track: on ? '#30D158' : 'rgba(255,255,255,0.18)',
+        align: on ? 'flex-end' : 'flex-start',
+        divider: i === 0 ? 'transparent' : 'rgba(255,255,255,0.06)',
+        toggle: () => this.setState({ rules: { ...rulesState, [r.id]: !on } })
+      };
+    });
+
+    const done = this.state.done;
+    const items = [
+      { id: 'docker', title: 'Docker build cache grew', when: 'Today, 10:42', size: '+3.1 GB', action: 'Clean', dot: '#FF9F0A', primary: true },
+      { id: 'idle', title: 'desktop-agent untouched for 60 days', when: 'Rust target folder', size: '6.8 GB', action: 'Review', dot: '#9C8CFF', primary: true },
+      { id: 'left', title: 'Meetily left data behind', when: 'Application Support', size: '3.4 GB', action: 'Remove', dot: '#0A84FF', primary: false },
+      { id: 'swap', title: 'Memory spilled to disk', when: 'A restart gives most of it back', size: '12.9 GB', action: 'Tonight', dot: '#FF453A', primary: false },
+      { id: 'auto', title: 'Autopilot pruned npm and uv', when: 'Sunday, 03:04', size: '−4.2 GB', action: 'OK', dot: '#30D158', primary: false }
+    ].filter((f) => !done[f.id]);
+    const feed = items.map((f, i) => ({
+      ...f,
+      divider: i === 0 ? 'transparent' : 'rgba(255,255,255,0.06)',
+      btnBg: f.primary ? accent : 'rgba(255,255,255,0.1)',
+      done: () => this.setState({ done: { ...done, [f.id]: true } })
+    }));
+
+    return {
+      accent, bars, rules, feed,
+      feedEmpty: feed.length === 0,
+      feedCount: feed.length ? feed.length + ' new' : '',
+      barLabel: 'Week of ' + h[0] + ' · ' + (h[1] + h[2]).toFixed(1) + ' GB (' + h[2].toFixed(1) + ' by Autopilot)',
+      monthTotal: month.toFixed(1) + ' GB'
+    };
+  }
+}
+</script>
+</body>
+</html>

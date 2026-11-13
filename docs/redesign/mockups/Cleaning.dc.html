@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Clean Up running</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1C1C1E}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div role="dialog" aria-labelledby="clean-title" style="width: 640px; height: 760px; box-sizing: border-box; border-radius: 22px; background: #2A2A2D; border: 1px solid rgba(255,255,255,0.1); color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; overflow: hidden">
+  <div style="padding: 32px 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center">
+    <div style="position: relative; width: 120px; height: 120px">
+      <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Clean Up progress: 4 of 6 steps done">
+        <g transform="rotate(-90 60 60)" fill="none" stroke-width="10" stroke-linecap="round">
+          <circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,0.08)"></circle>
+          <circle cx="60" cy="60" r="52" stroke="{{accent}}" stroke-dasharray="218 327"></circle>
+        </g>
+      </svg>
+      <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+        <span style="font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums">36 GB</span>
+        <span style="font-size: 11px; color: rgba(235,235,245,0.6)">freed so far</span>
+      </div>
+    </div>
+    <h1 id="clean-title" style="margin: 0; font-size: 20px; font-weight: 600">Cleaning up…</h1>
+    <p style="margin: 0; max-width: 440px; font-size: 13px; line-height: 1.45; color: rgba(235,235,245,0.6)">Step 5 of 6. You can keep working — BranchSpace skips anything that's in use and tells you why.</p>
+  </div>
+
+  <ol aria-label="Steps" style="list-style: none; margin: 0 24px; padding: 0; border-radius: 14px; background: rgba(255,255,255,0.05); overflow: hidden">
+    <li style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px">
+      <span style="width: 22px; height: 22px; border-radius: 11px; background: #30D158; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>
+      <span style="flex: 1">Simulator runtimes</span><span style="color: rgba(235,235,245,0.6); font-variant-numeric: tabular-nums">Freed 15.8 GB</span>
+    </li>
+    <li style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; border-top: 1px solid rgba(255,255,255,0.06)">
+      <span style="width: 22px; height: 22px; border-radius: 11px; background: #30D158; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>
+      <span style="flex: 1">Docker build cache and unused images</span><span style="color: rgba(235,235,245,0.6); font-variant-numeric: tabular-nums">Freed 4 GB</span>
+    </li>
+    <li style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; border-top: 1px solid rgba(255,255,255,0.06)">
+      <span style="width: 22px; height: 22px; border-radius: 11px; background: #30D158; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>
+      <span style="flex: 1">Simulators for removed runtimes</span><span style="color: rgba(235,235,245,0.6); font-variant-numeric: tabular-nums">Freed 3.6 GB</span>
+    </li>
+    <li style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; border-top: 1px solid rgba(255,255,255,0.06)">
+      <span style="width: 22px; height: 22px; border-radius: 11px; background: #FF9F0A; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 7v6 M12 17h.01"></path></svg></span>
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span>Codex sessions</span><span style="font-size: 12px; color: #FF9F0A">Skipped — Codex is open. Quit it and run again.</span></span><span style="color: rgba(235,235,245,0.6)">—</span>
+    </li>
+    <li style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; border-top: 1px solid rgba(255,255,255,0.06); background: rgba(156,140,255,0.08)">
+      <span style="width: 22px; height: 22px; border-radius: 11px; border: 2.5px solid {{accent}}; border-right-color: transparent; box-sizing: border-box"></span>
+      <span style="flex: 1; font-weight: 600">Package caches</span><span style="color: {{accent}}; font-variant-numeric: tabular-nums">pnpm store prune…</span>
+    </li>
+    <li style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; border-top: 1px solid rgba(255,255,255,0.06)">
+      <span style="width: 22px; height: 22px; border-radius: 11px; border: 1.5px solid rgba(235,235,245,0.3); box-sizing: border-box"></span>
+      <span style="flex: 1; color: rgba(235,235,245,0.6)">Review folders in 27 idle projects</span><span style="color: rgba(235,235,245,0.45)">Opens last</span>
+    </li>
+  </ol>
+
+  <div style="flex: 1"></div>
+  <div style="display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-top: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.12)">
+    <span style="flex: 1; font-size: 12px; color: rgba(235,235,245,0.6)">Every step keeps a receipt in Activity. Folders go to the Trash with Put Back.</span>
+    <button type="button" disabled style="height: 32px; padding: 0 18px; border-radius: 16px; border: 0; background: rgba(255,255,255,0.08); color: rgba(235,235,245,0.45); font: inherit; font-weight: 600">Done</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":640,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#8B7BF5' };
+  }
+}
+</script>
+</body>
+</html>

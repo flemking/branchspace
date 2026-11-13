@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Developer Data</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1C1C1E}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: #1C1C1E; color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="devdata" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.06)">
+      <div style="flex: 1; min-width: 200px">
+        <h1 style="margin: 0; font-size: 15px; font-weight: 600">Developer Data</h1>
+        <p style="margin: 2px 0 0; font-size: 12px; color: rgba(235,235,245,0.6)">153 GB of caches, toolchains and agent data outside your projects</p>
+      </div>
+      <label style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: rgba(255,255,255,0.08); color: rgba(235,235,245,0.6)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+        <input type="search" placeholder="Filter" aria-label="Filter developer data" style="width: 120px; border: 0; background: transparent; color: #F5F5F7; font: inherit; outline: none">
+      </label>
+    </header>
+
+    <div style="width: 100%; max-width: 900px; margin: 0 auto; box-sizing: border-box; padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 28px">
+
+      <section aria-label="Summary" style="border-radius: 20px; padding: 26px 28px; background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.04)); border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 20px">
+        <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 20px">
+          <div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px">
+              <span style="font-size: 44px; line-height: 1; font-weight: 700; letter-spacing: -1px; color: {{accent}}">49 GB</span>
+              <span style="font-size: 17px; color: rgba(235,235,245,0.6)">can be cleaned now</span>
+            </div>
+            <p style="margin: 0; font-size: 13px; line-height: 1.45; color: rgba(235,235,245,0.6)">Keeping what's in use: your default versions, the newest browsers and runtimes, recent sessions. Up to 52 GB if you empty everything.</p>
+          </div>
+          <a href="Cleaning.dc.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 22px; border-radius: 20px; background: {{accent}}; color: #FFFFFF; font-size: 14px; font-weight: 600">Clean All 49 GB</a>
+        </div>
+        <div style="display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px">
+          <span style="width: 55%; background: #0A84FF"></span>
+          <span style="width: 18%; background: #AC8E68"></span>
+          <span style="width: 7.7%; background: #5E5CE6"></span>
+          <span style="width: 6.9%; background: #63E6E2"></span>
+          <span style="width: 5.2%; background: #FF9F0A"></span>
+          <span style="width: 3.8%; background: #64D2FF"></span>
+          <span style="width: 2.4%; background: #5AC8FA"></span>
+          <span style="width: 1%; background: #8E8E93"></span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: rgba(235,235,245,0.6)">
+          <span><span style="color: #0A84FF">●</span> Xcode 28.7 GB</span>
+          <span><span style="color: #AC8E68">●</span> Package caches 9.4 GB</span>
+          <span><span style="color: #5E5CE6">●</span> Docker 4 GB</span>
+          <span><span style="color: #63E6E2">●</span> AI agents 3.6 GB</span>
+          <span><span style="color: #FF9F0A">●</span> Browser &amp; app caches 2.7 GB</span>
+          <span><span style="color: #64D2FF">●</span> Test browsers 2 GB</span>
+          <span><span style="color: #5AC8FA">●</span> AI models 1.3 GB</span>
+          <span><span style="color: #8E8E93">●</span> Editors 0.5 GB</span>
+        </div>
+      </section>
+
+      <section aria-label="Memory on disk" style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; background: rgba(255,159,10,0.1); border: 1px solid rgba(255,159,10,0.22)">
+        <span style="width: 30px; height: 30px; flex: none; border-radius: 8px; background: #FF9F0A; display: flex; align-items: center; justify-content: center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16v8H4z M8 8V5 M12 8V5 M16 8V5 M8 19v-3 M12 19v-3 M16 19v-3"></path></svg></span>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-weight: 600">12.9 GB of memory spilled onto your disk</span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.75)">Restarting gives back about 10.7 GB. Using the most: Chrome 4.7 GB · OrbStack 2.3 GB · Claude 2.1 GB</span>
+        </div>
+      </section>
+
+      <sc-for list="{{groups}}" as="group" hint-placeholder-count="3">
+        <section style="display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; align-items: baseline; gap: 10px; padding: 0 4px">
+            <h2 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">{{group.title}}</h2>
+            <span style="font-size: 13px; font-weight: 600; color: rgba(235,235,245,0.6)">{{group.total}}</span>
+          </div>
+          <div style="border-radius: 14px; background: rgba(255,255,255,0.05); overflow: hidden">
+            <sc-for list="{{group.rows}}" as="row" hint-placeholder-count="3">
+              <div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border-top: 1px solid {{row.divider}}">
+                <span style="width: 30px; height: 30px; flex: none; border-radius: 8px; background: {{group.color}}; opacity: {{row.tileOpacity}}; display: flex; align-items: center; justify-content: center">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{group.icon}}"></path></svg>
+                </span>
+                <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                  <span style="font-weight: 500">{{row.name}}</span>
+                  <span style="font-size: 12px; color: rgba(235,235,245,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{row.why}}</span>
+                </div>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 1px">
+                  <span style="font-weight: 600; font-variant-numeric: tabular-nums; color: {{row.sizeColor}}">{{row.size}}</span>
+                  <span style="font-size: 11px; color: rgba(235,235,245,0.45)">{{row.how}}</span>
+                </div>
+                <sc-if value="{{row.cleanable}}" hint-placeholder-val="{{true}}">
+                  <button type="button" style="width: 74px; height: 28px; border-radius: 14px; border: 0; background: rgba(156,140,255,0.2); color: #C9C0FF; font: inherit; font-weight: 600">Clean…</button>
+                </sc-if>
+                <sc-if value="{{row.showOnly}}" hint-placeholder-val="{{false}}">
+                  <button type="button" style="width: 74px; height: 28px; border-radius: 14px; border: 0; background: rgba(255,255,255,0.08); color: #F5F5F7; font: inherit; font-weight: 500">Show</button>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-for>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const row = (name, why, size, how, cleanable) => ({ name, why, size, how, cleanable, showOnly: !cleanable });
+    const decorate = (rows) => rows.map((r, i) => ({
+      ...r,
+      divider: i === 0 ? 'transparent' : 'rgba(255,255,255,0.06)',
+      sizeColor: r.cleanable ? accent : 'rgba(235,235,245,0.6)',
+      tileOpacity: r.cleanable ? '1' : '0.45'
+    }));
+    const groups = [
+      { title: 'Xcode', total: '28.7 GB', color: '#0A84FF', icon: 'M14 4l6 6-3 3-6-6z M11 7L4 14l3 3 7-7', rows: [
+        row('Simulator runtimes', 'iOS 26.4 and 26.5 can go; the newest runtime stays', '25.1 GB', 'Deleted with simctl', true),
+        row('Simulators', 'Devices for runtimes that are no longer installed', '3.6 GB', 'xcrun simctl delete unavailable', true)
+      ] },
+      { title: 'Package caches', total: '9.4 GB', color: '#AC8E68', icon: 'M21 8l-9-5-9 5 9 5 9-5z M3 8v8l9 5 9-5V8 M12 13v8', rows: [
+        row('npx packages', 'Tools npx downloaded more than 30 days ago', '2.5 GB', 'To the Trash, Put Back', true),
+        row('pnpm store', 'Packages no project references any more', '2.4 GB', 'pnpm store prune', true),
+        row('Gradle caches', 'Dependencies and Gradle distributions', '1.4 GB', 'To the Trash, Put Back', true),
+        row('Go caches', 'Module and build cache', '1.3 GB', 'go clean -cache', true),
+        row('Cargo registry', 'Crates Cargo downloaded and unpacked', '1.2 GB', 'To the Trash, Put Back', true)
+      ] },
+      { title: 'AI agents', total: '23 GB', color: '#63E6E2', icon: 'M7 7h10v10H7z M9 2v3 M15 2v3 M9 19v3 M15 19v3 M2 9h3 M2 15h3 M19 9h3 M19 15h3', rows: [
+        row('Codex sessions', 'Transcripts older than 30 days', '3.6 GB', 'To the Trash, Put Back', true),
+        row('Hermes', 'Agent profiles and state — your data', '14.7 GB', 'Shown only', false),
+        row('Claude Code transcripts', 'Claude Code removes them after 30 days itself', '4.8 GB', 'Shown only', false)
+      ] },
+      { title: 'Browser & app caches', total: '2.7 GB', color: '#FF9F0A', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18', rows: [
+        row('Chrome cache', 'Pages and images Chrome cached — not your history or tabs', '1.6 GB', 'Quit Chrome first', true),
+        row('Slack and Claude caches', 'Images, files and code the apps download again', '1.1 GB', 'Quit the apps first', true)
+      ] }
+    ].map((g) => ({ ...g, rows: decorate(g.rows) }));
+    return { accent, groups };
+  }
+}
+</script>
+</body>
+</html>

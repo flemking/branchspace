@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — My Mac</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1C1C1E}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: #1C1C1E; color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="mymac" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.06)">
+      <div style="flex: 1; min-width: 200px">
+        <h1 style="margin: 0; font-size: 15px; font-weight: 600">My Mac</h1>
+        <p style="margin: 2px 0 0; font-size: 12px; color: rgba(235,235,245,0.6)">Smart Scan · measured 12 minutes ago · 4.8 million files</p>
+      </div>
+      <button type="button" style="display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; border: 0; background: rgba(255,255,255,0.08); color: #F5F5F7; font: inherit; font-weight: 500">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg>
+        Measure Again
+      </button>
+    </header>
+
+    <div style="width: 100%; max-width: 900px; margin: 0 auto; box-sizing: border-box; padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 32px">
+
+      <section aria-label="Disk summary" style="border-radius: 20px; padding: 28px; background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.04)); border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 24px">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 32px">
+          <div style="position: relative; width: 200px; height: 200px; flex: none">
+            <svg width="200" height="200" viewBox="0 0 200 200" role="img" aria-label="Disk: 468 GB used of 494 GB, 26 GB free">
+              <g transform="rotate(-90 100 100)" fill="none" stroke-width="20">
+                <circle cx="100" cy="100" r="84" stroke="rgba(255,255,255,0.06)"></circle>
+                <circle cx="100" cy="100" r="84" stroke="#9C8CFF" stroke-dasharray="88.8 527.8" stroke-dashoffset="0"></circle>
+                <circle cx="100" cy="100" r="84" stroke="#BF5AF2" stroke-dasharray="104.8 527.8" stroke-dashoffset="-90.8"></circle>
+                <circle cx="100" cy="100" r="84" stroke="#0A84FF" stroke-dasharray="39.7 527.8" stroke-dashoffset="-197.7"></circle>
+                <circle cx="100" cy="100" r="84" stroke="#5AC8FA" stroke-dasharray="46.1 527.8" stroke-dashoffset="-239.3"></circle>
+                <circle cx="100" cy="100" r="84" stroke="#FF9F0A" stroke-dasharray="62.1 527.8" stroke-dashoffset="-287.4"></circle>
+                <circle cx="100" cy="100" r="84" stroke="#FF375F" stroke-dasharray="9.8 527.8" stroke-dashoffset="-351.5"></circle>
+                <circle cx="100" cy="100" r="84" stroke="#AC8E68" stroke-dasharray="20.4 527.8" stroke-dashoffset="-363.3"></circle>
+                <circle cx="100" cy="100" r="84" stroke="#8E8E93" stroke-dasharray="112.3 527.8" stroke-dashoffset="-385.7"></circle>
+              </g>
+            </svg>
+            <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px">
+              <span style="font-size: 30px; font-weight: 700; letter-spacing: -0.5px; color: #FF6961; font-variant-numeric: tabular-nums">26 GB</span>
+              <span style="font-size: 12px; color: rgba(235,235,245,0.6)">available</span>
+            </div>
+          </div>
+
+          <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+            <div>
+              <div style="font-size: 17px; font-weight: 600">Macintosh HD</div>
+              <div style="font-size: 13px; color: rgba(235,235,245,0.6)">468 GB of 494 GB used · 95% full</div>
+            </div>
+            <div>
+              <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px">
+                <span style="font-size: 48px; line-height: 1; font-weight: 700; letter-spacing: -1px; color: {{accent}}; font-variant-numeric: tabular-nums">{{selectedLabel}}</span>
+                <span style="font-size: 17px; color: rgba(235,235,245,0.6)">ready to clean</span>
+              </div>
+              <p style="margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: rgba(235,235,245,0.6)">Afterwards you'll have <strong style="color: #F5F5F7">{{afterLabel}}</strong> free. Everything selected rebuilds or downloads again by itself.</p>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+              <a href="Cleaning.dc.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 26px; border-radius: 22px; background: {{accent}}; color: #FFFFFF; font-size: 15px; font-weight: 600">Clean Up {{selectedLabel}}</a>
+              <span style="font-size: 12px; color: rgba(235,235,245,0.6)">⌘↩ · Takes about 2 minutes</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 20px; font-size: 12px">
+          <div style="display: flex; align-items: center; gap: 8px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #9C8CFF"></span><span style="flex: 1; color: rgba(235,235,245,0.6)">Rebuildable project data</span><span>85 GB</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #BF5AF2"></span><span style="flex: 1; color: rgba(235,235,245,0.6)">Developer tools &amp; caches</span><span>100 GB</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #0A84FF"></span><span style="flex: 1; color: rgba(235,235,245,0.6)">Apps</span><span>39 GB</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #5AC8FA"></span><span style="flex: 1; color: rgba(235,235,245,0.6)">App data</span><span>45 GB</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #FF9F0A"></span><span style="flex: 1; color: rgba(235,235,245,0.6)">Documents &amp; files</span><span>60 GB</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #FF375F"></span><span style="flex: 1; color: rgba(235,235,245,0.6)">Music, photos &amp; video</span><span>11 GB</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #AC8E68"></span><span style="flex: 1; color: rgba(235,235,245,0.6)">Homebrew &amp; libraries</span><span>21 GB</span></div>
+          <div style="display: flex; align-items: center; gap: 8px"><span style="width: 9px; height: 9px; border-radius: 5px; background: #8E8E93"></span><span style="flex: 1; color: rgba(235,235,245,0.6)">macOS &amp; other</span><span>107 GB</span></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="safe-title" style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 0 4px">
+          <div style="flex: 1; min-width: 220px">
+            <h2 id="safe-title" style="margin: 0; font-size: 17px; font-weight: 600">Safe to clean</h2>
+            <p style="margin: 2px 0 0; font-size: 13px; color: rgba(235,235,245,0.6)">Rebuilds or downloads again by itself. Nothing of yours is lost.</p>
+          </div>
+          <span style="font-size: 17px; font-weight: 600; color: rgba(235,235,245,0.6); font-variant-numeric: tabular-nums">{{selectedLabel}} of 70.7 GB</span>
+        </div>
+        <div style="border-radius: 14px; background: rgba(255,255,255,0.05); overflow: hidden">
+          <sc-for list="{{items}}" as="item" hint-placeholder-count="6">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border-top: 1px solid {{item.divider}}">
+              <input id="{{item.id}}" type="checkbox" checked="{{item.checked}}" onChange="{{item.toggle}}" style="width: 16px; height: 16px; accent-color: {{accent}}; margin: 0">
+              <span style="width: 30px; height: 30px; flex: none; border-radius: 8px; background: {{item.color}}; display: flex; align-items: center; justify-content: center">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.icon}}"></path></svg>
+              </span>
+              <label for="{{item.id}}" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 13px; font-weight: 500">{{item.title}}</span>
+                <span style="font-size: 12px; color: rgba(235,235,245,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.detail}}</span>
+              </label>
+              <span style="font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: {{item.sizeColor}}">{{item.size}}</span>
+              <button type="button" aria-label="See what {{item.title}} removes" style="width: 28px; height: 28px; border: 0; border-radius: 14px; background: transparent; color: rgba(235,235,245,0.45); display: flex; align-items: center; justify-content: center">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+              </button>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <section aria-label="More you could clean" style="display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0 4px; font-size: 17px; font-weight: 600">More, when you have a minute</h2>
+        <div style="border-radius: 14px; background: rgba(255,255,255,0.05); overflow: hidden">
+          <a href="Projects.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; color: #F5F5F7">
+            <span style="width: 30px; height: 30px; border-radius: 8px; background: #FF9F0A; display: flex; align-items: center; justify-content: center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></span>
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Worth a look · 9 items</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">Projects you're working on, agent history, Downloads, Docker volumes</span></span>
+            <span style="font-weight: 600; color: rgba(235,235,245,0.6)">79 GB</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(235,235,245,0.45)" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+          </a>
+          <a href="Apps.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border-top: 1px solid rgba(255,255,255,0.06); color: #F5F5F7">
+            <span style="width: 30px; height: 30px; border-radius: 8px; background: #0A84FF; display: flex; align-items: center; justify-content: center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"></path></svg></span>
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Apps you may not need · 8 items</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">iMovie, CapCut, Logic Pro, leftovers from Meetily and Windsurf, 18 installers</span></span>
+            <span style="font-weight: 600; color: rgba(235,235,245,0.6)">21 GB</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(235,235,245,0.45)" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+          </a>
+          <div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border-top: 1px solid rgba(255,255,255,0.06)">
+            <span style="width: 30px; height: 30px; border-radius: 8px; background: #8E8E93; display: flex; align-items: center; justify-content: center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span>
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Every folder, by size</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">Documents 92 GB · Library 64 GB · .codex 15 GB · .hermes 15 GB · Music 10 GB</span></span>
+            <span style="font-weight: 600; color: rgba(235,235,245,0.6)">315 GB</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(235,235,245,0.45)" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { off: {} };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const icons = {
+      hammer: 'M14 4l6 6-3 3-6-6z M11 7L4 14l3 3 7-7',
+      branch: 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
+      docker: 'M3 10h18v9H3z M7 10V6h4v4 M13 10V6h4v4',
+      cpu: 'M7 7h10v10H7z M9 2v3 M15 2v3 M9 19v3 M15 19v3 M2 9h3 M2 15h3 M19 9h3 M19 15h3',
+      box: 'M21 8l-9-5-9 5 9 5 9-5z M3 8v8l9 5 9-5V8 M12 13v8'
+    };
+    const raw = [
+      { id: 'sim', title: 'Simulator runtimes', detail: 'iOS 26.4 and 26.5 — the newest runtime stays', gb: 25.1, icon: icons.hammer, color: '#0A84FF' },
+      { id: 'idle', title: 'Rebuildable folders in 27 idle projects', detail: 'node_modules, Rust targets and builds — reviewed with a Git check first', gb: 18.7, icon: icons.branch, color: '#9C8CFF' },
+      { id: 'docker', title: 'Docker build cache and unused images', detail: 'Containers and volumes are never touched', gb: 4.0, icon: icons.docker, color: '#5E5CE6' },
+      { id: 'simdev', title: 'Simulators for removed runtimes', detail: 'Devices nothing can boot any more', gb: 3.6, icon: icons.hammer, color: '#0A84FF' },
+      { id: 'codex', title: 'Codex sessions older than 30 days', detail: 'Transcripts, not settings', gb: 3.6, icon: icons.cpu, color: '#63E6E2' },
+      { id: 'caches', title: 'Package caches', detail: 'npx, pnpm, Gradle, Go, Cargo, Bun, npm — each tool’s own prune', gb: 15.7, icon: icons.box, color: '#AC8E68' }
+    ];
+    const off = this.state.off;
+    const fmt = (gb) => gb.toFixed(1).replace('.0', '') + ' GB';
+    let selected = 0;
+    const items = raw.map((r, i) => {
+      const checked = !off[r.id];
+      if (checked) selected += r.gb;
+      return {
+        ...r, checked, size: fmt(r.gb),
+        sizeColor: checked ? accent : 'rgba(235,235,245,0.6)',
+        divider: i === 0 ? 'transparent' : 'rgba(255,255,255,0.06)',
+        toggle: () => this.setState({ off: { ...off, [r.id]: checked } })
+      };
+    });
+    return {
+      accent, items,
+      selectedLabel: fmt(selected),
+      afterLabel: fmt(26 + selected) + ' (' + Math.round((26 + selected) / 494 * 100) + '%)'
+    };
+  }
+}
+</script>
+</body>
+</html>

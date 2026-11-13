@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Clean Up done</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1C1C1E}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div role="dialog" aria-labelledby="done-title" style="width: 640px; height: 760px; box-sizing: border-box; border-radius: 22px; background: #2A2A2D; border: 1px solid rgba(255,255,255,0.1); color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; overflow: hidden">
+  <div style="padding: 28px 28px 18px; display: flex; align-items: center; gap: 18px">
+    <span style="width: 64px; height: 64px; flex: none; border-radius: 32px; background: rgba(48,209,88,0.18); display: flex; align-items: center; justify-content: center">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#30D158" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+    </span>
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 3px">
+      <h1 id="done-title" style="margin: 0; font-size: 28px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums">{{freedText}} freed</h1>
+      <span style="color: rgba(235,235,245,0.65)">93 GB free now · took 2 min 40 s</span>
+    </div>
+  </div>
+
+  <section aria-label="Disk before and after" style="margin: 0 24px; padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span style="width: 44px; font-size: 12px; color: rgba(235,235,245,0.6)">Before</span>
+      <div role="img" aria-label="Before: 468 GB used, 26 GB free" style="flex: 1; display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: #30D158">
+        <span style="width: 94.7%; background: #636366"></span>
+      </div>
+      <span style="width: 64px; text-align: right; font-size: 12px; font-weight: 600; color: #FF453A; font-variant-numeric: tabular-nums">26 GB</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span style="width: 44px; font-size: 12px; color: rgba(235,235,245,0.6)">After</span>
+      <div role="img" aria-label="After: 401 GB used, 93 GB free; the highlighted part is what was freed" style="flex: 1; display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: #30D158">
+        <span style="width: 81.2%; background: #636366"></span>
+        <span style="width: {{hiWidth}}; background: {{hiColor}}"></span>
+      </div>
+      <span style="width: 64px; text-align: right; font-size: 12px; font-weight: 600; color: #30D158; font-variant-numeric: tabular-nums">93 GB</span>
+    </div>
+    <div style="display: flex; height: 8px; gap: 2px; margin-left: 56px; margin-right: 76px">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+        <span style="flex: {{r.flex}}; border-radius: 2px; background: {{r.color}}; opacity: {{r.op}}"></span>
+      </sc-for>
+    </div>
+  </section>
+
+  <div style="flex: 1; min-height: 0; overflow-y: auto; margin: 14px 24px 0; border-radius: 16px; background: rgba(255,255,255,0.05)">
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+      <div style="border-top: 1px solid {{r.divider}}">
+        <button type="button" aria-expanded="{{r.expanded}}" onClick="{{r.toggle}}" onMouseEnter="{{r.enter}}" onMouseLeave="{{r.leave}}" style="width: 100%; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 14px; border: 0; background: {{r.bg}}; color: #F5F5F7; font: inherit; text-align: left; cursor: pointer">
+          <span style="width: 10px; height: 10px; flex: none; border-radius: 3px; background: {{r.color}}"></span>
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-weight: 500">{{r.name}}</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">{{r.where}}</span></span>
+          <span style="font-weight: 600; font-variant-numeric: tabular-nums">{{r.size}}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(235,235,245,0.6)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: rotate({{r.rot}})"><path d="M9 6l6 6-6 6"></path></svg>
+        </button>
+        <sc-if value="{{r.open}}" hint-placeholder-val="{{false}}">
+          <div style="padding: 2px 14px 10px 36px; display: flex; flex-direction: column; gap: 6px">
+            <sc-for list="{{r.items}}" as="it" hint-placeholder-count="3">
+              <div style="display: flex; justify-content: space-between; font-size: 12px; color: rgba(235,235,245,0.75)"><span>{{it.name}}</span><span style="font-variant-numeric: tabular-nums">{{it.size}}</span></div>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+    <div style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 14px; border-top: 1px solid rgba(255,255,255,0.06); background: rgba(255,159,10,0.08)">
+      <span style="width: 22px; height: 22px; flex: none; border-radius: 11px; background: #FF9F0A; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 7v6 M12 17h.01"></path></svg></span>
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-weight: 500">Codex sessions · 3.6 GB skipped</span><span style="font-size: 12px; color: #FFB340">Codex was open. Quit it, then run this step alone.</span></span>
+      <button type="button" onClick="{{retry}}" style="height: 30px; padding: 0 14px; border-radius: 15px; border: 0; background: rgba(255,159,10,0.22); color: #FFB340; font: inherit; font-weight: 600">{{retryLabel}}</button>
+    </div>
+  </div>
+
+  <p style="margin: 12px 28px 0; font-size: 12px; line-height: 1.45; color: rgba(235,235,245,0.6)">Caches and build folders come back on the next install or build. Project folders are in the Trash — Put Back restores them. Nothing in your documents or source code was touched.</p>
+
+  <div style="display: flex; align-items: center; gap: 10px; padding: 16px 24px; margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.12)">
+    <a href="Main.dc.html" style="flex: 1; font-size: 12px; font-weight: 500">Receipt saved in Activity</a>
+    <a href="SmartCare.dc.html" style="height: 32px; padding: 0 16px; border-radius: 16px; background: rgba(255,255,255,0.08); color: #F5F5F7; display: inline-flex; align-items: center; font-weight: 500">Turn on Autopilot</a>
+    <a href="MainV2.dc.html" style="height: 32px; padding: 0 20px; border-radius: 16px; background: {{accent}}; color: #FFFFFF; display: inline-flex; align-items: center; font-weight: 600">Done</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":640,"height":760}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { open: 'xcode', hover: '', retried: false };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const { open, hover, retried } = this.state;
+    const fmt = (gb) => gb.toFixed(1).replace('.0', '') + ' GB';
+    const cats = [
+      { id: 'xcode', name: 'Xcode', where: 'Deleted · Xcode downloads runtimes again on demand', color: '#0A84FF', items: [['Simulator runtimes (iOS 16, 17.0)', 25.1], ['Simulators for removed runtimes', 3.6]] },
+      { id: 'builds', name: 'Project builds · 27 idle projects', where: 'In the Trash · Put Back works', color: '#9C8CFF', items: [['desktop-agent · src-tauri/target', 6.8], ['ml-notebooks · .venv', 2.9], ['booking-app · node_modules', 2.1], ['24 more projects', 6.9]] },
+      { id: 'pkg', name: 'Package caches', where: 'Pruned with each tool’s own command', color: '#AC8E68', items: [['npx', 2.5], ['pnpm store', 2.4], ['Gradle', 1.4], ['Go', 1.3], ['Cargo', 1.2]] },
+      { id: 'docker', name: 'Docker', where: 'docker image prune · builder prune', color: '#5E5CE6', items: [['Build cache 7+ days', 1.9], ['4 unused images', 2.1]] },
+      { id: 'browser', name: 'Browsers', where: 'Deleted · re-downloaded when needed', color: '#E08A00', items: [['Playwright browsers', 2.0], ['Chrome cache', 1.6]] },
+      { id: 'brew', name: 'Homebrew', where: 'brew cleanup', color: '#8E8E93', items: [['Old versions and downloads', 3.3]] }
+    ];
+    let total = 0;
+    const withSize = cats.map((c) => {
+      const gb = c.items.reduce((s, it) => s + it[1], 0);
+      total += gb;
+      return { ...c, gb };
+    });
+    const rows = withSize.map((c, i) => {
+      const isOpen = open === c.id;
+      return {
+        name: c.name, where: c.where, color: c.color, size: fmt(c.gb), flex: String(c.gb),
+        op: hover && hover !== c.id ? '0.3' : '1',
+        open: isOpen, expanded: isOpen ? 'true' : 'false', rot: isOpen ? '90deg' : '0deg',
+        bg: isOpen || hover === c.id ? 'rgba(255,255,255,0.05)' : 'transparent',
+        divider: i === 0 ? 'transparent' : 'rgba(255,255,255,0.06)',
+        items: c.items.map(([name, gb]) => ({ name, size: fmt(gb) })),
+        toggle: () => this.setState({ open: isOpen ? '' : c.id }),
+        enter: () => this.setState({ hover: c.id }),
+        leave: () => this.setState({ hover: '' })
+      };
+    });
+    const h = withSize.find((c) => c.id === hover);
+    return {
+      accent, rows,
+      freedText: fmt(total),
+      hiWidth: h ? (h.gb / 494 * 100).toFixed(1) + '%' : '0%',
+      hiColor: h ? h.color : 'transparent',
+      retry: () => this.setState({ retried: !retried }),
+      retryLabel: retried ? 'Waiting for Codex…' : 'Run again'
+    };
+  }
+}
+</script>
+</body>
+</html>

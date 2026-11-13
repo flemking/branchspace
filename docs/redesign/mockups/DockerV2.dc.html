@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Docker, visual</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#161618}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: radial-gradient(120% 80% at 70% 0%, #1F2140 0%, #161618 55%); color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="docker" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 24px">
+      <div style="flex: 1; min-width: 200px">
+        <h1 style="margin: 0; font-size: 15px; font-weight: 600">Docker</h1>
+        <p style="margin: 2px 0 0; font-size: 12px; color: rgba(235,235,245,0.6)">OrbStack · 26 images · 25 containers (22 running) · 85 volumes</p>
+      </div>
+      <a href="Docker.dc.html" style="height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(255,255,255,0.08); color: #F5F5F7; display: inline-flex; align-items: center; font-weight: 500">Every item</a>
+    </header>
+
+    <div style="width: 100%; max-width: 1060px; margin: 0 auto; box-sizing: border-box; padding: 8px 24px 48px; display: flex; flex-direction: column; gap: 18px">
+
+      <div style="display: flex; flex-wrap: wrap; gap: 18px">
+        <section aria-label="Docker disk use" style="flex: 3 1 420px; border-radius: 24px; padding: 20px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; align-items: baseline; gap: 10px">
+            <span style="font-size: 34px; line-height: 1; font-weight: 700">33.5 GB</span>
+            <span style="color: rgba(235,235,245,0.6)">used by Docker</span>
+          </div>
+          <div role="img" aria-label="24.9 GB in use, 4 GB safe to remove, 4.6 GB to check first" style="display: flex; height: 18px; gap: 3px">
+            <span style="flex: 24.9; border-radius: 5px; background: #48484A"></span>
+            <span style="flex: 4; border-radius: 5px; background: {{accent}}"></span>
+            <span style="flex: 4.6; border-radius: 5px; background: #FF9F0A"></span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px">
+            <div style="display: flex; flex-direction: column; gap: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(235,235,245,0.6)"><span style="width: 8px; height: 8px; border-radius: 2px; background: #8E8E93"></span>In use</span><span style="font-size: 20px; font-weight: 700">24.9 GB</span></div>
+            <div style="display: flex; flex-direction: column; gap: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(235,235,245,0.6)"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{accent}}"></span>Safe to remove</span><span style="font-size: 20px; font-weight: 700; color: {{accent}}">4 GB</span></div>
+            <div style="display: flex; flex-direction: column; gap: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(235,235,245,0.6)"><span style="width: 8px; height: 8px; border-radius: 2px; background: #FF9F0A"></span>Check first</span><span style="font-size: 20px; font-weight: 700; color: #FF9F0A">4.6 GB</span></div>
+          </div>
+        </section>
+
+        <section aria-label="Build cache, last 14 days" style="flex: 2 1 300px; border-radius: 24px; padding: 20px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: baseline; gap: 8px">
+            <h2 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">Build cache</h2>
+            <span style="font-size: 12px; color: {{hoverColor}}; font-variant-numeric: tabular-nums">{{hoverLabel}}</span>
+          </div>
+          <div style="display: flex; align-items: flex-end; gap: 4px; height: 96px">
+            <sc-for list="{{bars}}" as="b" hint-placeholder-count="14">
+              <div onMouseEnter="{{b.enter}}" onMouseLeave="{{b.leave}}" title="{{b.tip}}" style="flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default">
+                <span style="width: 100%; height: {{b.h}}; border-radius: 4px; background: {{b.bg}}"></span>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 11px; color: rgba(235,235,245,0.5)"><span>2 weeks ago</span><span>Today</span></div>
+          <p style="margin: 0; font-size: 12px; line-height: 1.45; color: rgba(235,235,245,0.7)"><span style="color: #FFB340; font-weight: 600">+3.1 GB today</span> from rebuilding workers-build. Layers older than 7 days are in Safe to remove.</p>
+        </section>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; align-items: start">
+        <section aria-label="Safe to remove" style="border-radius: 20px; background: rgba(156,140,255,0.09); border: 1px solid rgba(156,140,255,0.28); overflow: hidden">
+          <div style="display: flex; flex-direction: column; gap: 2px; padding: 14px 16px 10px">
+            <span style="font-weight: 600">Safe to remove</span>
+            <span style="font-size: 12px; color: rgba(235,235,245,0.65)">Nothing uses these. Docker pulls or rebuilds them when needed.</span>
+          </div>
+          <sc-for list="{{safe}}" as="r" hint-placeholder-count="5">
+            <label style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 16px; border-top: 1px solid rgba(255,255,255,0.06); cursor: pointer">
+              <input type="checkbox" checked="{{r.checked}}" onChange="{{r.toggle}}" style="margin: 0; accent-color: {{accent}}">
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; font-weight: 500">{{r.name}}</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">{{r.meta}}</span></span>
+              <span style="font-weight: 600; font-variant-numeric: tabular-nums">{{r.size}}</span>
+            </label>
+          </sc-for>
+        </section>
+
+        <section aria-label="Check first" style="border-radius: 20px; background: rgba(255,159,10,0.07); border: 1px solid rgba(255,159,10,0.25); overflow: hidden">
+          <div style="display: flex; flex-direction: column; gap: 2px; padding: 14px 16px 10px">
+            <span style="font-weight: 600">Check first</span>
+            <span style="font-size: 12px; color: rgba(235,235,245,0.65)">Volumes no container is attached to. They can hold old databases, so none is ticked for you.</span>
+          </div>
+          <sc-for list="{{check}}" as="r" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 16px; border-top: 1px solid rgba(255,255,255,0.06)">
+              <input type="checkbox" aria-label="Select volume {{r.name}}" checked="{{r.checked}}" onChange="{{r.toggle}}" style="margin: 0; accent-color: #FF9F0A">
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; font-weight: 500">{{r.name}}</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">{{r.meta}}</span></span>
+              <span style="font-weight: 600; font-variant-numeric: tabular-nums">{{r.size}}</span>
+              <button type="button" aria-label="Show {{r.name}} in Finder" style="width: 30px; height: 30px; border-radius: 15px; border: 0; background: rgba(255,255,255,0.08); color: #F5F5F7; display: flex; align-items: center; justify-content: center; cursor: pointer">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+              </button>
+            </div>
+          </sc-for>
+        </section>
+
+        <section aria-label="Keeps running" style="border-radius: 20px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); overflow: hidden">
+          <div style="display: flex; flex-direction: column; gap: 2px; padding: 14px 16px 10px">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 11h14v9H5z M8 11V8a4 4 0 0 1 8 0v3"></path></svg>Keeps running</span>
+            <span style="font-size: 12px; color: rgba(235,235,245,0.65)">BranchSpace never touches these.</span>
+          </div>
+          <sc-for list="{{kept}}" as="r" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 16px; border-top: 1px solid rgba(255,255,255,0.06)">
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-weight: 500">{{r.name}}</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">{{r.meta}}</span></span>
+              <span style="font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(235,235,245,0.75)">{{r.size}}</span>
+            </div>
+          </sc-for>
+        </section>
+      </div>
+
+      <div style="position: sticky; bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 20px; background: rgba(44,44,47,0.95); border: 1px solid rgba(255,255,255,0.1)">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 1px">
+          <span style="font-weight: 600">{{selCount}} selected</span>
+          <span style="font-size: 12px; color: {{noteColor}}">{{note}}</span>
+        </div>
+        <a href="Cleaning.dc.html" style="height: 38px; padding: 0 22px; border-radius: 19px; background: {{accent}}; color: #FFFFFF; display: inline-flex; align-items: center; font-weight: 600; font-variant-numeric: tabular-nums">Clean {{selSize}}</a>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { off: {}, vols: {}, hover: -1 };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const { off, vols, hover } = this.state;
+    const fmt = (gb) => (gb < 1 ? Math.round(gb * 1000) + ' MB' : gb.toFixed(1).replace('.0', '') + ' GB');
+    const safeData = [
+      { id: 'cache', name: 'Build cache · 7+ days', meta: '214 layers no recent build used', gb: 1.9 },
+      { id: 'workers', name: 'workers-build (4 old tags)', meta: 'Image · built by wrangler', gb: 1.0 },
+      { id: 'php', name: 'php:8.3-cli', meta: 'Image · pulled 7 days ago', gb: 0.6 },
+      { id: 'untagged', name: '<untagged>', meta: 'Image · 4 months old', gb: 0.4 },
+      { id: 'nginx', name: 'nginx:alpine', meta: 'Image · pulled 6 days ago', gb: 0.1 }
+    ];
+    const volData = [
+      { id: 'anon', name: 'a3f9…e21c', meta: 'Anonymous · created 4 months ago', gb: 1.9 },
+      { id: 'pgold', name: 'pgdata-old', meta: 'Named · last attached 3 months ago', gb: 1.2 },
+      { id: 'minio', name: 'minio-data-old', meta: 'Named · last attached 2 months ago', gb: 0.9 },
+      { id: 'mongo', name: 'mongo-test', meta: 'Named · last attached 5 weeks ago', gb: 0.6 }
+    ];
+    let count = 0, size = 0, volCount = 0;
+    const safe = safeData.map((r) => {
+      const on = !off[r.id];
+      if (on) { count += 1; size += r.gb; }
+      return { name: r.name, meta: r.meta, size: fmt(r.gb), checked: on, toggle: () => this.setState({ off: { ...off, [r.id]: on } }) };
+    });
+    const check = volData.map((r) => {
+      const on = !!vols[r.id];
+      if (on) { count += 1; volCount += 1; size += r.gb; }
+      return { name: r.name, meta: r.meta, size: fmt(r.gb), checked: on, toggle: () => this.setState({ vols: { ...vols, [r.id]: !on } }) };
+    });
+    const kept = [
+      { name: '22 running containers', meta: 'postgres, redis, minio, mailpit and 18 more', size: '21 MB' },
+      { name: 'Images in use', meta: 'postgres:16-alpine, pgvector, pgadmin4 and 16 more', size: '15.2 GB' },
+      { name: 'Recent build cache', meta: 'Used in the last 7 days', size: '8.3 GB' },
+      { name: 'Attached volumes', meta: '81 volumes · redis-data, pgdata and more', size: '1.4 GB' }
+    ];
+    const cache = [6.1, 6.3, 6.3, 6.6, 6.8, 6.9, 7.0, 7.0, 7.1, 7.1, 7.1, 7.1, 7.1, 10.2];
+    const bars = cache.map((v, i) => ({
+      h: Math.round(v / 11 * 96) + 'px',
+      bg: i === hover ? '#FFFFFF' : (i === cache.length - 1 ? '#FF9F0A' : 'rgba(156,140,255,0.55)'),
+      tip: (i === cache.length - 1 ? 'Today' : (cache.length - 1 - i) + ' days ago') + ': ' + v + ' GB',
+      enter: () => this.setState({ hover: i }),
+      leave: () => this.setState({ hover: -1 })
+    }));
+    const hv = hover >= 0 ? cache[hover] : null;
+    return {
+      accent, safe, check, kept, bars,
+      hoverLabel: hover >= 0 ? (hover === cache.length - 1 ? 'Today' : (cache.length - 1 - hover) + ' days ago') + ' · ' + hv + ' GB' : '10.2 GB now',
+      hoverColor: hover >= 0 ? '#F5F5F7' : 'rgba(235,235,245,0.6)',
+      selCount: count === 1 ? '1 item' : count + ' items',
+      selSize: fmt(size),
+      note: volCount ? volCount + ' volume' + (volCount === 1 ? '' : 's') + ' included — volumes are deleted, not moved to the Trash' : 'Runs docker image prune and builder prune for exactly these.',
+      noteColor: volCount ? '#FFB340' : 'rgba(235,235,245,0.6)'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Developer Data treemap</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#161618}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: radial-gradient(120% 80% at 70% 0%, #2A1F3A 0%, #161618 55%); color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="devdata" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 24px">
+      <h1 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">Developer Data</h1>
+      <div role="tablist" aria-label="View" style="display: flex; padding: 2px; border-radius: 9px; background: rgba(255,255,255,0.08)">
+        <button type="button" role="tab" aria-selected="true" style="height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: rgba(255,255,255,0.18); color: #F5F5F7; font: inherit; font-weight: 500">Map</button>
+        <a href="DeveloperData.dc.html" role="tab" aria-selected="false" style="height: 26px; padding: 0 12px; border-radius: 7px; color: #F5F5F7; display: inline-flex; align-items: center; font-weight: 500">List</a>
+      </div>
+    </header>
+
+    <div style="width: 100%; max-width: 1020px; margin: 0 auto; box-sizing: border-box; padding: 8px 24px 48px; display: flex; flex-direction: column; gap: 18px">
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+        <div style="border-radius: 18px; padding: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07)">
+          <div style="font-size: 12px; color: rgba(235,235,245,0.6)">On disk</div>
+          <div style="font-size: 28px; font-weight: 700">153 GB</div>
+        </div>
+        <div style="border-radius: 18px; padding: 16px; background: rgba(156,140,255,0.14); border: 1px solid rgba(156,140,255,0.3)">
+          <div style="font-size: 12px; color: rgba(235,235,245,0.7)">Can be cleaned</div>
+          <div style="font-size: 28px; font-weight: 700; color: {{accent}}">49 GB</div>
+        </div>
+        <div style="border-radius: 18px; padding: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07)">
+          <div style="font-size: 12px; color: rgba(235,235,245,0.6)">Grew this week</div>
+          <div style="font-size: 28px; font-weight: 700; color: #FF9F0A">+[X] GB</div>
+        </div>
+      </div>
+
+      <section aria-label="Developer data map" style="display: flex; height: 440px; gap: 4px">
+        <sc-for list="{{cols}}" as="col" hint-placeholder-count="4">
+          <div style="flex: {{col.flex}}; min-width: 0; display: flex; flex-direction: {{col.dir}}; flex-wrap: wrap; gap: 4px">
+            <sc-for list="{{col.blocks}}" as="b" hint-placeholder-count="3">
+              <button type="button" aria-pressed="{{b.pressed}}" disabled="{{b.locked}}" onClick="{{b.toggle}}" title="{{b.tip}}" style="flex: {{b.flex}}; min-width: 0; min-height: 0; flex-basis: {{b.basis}}; box-sizing: border-box; padding: 10px; border-radius: 12px; border: 2px solid {{b.border}}; background: {{b.bg}}; color: #FFFFFF; font: inherit; text-align: left; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; cursor: {{b.cursor}}">
+                <span style="font-size: {{b.nameSize}}; font-weight: 600; line-height: 1.2">{{b.name}}</span>
+                <span style="display: flex; align-items: center; justify-content: space-between; gap: 6px">
+                  <span style="font-size: {{b.sizeSize}}; font-weight: 700; font-variant-numeric: tabular-nums">{{b.size}}</span>
+                  <sc-if value="{{b.pressedBool}}" hint-placeholder-val="{{false}}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+                  </sc-if>
+                  <sc-if value="{{b.locked}}" hint-placeholder-val="{{false}}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 11h14v9H5z M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+                  </sc-if>
+                </span>
+              </button>
+            </sc-for>
+          </div>
+        </sc-for>
+      </section>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: rgba(235,235,245,0.6)">
+        <span><span style="color: #0A84FF">■</span> Xcode</span>
+        <span><span style="color: #63E6E2">■</span> AI agents</span>
+        <span><span style="color: #5E5CE6">■</span> Docker</span>
+        <span><span style="color: #AC8E68">■</span> Package caches</span>
+        <span><span style="color: #FF9F0A">■</span> Browsers</span>
+        <span><span style="color: #8E8E93">■</span> Toolchains</span>
+        <span style="display: inline-flex; align-items: center; gap: 5px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 11h14v9H5z M8 11V8a4 4 0 0 1 8 0v3"></path></svg>Striped = your data, shown only</span>
+      </div>
+
+      <div style="position: sticky; bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 20px; background: rgba(44,44,47,0.95); border: 1px solid rgba(255,255,255,0.1)">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 1px">
+          <span style="font-weight: 600">{{selCount}} selected</span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Click a block to add or remove it</span>
+        </div>
+        <a href="Cleaning.dc.html" style="height: 38px; padding: 0 22px; border-radius: 19px; background: {{accent}}; color: #FFFFFF; display: inline-flex; align-items: center; font-weight: 600; font-variant-numeric: tabular-nums">Clean {{selSize}}</a>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { off: {} };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const colors = { xcode: '#0A84FF', agent: '#2BB3AE', docker: '#5E5CE6', pkg: '#9A7B55', browser: '#E08A00', tool: '#636366' };
+    const B = (id, name, gb, kind, cleanable) => ({ id, name, gb, kind, cleanable });
+    const layout = [
+      { flex: 25, dir: 'column', blocks: [B('sim', 'Simulator runtimes', 25.1, 'xcode', true)] },
+      { flex: 19.5, dir: 'column', blocks: [B('hermes', 'Hermes', 14.7, 'agent', false), B('claude', 'Claude Code transcripts', 4.8, 'agent', false)] },
+      { flex: 14.3, dir: 'column', blocks: [B('docker', 'Docker cache & images', 4.0, 'docker', true), B('simdev', 'Simulators', 3.6, 'xcode', true), B('codex', 'Codex sessions', 3.6, 'agent', true), B('rustup', 'Rust toolchains', 3.1, 'tool', false)] },
+      { flex: 14.2, dir: 'row', blocks: [B('npx', 'npx', 2.5, 'pkg', true), B('pnpm', 'pnpm', 2.4, 'pkg', true), B('pw', 'Playwright', 2.0, 'browser', true), B('nvm', 'Node (nvm)', 1.8, 'tool', false), B('chrome', 'Chrome cache', 1.6, 'browser', true), B('gradle', 'Gradle', 1.4, 'pkg', true), B('go', 'Go', 1.3, 'pkg', true), B('cargo', 'Cargo', 1.2, 'pkg', true)] }
+    ];
+    const off = this.state.off;
+    let count = 0, size = 0;
+    const fmt = (gb) => gb.toFixed(1).replace('.0', '') + ' GB';
+    const cols = layout.map((col) => ({
+      flex: String(col.flex), dir: col.dir,
+      blocks: col.blocks.map((b) => {
+        const on = b.cleanable && !off[b.id];
+        if (on) { count += 1; size += b.gb; }
+        const big = b.gb >= 10, mid = b.gb >= 3;
+        return {
+          name: b.name, size: fmt(b.gb),
+          flex: String(b.gb),
+          basis: col.dir === 'row' ? 'calc(50% - 2px)' : '0',
+          bg: b.cleanable ? colors[b.kind] : 'repeating-linear-gradient(135deg, ' + colors[b.kind] + '55 0 8px, ' + colors[b.kind] + '33 8px 16px)',
+          border: on ? '#FFFFFF' : 'transparent',
+          pressed: on ? 'true' : 'false', pressedBool: on,
+          locked: !b.cleanable,
+          cursor: b.cleanable ? 'pointer' : 'default',
+          tip: b.cleanable ? (on ? 'Selected — click to leave it' : 'Click to include') : 'Your data — shown only',
+          nameSize: big ? '17px' : (mid ? '13px' : '12px'),
+          sizeSize: big ? '30px' : (mid ? '17px' : '13px'),
+          toggle: () => { if (b.cleanable) this.setState({ off: { ...off, [b.id]: on } }); }
+        };
+      })
+    }));
+    return { accent, cols, selCount: count, selSize: fmt(size) };
+  }
+}
+</script>
+</body>
+</html>

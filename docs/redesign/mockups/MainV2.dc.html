@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — My Mac, visual</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#161618}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: radial-gradient(120% 80% at 70% 0%, #241F3A 0%, #161618 55%); color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="mymac" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 24px">
+      <h1 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">My Mac</h1>
+      <span style="display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; background: rgba(48,209,88,0.14); color: #30D158; font-size: 12px; font-weight: 500">
+        <span style="width: 7px; height: 7px; border-radius: 4px; background: #30D158"></span>Smart Care on · scanned 12 min ago
+      </span>
+    </header>
+
+    <div style="width: 100%; max-width: 980px; margin: 0 auto; box-sizing: border-box; padding: 8px 24px 48px; display: flex; flex-direction: column; gap: 20px">
+
+      <section aria-label="Disk map" style="display: flex; flex-wrap: wrap; gap: 20px">
+        <div style="flex: 1 1 360px; border-radius: 24px; padding: 24px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; align-items: center; gap: 18px">
+          <div style="position: relative; width: 280px; height: 280px">
+            <svg width="280" height="280" viewBox="0 0 280 280" role="img" aria-label="Disk usage by kind; select a kind to see it">
+              <g transform="rotate(-90 140 140)" fill="none" stroke-width="{{ringWidth}}">
+                <circle cx="140" cy="140" r="110" stroke="rgba(255,255,255,0.05)" stroke-width="28"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#9C8CFF" stroke-dasharray="{{segs.rebuildable.dash}}" stroke-dashoffset="{{segs.rebuildable.offset}}" stroke-opacity="{{segs.rebuildable.op}}" stroke-width="{{segs.rebuildable.w}}" onClick="{{segs.rebuildable.pick}}" style="cursor: pointer"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#BF5AF2" stroke-dasharray="{{segs.developer.dash}}" stroke-dashoffset="{{segs.developer.offset}}" stroke-opacity="{{segs.developer.op}}" stroke-width="{{segs.developer.w}}" onClick="{{segs.developer.pick}}" style="cursor: pointer"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#0A84FF" stroke-dasharray="{{segs.apps.dash}}" stroke-dashoffset="{{segs.apps.offset}}" stroke-opacity="{{segs.apps.op}}" stroke-width="{{segs.apps.w}}" onClick="{{segs.apps.pick}}" style="cursor: pointer"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#5AC8FA" stroke-dasharray="{{segs.appdata.dash}}" stroke-dashoffset="{{segs.appdata.offset}}" stroke-opacity="{{segs.appdata.op}}" stroke-width="{{segs.appdata.w}}" onClick="{{segs.appdata.pick}}" style="cursor: pointer"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#FF9F0A" stroke-dasharray="{{segs.documents.dash}}" stroke-dashoffset="{{segs.documents.offset}}" stroke-opacity="{{segs.documents.op}}" stroke-width="{{segs.documents.w}}" onClick="{{segs.documents.pick}}" style="cursor: pointer"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#FF375F" stroke-dasharray="{{segs.media.dash}}" stroke-dashoffset="{{segs.media.offset}}" stroke-opacity="{{segs.media.op}}" stroke-width="{{segs.media.w}}" onClick="{{segs.media.pick}}" style="cursor: pointer"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#AC8E68" stroke-dasharray="{{segs.brew.dash}}" stroke-dashoffset="{{segs.brew.offset}}" stroke-opacity="{{segs.brew.op}}" stroke-width="{{segs.brew.w}}" onClick="{{segs.brew.pick}}" style="cursor: pointer"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#8E8E93" stroke-dasharray="{{segs.system.dash}}" stroke-dashoffset="{{segs.system.offset}}" stroke-opacity="{{segs.system.op}}" stroke-width="{{segs.system.w}}" onClick="{{segs.system.pick}}" style="cursor: pointer"></circle>
+                <circle cx="140" cy="140" r="110" stroke="#3A3A3E" stroke-dasharray="{{segs.free.dash}}" stroke-dashoffset="{{segs.free.offset}}" stroke-opacity="{{segs.free.op}}" stroke-width="{{segs.free.w}}" onClick="{{segs.free.pick}}" style="cursor: pointer"></circle>
+              </g>
+            </svg>
+            <div style="position: absolute; inset: 60px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; text-align: center">
+              <span style="font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; color: {{sel.color}}">{{sel.gb}}</span>
+              <span style="font-size: 13px; font-weight: 500">{{sel.name}}</span>
+              <span style="font-size: 12px; color: rgba(235,235,245,0.55)">{{sel.share}} of disk</span>
+            </div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 6px">
+            <sc-for list="{{chips}}" as="c" hint-placeholder-count="9">
+              <button type="button" aria-pressed="{{c.pressed}}" onClick="{{c.pick}}" style="display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; border: 0; background: {{c.bg}}; color: #F5F5F7; font: inherit; font-size: 12px">
+                <span style="width: 8px; height: 8px; border-radius: 4px; background: {{c.color}}"></span>{{c.short}}
+              </button>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="flex: 1 1 300px; border-radius: 24px; padding: 24px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span style="width: 40px; height: 40px; border-radius: 11px; background: {{sel.color}}; display: flex; align-items: center; justify-content: center">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{sel.icon}}"></path></svg>
+            </span>
+            <div style="flex: 1">
+              <div style="font-size: 17px; font-weight: 600">{{sel.name}}</div>
+              <div style="font-size: 12px; color: rgba(235,235,245,0.55)">{{sel.gb}} · {{sel.share}}</div>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 12px">
+            <sc-for list="{{sel.items}}" as="it" hint-placeholder-count="4">
+              <div style="display: flex; flex-direction: column; gap: 5px">
+                <div style="display: flex; justify-content: space-between; font-size: 12px"><span>{{it.name}}</span><span style="font-weight: 600; font-variant-numeric: tabular-nums">{{it.gb}}</span></div>
+                <div style="height: 6px; border-radius: 3px; background: rgba(255,255,255,0.07); overflow: hidden"><div style="height: 100%; width: {{it.pct}}; border-radius: 3px; background: {{sel.color}}"></div></div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="flex: 1"></div>
+          <sc-if value="{{sel.cleanable}}" hint-placeholder-val="{{true}}">
+            <a href="Cleaning.dc.html" style="height: 40px; border-radius: 20px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600">{{sel.action}}</a>
+          </sc-if>
+          <sc-if value="{{sel.notCleanable}}" hint-placeholder-val="{{false}}">
+            <button type="button" style="height: 40px; border-radius: 20px; border: 0; background: rgba(255,255,255,0.08); color: #F5F5F7; font: inherit; font-size: 14px; font-weight: 500">{{sel.action}}</button>
+          </sc-if>
+        </div>
+      </section>
+
+      <section aria-label="Free space over time" style="border-radius: 24px; padding: 20px 24px 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px">
+          <h2 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">Free space</h2>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.55)">{{hoverLabel}}</span>
+          <span style="font-size: 11px; padding: 2px 8px; border-radius: 8px; background: rgba(255,255,255,0.08); color: rgba(235,235,245,0.55)">Sample history</span>
+        </div>
+        <div style="position: relative; height: 190px">
+          <svg width="100%" height="190" viewBox="0 0 900 190" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="fillGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#30D158" stop-opacity="0.35"></stop>
+                <stop offset="100%" stop-color="#30D158" stop-opacity="0"></stop>
+              </linearGradient>
+            </defs>
+            <line x1="0" y1="170" x2="900" y2="170" stroke="rgba(255,69,58,0.5)" stroke-dasharray="4 4"></line>
+            <polygon points="{{areaPoints}}" fill="url(#fillGrad)"></polygon>
+            <polyline points="{{linePoints}}" fill="none" stroke="#30D158" stroke-width="2.5" stroke-linejoin="round"></polyline>
+            <polyline points="{{forecastPoints}}" fill="none" stroke="#FF9F0A" stroke-width="2" stroke-dasharray="6 5"></polyline>
+            <line x1="{{hoverX}}" y1="0" x2="{{hoverX}}" y2="175" stroke="rgba(255,255,255,0.25)" stroke-opacity="{{hoverOpacity}}"></line>
+          </svg>
+          <div style="position: absolute; inset: 0; display: flex">
+            <sc-for list="{{cols}}" as="col" hint-placeholder-count="30">
+              <div onMouseEnter="{{col.enter}}" onMouseLeave="{{col.leave}}" style="flex: 1; height: 100%; position: relative">
+                <sc-if value="{{col.marker}}" hint-placeholder-val="{{false}}">
+                  <span title="{{col.markerLabel}}" style="position: absolute; left: 50%; top: {{col.markerTop}}; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 5px; background: #9C8CFF; border: 2px solid #161618"></span>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: rgba(235,235,245,0.55)">
+          <span><span style="color: #30D158">━</span> Free</span>
+          <span><span style="color: #FF9F0A">┅</span> Forecast · full in [N] days</span>
+          <span><span style="color: #9C8CFF">●</span> Clean Up</span>
+          <span><span style="color: #FF453A">┅</span> Warning level</span>
+        </div>
+      </section>
+
+      <section aria-label="What you can get back" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px">
+        <a href="Cleaning.dc.html" style="border-radius: 20px; padding: 18px; background: linear-gradient(160deg, rgba(156,140,255,0.32), rgba(156,140,255,0.12)); border: 1px solid rgba(156,140,255,0.35); color: #F5F5F7; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.75)">Safe to clean</span>
+          <span style="font-size: 34px; line-height: 1; font-weight: 700">70.7 GB</span>
+          <span style="display: flex; height: 6px; gap: 2px; border-radius: 3px; overflow: hidden"><span style="width: 35%; background: #0A84FF"></span><span style="width: 27%; background: #9C8CFF"></span><span style="width: 22%; background: #AC8E68"></span><span style="width: 16%; background: #5E5CE6"></span></span>
+          <span style="align-self: flex-start; margin-top: 4px; height: 32px; padding: 0 16px; border-radius: 16px; background: {{accent}}; display: inline-flex; align-items: center; font-weight: 600">Clean Up</span>
+        </a>
+        <a href="Projects.dc.html" style="border-radius: 20px; padding: 18px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); color: #F5F5F7; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Worth a look</span>
+          <span style="font-size: 34px; line-height: 1; font-weight: 700">79 GB</span>
+          <span style="display: flex; height: 6px; gap: 2px; border-radius: 3px; overflow: hidden"><span style="width: 38%; background: #FF9F0A"></span><span style="width: 19%; background: #63E6E2"></span><span style="width: 11%; background: #8E8E93"></span><span style="width: 32%; background: rgba(255,255,255,0.15)"></span></span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">9 items · Review →</span>
+        </a>
+        <a href="Apps.dc.html" style="border-radius: 20px; padding: 18px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); color: #F5F5F7; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">Apps you may not need</span>
+          <span style="font-size: 34px; line-height: 1; font-weight: 700">21 GB</span>
+          <span style="display: flex; height: 6px; gap: 2px; border-radius: 3px; overflow: hidden"><span style="width: 52%; background: #0A84FF"></span><span style="width: 28%; background: #8E8E93"></span><span style="width: 20%; background: #5AC8FA"></span></span>
+          <span style="font-size: 12px; color: rgba(235,235,245,0.6)">8 items · Review →</span>
+        </a>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 'rebuildable', hover: -1 };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const total = 494;
+    const C = 2 * Math.PI * 110;
+    const kinds = [
+      { id: 'rebuildable', name: 'Project builds', short: 'Builds', gb: 85, color: '#9C8CFF', icon: 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
+        items: [['Rust targets', 25], ['node_modules', 43], ['.next caches', 10.5], ['Android builds', 3]], action: 'Clean 18.7 GB from idle projects', cleanable: true },
+      { id: 'developer', name: 'Developer tools', short: 'Dev tools', gb: 100, color: '#BF5AF2', icon: 'M14 4l6 6-3 3-6-6z M11 7L4 14l3 3 7-7',
+        items: [['Simulator runtimes', 25.1], ['Hermes', 14.7], ['Codex', 14.8], ['Package caches', 9.4]], action: 'Clean 49 GB', cleanable: true },
+      { id: 'apps', name: 'Apps', short: 'Apps', gb: 39, color: '#0A84FF', icon: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+        items: [['Xcode', 4.2], ['iMovie', 3.9], ['CapCut', 2.2], ['ChatGPT', 2.0]], action: 'Review unused apps', cleanable: false },
+      { id: 'appdata', name: 'App data', short: 'App data', gb: 45, color: '#5AC8FA', icon: 'M3 7h18v10H3z M7 13h.01 M11 13h6',
+        items: [['Claude', 24.7], ['ego lite', 6.2], ['Meetily (removed)', 3.4], ['Vivaldi', 2.7]], action: 'Review leftovers', cleanable: false },
+      { id: 'documents', name: 'Documents', short: 'Docs', gb: 60, color: '#FF9F0A', icon: 'M6 3h9l4 4v14H6z M14 3v5h5',
+        items: [['Downloads', 8.2], ['Documents (non-project)', 22], ['Desktop', 0.1], ['Other', 30]], action: 'Show in Finder', cleanable: false },
+      { id: 'media', name: 'Music & photos', short: 'Media', gb: 11, color: '#FF375F', icon: 'M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+        items: [['Music', 9.5], ['Pictures', 1.6]], action: 'Show in Finder', cleanable: false },
+      { id: 'brew', name: 'Homebrew & libraries', short: 'Homebrew', gb: 21, color: '#AC8E68', icon: 'M21 8l-9-5-9 5 9 5 9-5z M3 8v8l9 5 9-5V8',
+        items: [['/opt/homebrew', 10.4], ['/Library', 10.5]], action: 'Run brew cleanup', cleanable: true },
+      { id: 'system', name: 'macOS & other', short: 'macOS', gb: 107, color: '#8E8E93', icon: 'M4 5h16v11H4z M2 19h20',
+        items: [['System & snapshots', 60], ['Simulator images', 23], ['Swap', 13], ['Other', 11]], action: 'Managed by macOS', cleanable: false },
+      { id: 'free', name: 'Free', short: 'Free', gb: 26, color: '#30D158', icon: 'M5 12l5 5 9-10',
+        items: [['Available now', 26], ['After Clean Up', 96.7]], action: 'Clean Up 70.7 GB', cleanable: true }
+    ];
+    const sel = this.state.sel;
+    let offset = 0;
+    const segs = {};
+    kinds.forEach((k) => {
+      const len = k.gb / total * C;
+      const on = k.id === sel;
+      segs[k.id] = {
+        dash: Math.max(len - 3, 1).toFixed(1) + ' ' + C.toFixed(1),
+        offset: (-offset).toFixed(1),
+        op: on ? '1' : '0.55',
+        w: on ? '34' : '26',
+        pick: () => this.setState({ sel: k.id })
+      };
+      offset += len;
+    });
+    const s = kinds.find((k) => k.id === sel);
+    const max = Math.max(...s.items.map((i) => i[1]));
+    const fmt = (gb) => gb.toFixed(1).replace('.0', '') + ' GB';
+    const selView = {
+      name: s.name, color: s.id === 'free' ? '#30D158' : s.color, gb: fmt(s.gb), share: Math.round(s.gb / total * 100) + '%',
+      icon: s.icon, action: s.action, cleanable: s.cleanable, notCleanable: !s.cleanable,
+      items: s.items.map(([name, gb]) => ({ name, gb: fmt(gb), pct: Math.round(gb / max * 100) + '%' }))
+    };
+    const chips = kinds.map((k) => ({
+      short: k.short, color: k.id === 'free' ? '#30D158' : k.color,
+      pressed: k.id === sel ? 'true' : 'false',
+      bg: k.id === sel ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)',
+      pick: () => this.setState({ sel: k.id })
+    }));
+
+    const free = [58, 57, 55, 54, 52, 51, 49, 47, 46, 52, 51, 49, 48, 46, 44, 43, 41, 45, 44, 42, 40, 38, 37, 35, 33, 32, 30, 29, 27, 26];
+    const W = 900, H = 170, top = 70;
+    const slots = 38;
+    const step = W / slots;
+    const x = (i) => (i + 0.5) * step;
+    const y = (v) => (H - v / top * (H - 10)).toFixed(1);
+    const pts = free.map((v, i) => x(i).toFixed(1) + ',' + y(v));
+    const lastX = x(free.length - 1);
+    const hover = this.state.hover;
+    const cols = free.map((v, i) => ({
+      enter: () => this.setState({ hover: i }),
+      leave: () => this.setState({ hover: -1 }),
+      marker: i === 9 || i === 17,
+      markerLabel: i === 9 ? 'Clean Up · +6 GB' : 'Auto-prune · +4 GB',
+      markerTop: ((H - v / top * (H - 10)) / 190 * 100).toFixed(1) + '%'
+    }));
+    const padCols = Array.from({ length: slots - free.length }, () => ({ enter: () => {}, leave: () => {}, marker: false, markerLabel: '', markerTop: '0%' }));
+    return {
+      accent, segs, chips, sel: selView, ringWidth: '26',
+      linePoints: pts.join(' '),
+      areaPoints: x(0).toFixed(1) + ',' + H + ' ' + pts.join(' ') + ' ' + lastX.toFixed(1) + ',' + H,
+      forecastPoints: lastX.toFixed(1) + ',' + y(26) + ' ' + W + ',' + y(4),
+      cols: cols.concat(padCols),
+      hoverX: hover >= 0 ? x(hover).toFixed(1) : '-10',
+      hoverOpacity: hover >= 0 ? '1' : '0',
+      hoverLabel: hover >= 0 ? (30 - hover) + ' days ago · ' + free[hover] + ' GB free' : 'Last 30 days'
+    };
+  }
+}
+</script>
+</body>
+</html>

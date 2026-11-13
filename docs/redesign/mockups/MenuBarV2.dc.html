@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — live menu bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#101012}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="width: 400px; height: 820px; box-sizing: border-box; padding: 16px 12px; background: #101012; color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; gap: 10px">
+  <div style="display: flex; justify-content: flex-end; padding: 0 8px">
+    <span style="display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(255,255,255,0.16); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums">
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="3"></circle><circle cx="12" cy="12" r="9" fill="none" stroke="#FF453A" stroke-width="3" stroke-dasharray="54 57" transform="rotate(-90 12 12)"></circle></svg>
+      26 GB · 71 ready
+    </span>
+  </div>
+
+  <div aria-label="BranchSpace menu" style="border-radius: 18px; padding: 16px; background: rgba(40,40,44,0.97); border: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 14px">
+      <div style="position: relative; width: 92px; height: 92px; flex: none">
+        <svg width="92" height="92" viewBox="0 0 92 92" role="img" aria-label="26 GB free; 71 GB ready to clean">
+          <g transform="rotate(-90 46 46)" fill="none" stroke-width="9" stroke-linecap="round">
+            <circle cx="46" cy="46" r="38" stroke="rgba(255,255,255,0.08)"></circle>
+            <circle cx="46" cy="46" r="38" stroke="#FF453A" stroke-dasharray="12.6 239" stroke-dashoffset="0"></circle>
+            <circle cx="46" cy="46" r="38" stroke="{{accent}}" stroke-opacity="0.85" stroke-dasharray="34.4 239" stroke-dashoffset="-16"></circle>
+          </g>
+        </svg>
+        <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+          <span style="font-size: 18px; font-weight: 700">26 GB</span>
+          <span style="font-size: 10px; color: rgba(235,235,245,0.55)">free</span>
+        </div>
+      </div>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between"><span style="color: rgba(235,235,245,0.6)">Ready</span><span style="font-weight: 700; color: {{accent}}">71 GB</span></div>
+        <div style="display: flex; justify-content: space-between"><span style="color: rgba(235,235,245,0.6)">After</span><span style="font-weight: 700; color: #30D158">97 GB</span></div>
+        <div style="display: flex; justify-content: space-between"><span style="color: rgba(235,235,245,0.6)">Full in</span><span style="font-weight: 700; color: #FF9F0A">[N] days</span></div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="color: rgba(235,235,245,0.6)">Free · 7 days</span><span style="font-variant-numeric: tabular-nums">{{hoverLabel}}</span></div>
+      <div style="display: flex; align-items: flex-end; gap: 5px; height: 56px">
+        <sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+          <button type="button" onMouseEnter="{{d.enter}}" onFocus="{{d.enter}}" aria-label="{{d.aria}}" style="flex: 1; height: {{d.h}}; padding: 0; border: 0; border-radius: 5px; background: {{d.bg}}; cursor: pointer"></button>
+        </sc-for>
+      </div>
+    </div>
+
+    <a href="Cleaning.dc.html" style="height: 42px; border-radius: 21px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600">Clean Up 71 GB</a>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+      <sc-for list="{{actions}}" as="a" hint-placeholder-count="3">
+        <button type="button" onClick="{{a.press}}" style="height: 64px; border: 0; border-radius: 14px; background: {{a.bg}}; color: #F5F5F7; font: inherit; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{a.icon}}"></path></svg>
+          {{a.label}}
+        </button>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,159,10,0.12)">
+      <span style="width: 8px; height: 8px; border-radius: 4px; background: #FF9F0A; flex: none"></span>
+      <span style="flex: 1; font-size: 12px">Docker build cache +3.1 GB today</span>
+      <a href="SmartCare.dc.html" style="font-size: 12px; font-weight: 600; color: #FFB340">See</a>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(235,235,245,0.6)">
+      <span style="width: 7px; height: 7px; border-radius: 4px; background: #30D158"></span>
+      <span style="flex: 1">Autopilot · next clean Sun 03:00</span>
+      <a href="MainV2.dc.html" style="color: rgba(235,235,245,0.8)">Open</a>
+    </div>
+  </div>
+
+  <div aria-label="Notification" style="margin-top: 12px; border-radius: 18px; padding: 12px 14px; background: rgba(58,58,62,0.95); border: 1px solid rgba(255,255,255,0.1); display: flex; gap: 12px">
+    <span style="width: 34px; height: 34px; flex: none; border-radius: 9px; background: linear-gradient(180deg, #A595FF, #6E5AE6); display: flex; align-items: center; justify-content: center">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4"></path></svg>
+    </span>
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 3px">
+      <div style="display: flex; justify-content: space-between; font-size: 12px; color: rgba(235,235,245,0.6)"><span style="font-weight: 600; color: #F5F5F7">BranchSpace</span><span>Sun 03:04</span></div>
+      <span style="font-weight: 600">Autopilot freed 4.2 GB</span>
+      <span style="font-size: 12px; color: rgba(235,235,245,0.75)">npm and uv caches · 30 GB free now</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":400,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { hover: 6, pressed: '' };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const free = [[ 'Fri', 35 ], [ 'Sat', 33 ], [ 'Sun', 37 ], [ 'Mon', 32 ], [ 'Tue', 30 ], [ 'Wed', 29 ], [ 'Today', 26 ]];
+    const hover = this.state.hover;
+    const days = free.map(([d, gb], i) => ({
+      h: Math.round(gb / 40 * 56) + 'px',
+      bg: i === hover ? (gb < 30 ? '#FF453A' : '#30D158') : 'rgba(255,255,255,0.18)',
+      aria: d + ': ' + gb + ' GB free',
+      enter: () => this.setState({ hover: i })
+    }));
+    const pressed = this.state.pressed;
+    const actions = [
+      { id: 'scan', label: pressed === 'scan' ? 'Scanning…' : 'Smart Scan', icon: 'M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7' },
+      { id: 'trash', label: pressed === 'trash' ? 'Opened' : 'Trash 3 GB', icon: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13' },
+      { id: 'care', label: pressed === 'care' ? 'Paused 1 h' : 'Pause', icon: 'M9 5v14 M15 5v14' }
+    ].map((a) => ({
+      ...a,
+      bg: pressed === a.id ? 'rgba(156,140,255,0.3)' : 'rgba(255,255,255,0.07)',
+      press: () => this.setState({ pressed: pressed === a.id ? '' : a.id })
+    }));
+    return { accent, days, actions, hoverLabel: free[hover][0] + ' · ' + free[hover][1] + ' GB' };
+  }
+}
+</script>
+</body>
+</html>

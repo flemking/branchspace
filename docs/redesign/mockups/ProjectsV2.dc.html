@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Projects, visual</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#161618}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: radial-gradient(120% 80% at 70% 0%, #1F2A3A 0%, #161618 55%); color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="projects" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 24px">
+      <div style="flex: 1; min-width: 200px">
+        <h1 style="margin: 0; font-size: 15px; font-weight: 600">Projects</h1>
+        <p style="margin: 2px 0 0; font-size: 12px; color: rgba(235,235,245,0.6)">The 14 largest of 64 projects and worktrees · scanned 1 hour ago</p>
+      </div>
+      <div role="tablist" aria-label="View" style="display: flex; padding: 2px; border-radius: 9px; background: rgba(255,255,255,0.08)">
+        <button type="button" role="tab" aria-selected="true" style="height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: rgba(255,255,255,0.18); color: #F5F5F7; font: inherit; font-weight: 500">Map</button>
+        <a href="Projects.dc.html" role="tab" aria-selected="false" style="height: 26px; padding: 0 12px; border-radius: 7px; color: #F5F5F7; display: inline-flex; align-items: center; font-weight: 500">List</a>
+      </div>
+      <button type="button" style="height: 30px; padding: 0 12px; border-radius: 15px; border: 0; background: rgba(255,255,255,0.08); color: #F5F5F7; font: inherit; font-weight: 500">Add Folder…</button>
+    </header>
+
+    <div style="width: 100%; max-width: 1020px; margin: 0 auto; box-sizing: border-box; padding: 8px 24px 48px; display: flex; flex-direction: column; gap: 18px">
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+        <div style="border-radius: 18px; padding: 16px; background: rgba(156,140,255,0.14); border: 1px solid rgba(156,140,255,0.3)">
+          <div style="font-size: 12px; color: rgba(235,235,245,0.7)">Idle · 27 projects</div>
+          <div style="font-size: 28px; font-weight: 700; color: {{accent}}">18.7 GB</div>
+        </div>
+        <div style="border-radius: 18px; padding: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07)">
+          <div style="font-size: 12px; color: rgba(235,235,245,0.6)">Working on · 16 projects</div>
+          <div style="font-size: 28px; font-weight: 700">29.9 GB</div>
+        </div>
+        <a href="Projects.dc.html" style="border-radius: 18px; padding: 16px; background: rgba(255,159,10,0.1); border: 1px solid rgba(255,159,10,0.25); color: #F5F5F7">
+          <div style="font-size: 12px; color: rgba(235,235,245,0.7)">Not scanned · 5 folders</div>
+          <div style="font-size: 28px; font-weight: 700; color: #FF9F0A">70 GB</div>
+        </a>
+      </div>
+
+      <section aria-label="Projects by size and last change" style="border-radius: 24px; padding: 20px 20px 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+          <h2 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600">Size vs. last change</h2>
+          <button type="button" onClick="{{selectIdle}}" style="height: 28px; padding: 0 12px; border-radius: 14px; border: 0; background: rgba(156,140,255,0.2); color: #C9C0FF; font: inherit; font-size: 12px; font-weight: 600">Select all idle</button>
+          <button type="button" onClick="{{clearAll}}" style="height: 28px; padding: 0 12px; border-radius: 14px; border: 0; background: rgba(255,255,255,0.08); color: #F5F5F7; font: inherit; font-size: 12px; font-weight: 500">Clear</button>
+        </div>
+
+        <div style="display: flex; gap: 8px">
+          <div aria-hidden="true" style="width: 36px; flex: none; position: relative; height: 360px; font-size: 11px; color: rgba(235,235,245,0.55)">
+            <sc-for list="{{yTicks}}" as="t" hint-placeholder-count="4">
+              <span style="position: absolute; right: 0; bottom: {{t.pos}}; transform: translateY(50%)">{{t.label}}</span>
+            </sc-for>
+          </div>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+            <div style="position: relative; height: 360px; border-radius: 14px; background: rgba(0,0,0,0.18)">
+              <div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: {{idleX}}; right: 0; border-radius: 0 14px 14px 0; background: rgba(156,140,255,0.08); border-left: 1px dashed rgba(156,140,255,0.45)">
+                <span style="position: absolute; top: 10px; right: 12px; font-size: 11px; font-weight: 600; color: #C9C0FF">Idle · 45+ days</span>
+              </div>
+              <sc-for list="{{yTicks}}" as="t" hint-placeholder-count="4">
+                <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: {{t.pos}}; height: 1px; background: rgba(255,255,255,0.06)"></div>
+              </sc-for>
+              <sc-for list="{{xTicks}}" as="t" hint-placeholder-count="4">
+                <div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: {{t.pos}}; width: 1px; background: rgba(255,255,255,0.06)"></div>
+              </sc-for>
+              <sc-for list="{{bubbles}}" as="b" hint-placeholder-count="14">
+                <button type="button" aria-pressed="{{b.pressed}}" aria-label="{{b.aria}}" onClick="{{b.toggle}}" onMouseEnter="{{b.enter}}" onMouseLeave="{{b.leave}}" onFocus="{{b.enter}}" onBlur="{{b.leave}}" style="position: absolute; left: {{b.x}}; bottom: {{b.y}}; width: {{b.d}}; height: {{b.d}}; transform: translate(-50%, 50%); padding: 0; border-radius: 50%; border: {{b.border}}; background: {{b.bg}}; cursor: pointer; z-index: {{b.z}}">
+                  <sc-if value="{{b.showTip}}" hint-placeholder-val="{{false}}">
+                    <span style="position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 8px 10px; border-radius: 10px; background: rgba(20,20,22,0.96); border: 1px solid rgba(255,255,255,0.12); color: #F5F5F7; font-size: 12px; text-align: left; display: flex; flex-direction: column; gap: 2px; pointer-events: none">
+                      <span style="font-weight: 600">{{b.repo}} · {{b.branch}}</span>
+                      <span style="color: rgba(235,235,245,0.7)">{{b.size}} · {{b.last}}</span>
+                      <span style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; color: rgba(235,235,245,0.6)">{{b.what}}</span>
+                    </span>
+                  </sc-if>
+                </button>
+              </sc-for>
+            </div>
+            <div aria-hidden="true" style="position: relative; height: 16px; font-size: 11px; color: rgba(235,235,245,0.55)">
+              <sc-for list="{{xTicks}}" as="t" hint-placeholder-count="4">
+                <span style="position: absolute; left: {{t.pos}}; transform: translateX(-50%); white-space: nowrap">{{t.label}}</span>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: rgba(235,235,245,0.6)">
+          <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 5px; background: #30D158"></span>Working on · 2 weeks</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 5px; background: #64A8FF"></span>Recent · 2–6 weeks</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 5px; background: #9C8CFF"></span>Idle · 45+ days</span>
+          <span>Bubble size = GB that can go · white ring = selected</span>
+        </div>
+      </section>
+
+      <section aria-label="Selected projects" style="border-radius: 20px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); overflow: hidden">
+        <sc-for list="{{selected}}" as="s" hint-placeholder-count="6">
+          <div style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px; border-top: 1px solid {{s.divider}}">
+            <span style="width: 10px; height: 10px; flex: none; border-radius: 5px; background: {{s.color}}"></span>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+              <span style="font-weight: 500">{{s.repo}} <span style="color: rgba(235,235,245,0.6); font-weight: 400">· {{s.branch}}</span></span>
+              <span style="font-size: 12px; color: rgba(235,235,245,0.6)"><span style="font-family: ui-monospace, 'SF Mono', Menlo, monospace">{{s.what}}</span> · {{s.last}}</span>
+            </div>
+            <span style="font-weight: 600; font-variant-numeric: tabular-nums">{{s.size}}</span>
+            <button type="button" onClick="{{s.toggle}}" aria-label="Remove {{s.repo}} from selection" style="width: 28px; height: 28px; border-radius: 14px; border: 0; background: rgba(255,255,255,0.08); color: #F5F5F7; display: flex; align-items: center; justify-content: center; cursor: pointer">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"></path></svg>
+            </button>
+          </div>
+        </sc-for>
+        <sc-if value="{{noneSelected}}" hint-placeholder-val="{{false}}">
+          <div style="padding: 20px 16px; text-align: center; color: rgba(235,235,245,0.6)">Nothing selected. Click a bubble, or Select all idle.</div>
+        </sc-if>
+      </section>
+
+      <div style="position: sticky; bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 20px; background: rgba(44,44,47,0.95); border: 1px solid rgba(255,255,255,0.1)">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 1px">
+          <span style="font-weight: 600">{{selCount}} selected</span>
+          <span style="font-size: 12px; color: {{warnColor}}">{{selNote}}</span>
+        </div>
+        <a href="Cleaning.dc.html" style="height: 38px; padding: 0 22px; border-radius: 19px; background: {{accent}}; color: #FFFFFF; display: inline-flex; align-items: center; font-weight: 600; font-variant-numeric: tabular-nums">Clean {{selSize}}</a>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { picked: null, hover: '' };
+  }
+  data() {
+    return [
+      ['desktop-agent', 'main', 6.8, 62, 'src-tauri/target'],
+      ['whatsapp-platform', 'feature/onboarding', 4.2, 1, 'node_modules, .next'],
+      ['forms-app', 'main', 3.6, 6, 'node_modules, .next'],
+      ['chat-dashboard', 'retire-legacy', 3.3, 33, 'node_modules, .next'],
+      ['ml-notebooks', 'main', 2.9, 110, '.venv'],
+      ['scraper-suite', 'launch/integrate', 2.4, 40, 'node_modules'],
+      ['event-invites', 'main', 2.2, 12, 'node_modules'],
+      ['booking-app', 'main', 2.1, 95, 'node_modules'],
+      ['rental-platform', 'main', 1.8, 70, 'frontend/node_modules'],
+      ['video-studio', 'main', 1.4, 3, 'node_modules'],
+      ['invoice-tool', 'main', 1.2, 88, 'node_modules'],
+      ['landing-site', 'redesign', 0.9, 52, '.next, dist'],
+      ['ios-companion', 'main', 0.6, 120, 'ios/Pods'],
+      ['n8n-flows', 'main', 0.4, 150, 'node_modules']
+    ].map(([repo, branch, gb, days, what]) => ({
+      id: repo + '/' + branch, repo, branch, gb, days, what,
+      kind: days >= 45 ? 'idle' : (days > 14 ? 'recent' : 'active')
+    }));
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const all = this.data();
+    const idleIds = {};
+    all.forEach((p) => { if (p.kind === 'idle') idleIds[p.id] = true; });
+    const picked = this.state.picked || idleIds;
+    const hover = this.state.hover;
+    const colors = { idle: '#9C8CFF', recent: '#64A8FF', active: '#30D158' };
+    const maxGb = 7.5;
+    const xPos = (d) => 3 + 94 * Math.sqrt(Math.min(d, 150) / 150);
+    const yPos = (gb) => 6 + 88 * gb / maxGb;
+    const fmt = (gb) => gb.toFixed(1).replace('.0', '') + ' GB';
+    const lastLabel = (d) => d <= 1 ? 'Yesterday' : (d < 14 ? d + ' days ago' : (d < 45 ? Math.round(d / 7) + ' weeks ago' : Math.round(d / 30) + ' months ago'));
+    const toggle = (id) => () => this.setState({ picked: { ...picked, [id]: !picked[id] } });
+
+    const bubbles = all.map((p) => {
+      const on = !!picked[p.id];
+      const d = Math.round(16 + Math.sqrt(p.gb) * 16);
+      return {
+        repo: p.repo, branch: p.branch, what: p.what, size: fmt(p.gb), last: lastLabel(p.days),
+        x: xPos(p.days).toFixed(1) + '%', y: yPos(p.gb).toFixed(1) + '%', d: d + 'px',
+        bg: on ? colors[p.kind] : colors[p.kind] + '40',
+        border: on ? '2px solid #FFFFFF' : '1.5px solid ' + colors[p.kind],
+        pressed: on ? 'true' : 'false',
+        aria: p.repo + ', ' + p.branch + ', ' + fmt(p.gb) + ', last change ' + lastLabel(p.days) + (on ? ', selected' : ''),
+        showTip: hover === p.id,
+        z: hover === p.id ? '5' : '1',
+        toggle: toggle(p.id),
+        enter: () => this.setState({ hover: p.id }),
+        leave: () => this.setState({ hover: '' })
+      };
+    });
+
+    const sel = all.filter((p) => picked[p.id]).sort((a, b) => b.gb - a.gb);
+    let size = 0, active = 0;
+    sel.forEach((p) => { size += p.gb; if (p.kind === 'active') active += 1; });
+    const selected = sel.map((p, i) => ({
+      repo: p.repo, branch: p.branch, what: p.what, size: fmt(p.gb), last: lastLabel(p.days),
+      color: colors[p.kind], divider: i === 0 ? 'transparent' : 'rgba(255,255,255,0.06)', toggle: toggle(p.id)
+    }));
+
+    return {
+      accent, bubbles, selected,
+      noneSelected: sel.length === 0,
+      idleX: xPos(45).toFixed(1) + '%',
+      xTicks: [[1, '1 day'], [7, '1 week'], [30, '1 month'], [90, '3 months'], [150, '5+ months']].map(([d, label]) => ({ pos: xPos(d).toFixed(1) + '%', label })),
+      yTicks: [0, 2, 4, 6].map((g) => ({ pos: yPos(g).toFixed(1) + '%', label: g + ' GB' })),
+      selCount: sel.length === 1 ? '1 project' : sel.length + ' projects',
+      selSize: fmt(size),
+      selNote: active ? active + ' you are working on — their folders come back with the next install or build' : 'Build output and dependencies only. Source code and git history stay.',
+      warnColor: active ? '#FFB340' : 'rgba(235,235,245,0.6)',
+      selectIdle: () => this.setState({ picked: idleIds }),
+      clearAll: () => this.setState({ picked: {} })
+    };
+  }
+}
+</script>
+</body>
+</html>

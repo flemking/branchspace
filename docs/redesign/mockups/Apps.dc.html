@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BranchSpace — Apps</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1C1C1E}
+a{color:#9C8CFF;text-decoration:none}
+a:hover{color:#B8ADFF}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: #1C1C1E; color: #F5F5F7; font-family: 'Lexend', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px">
+  <dc-import name="Sidebar" active="apps" hint-size="232px,820px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.06)">
+      <div style="flex: 1; min-width: 200px">
+        <h1 style="margin: 0; font-size: 15px; font-weight: 600">Apps</h1>
+        <p style="margin: 2px 0 0; font-size: 12px; color: rgba(235,235,245,0.6)">67 apps · 72 GB with the data they keep in your Library</p>
+      </div>
+      <div role="tablist" aria-label="Show" style="display: flex; padding: 2px; border-radius: 9px; background: rgba(255,255,255,0.08)">
+        <sc-for list="{{tabs}}" as="tab" hint-placeholder-count="4">
+          <button type="button" role="tab" aria-selected="{{tab.on}}" onClick="{{tab.pick}}" style="height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: {{tab.bg}}; color: #F5F5F7; font: inherit; font-weight: 500; white-space: nowrap">{{tab.label}}</button>
+        </sc-for>
+      </div>
+    </header>
+
+    <div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+      <div style="flex: 999 1 520px; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+
+        <sc-if value="{{showApps}}" hint-placeholder-val="{{true}}">
+          <div style="overflow-x: auto; border-radius: 14px; background: rgba(255,255,255,0.05)">
+            <table style="width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px">
+              <thead>
+                <tr style="text-align: left; color: rgba(235,235,245,0.6); font-size: 12px">
+                  <th scope="col" style="padding: 10px 14px; font-weight: 500; width: 28px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Select</span></th>
+                  <th scope="col" style="padding: 10px 8px; font-weight: 500">App</th>
+                  <th scope="col" style="padding: 10px 8px; font-weight: 500">Last used</th>
+                  <th scope="col" style="padding: 10px 8px; font-weight: 500; text-align: right">App</th>
+                  <th scope="col" style="padding: 10px 8px; font-weight: 500; text-align: right">Its data</th>
+                  <th scope="col" style="padding: 10px 14px; font-weight: 500; text-align: right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{apps}}" as="app" hint-placeholder-count="8">
+                  <tr style="border-top: 1px solid rgba(255,255,255,0.06); background: {{app.rowBg}}">
+                    <td style="padding: 8px 14px"><input type="checkbox" aria-label="Select {{app.name}}" checked="{{app.checked}}" onChange="{{app.toggle}}" style="margin: 0; accent-color: {{accent}}"></td>
+                    <td style="padding: 8px">
+                      <div style="display: flex; align-items: center; gap: 10px">
+                        <span style="width: 26px; height: 26px; border-radius: 7px; background: {{app.color}}; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #FFFFFF">{{app.initial}}</span>
+                        <span style="font-weight: 500">{{app.name}}</span>
+                        <sc-if value="{{app.running}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; padding: 1px 7px; border-radius: 8px; background: rgba(48,209,88,0.18); color: #30D158">Open</span></sc-if>
+                      </div>
+                    </td>
+                    <td style="padding: 8px; color: {{app.usedColor}}">{{app.used}}</td>
+                    <td style="padding: 8px; text-align: right; font-variant-numeric: tabular-nums; color: rgba(235,235,245,0.6)">{{app.appSize}}</td>
+                    <td style="padding: 8px; text-align: right; font-variant-numeric: tabular-nums; color: rgba(235,235,245,0.6)">{{app.dataSize}}</td>
+                    <td style="padding: 8px 14px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums">{{app.total}}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{showLeftovers}}" hint-placeholder-val="{{false}}">
+          <p style="margin: 0 4px; font-size: 13px; color: rgba(235,235,245,0.6)">Folders in your Library that no installed app claims. Check each one — they move to the Trash, with Put Back.</p>
+          <div style="border-radius: 14px; background: rgba(255,255,255,0.05); overflow: hidden">
+            <sc-for list="{{leftovers}}" as="item" hint-placeholder-count="5">
+              <div style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 14px; border-top: 1px solid {{item.divider}}">
+                <input type="checkbox" aria-label="Select {{item.name}}" style="margin: 0; accent-color: {{accent}}">
+                <span style="width: 28px; height: 28px; border-radius: 7px; background: rgba(142,142,147,0.5); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span>
+                <div style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-weight: 500">{{item.name}}</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">{{item.where}}</span></div>
+                <span style="font-weight: 600; font-variant-numeric: tabular-nums">{{item.size}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{showInstallers}}" hint-placeholder-val="{{false}}">
+          <div style="border-radius: 14px; background: rgba(255,255,255,0.05); padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center">
+            <span style="font-size: 28px; font-weight: 700">2.2 GB</span>
+            <span style="color: rgba(235,235,245,0.6)">18 disk images and packages in Downloads — Cursor, Antigravity, Comfy Desktop, Grok Bot and 14 more.</span>
+            <button type="button" style="margin-top: 8px; height: 34px; padding: 0 18px; border-radius: 17px; border: 0; background: {{accent}}; color: #FFFFFF; font: inherit; font-weight: 600">Move All 18 to Trash</button>
+          </div>
+        </sc-if>
+      </div>
+
+      <aside aria-label="Selected app" style="flex: 1 1 280px; max-width: 340px; box-sizing: border-box; padding: 20px; border-left: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span style="width: 48px; height: 48px; border-radius: 12px; background: #8E5CF7; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #FFFFFF">i</span>
+          <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 600">iMovie</span><span style="font-size: 12px; color: rgba(235,235,245,0.6)">Apple · App Store · last used 77 days ago</span></div>
+        </div>
+        <div style="border-radius: 12px; background: rgba(255,255,255,0.05); overflow: hidden">
+          <div style="display: flex; justify-content: space-between; padding: 10px 12px"><span>The app</span><span style="color: rgba(235,235,245,0.6)">3.9 GB</span></div>
+          <div style="display: flex; justify-content: space-between; padding: 10px 12px; border-top: 1px solid rgba(255,255,255,0.06)"><span>Container</span><span style="color: rgba(235,235,245,0.6)">Needs Full Disk Access</span></div>
+          <div style="display: flex; justify-content: space-between; padding: 10px 12px; border-top: 1px solid rgba(255,255,255,0.06)"><span>Preferences</span><span style="color: rgba(235,235,245,0.6)">4 KB</span></div>
+        </div>
+        <p style="margin: 0; font-size: 12px; line-height: 1.45; color: rgba(235,235,245,0.6)">Moving it to the Trash takes the app and every folder above. Put Back in Finder restores them.</p>
+        <button type="button" style="height: 34px; border-radius: 17px; border: 0; background: {{accent}}; color: #FFFFFF; font: inherit; font-weight: 600">Move {{selectedCount}} to Trash · {{selectedSize}}</button>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8B7BF5","options":["#8B7BF5","#0A84FF","#30D158","#FF9F0A"]},"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'unused', picked: { imovie: true } };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#8B7BF5';
+    const tab = this.state.tab;
+    const picked = this.state.picked;
+    const tabs = [
+      ['all', 'All Apps'], ['unused', 'Not Used Lately'], ['leftovers', 'Leftovers · 5.9 GB'], ['installers', 'Installers · 2.2 GB']
+    ].map(([id, label]) => ({
+      label, on: id === tab ? 'true' : 'false',
+      bg: id === tab ? 'rgba(255,255,255,0.18)' : 'transparent',
+      pick: () => this.setState({ tab: id })
+    }));
+    const all = [
+      { id: 'claude', name: 'Claude', used: 'Today', app: 0.65, data: 24.7, color: '#D97757', running: true },
+      { id: 'xcode', name: 'Xcode', used: '23 days ago*', app: 4.2, data: 0, color: '#0A84FF' },
+      { id: 'imovie', name: 'iMovie', used: '77 days ago*', app: 3.9, data: 0, color: '#8E5CF7', old: true },
+      { id: 'vivaldi', name: 'Vivaldi', used: '6 days ago*', app: 0.75, data: 2.7, color: '#EF3939' },
+      { id: 'cursor', name: 'Cursor', used: '5 days ago*', app: 1.6, data: 1.1, color: '#3A3A3C' },
+      { id: 'capcut', name: 'CapCut', used: '32 days ago*', app: 2.2, data: 0, color: '#2C2C2E' },
+      { id: 'logic', name: 'Logic Pro', used: '43 days ago*', app: 1.9, data: 0, color: '#5E5CE6' },
+      { id: 'zoho', name: 'Zoho Mail', used: '79 days ago*', app: 0.29, data: 0.9, color: '#E8453C', old: true },
+      { id: 'garage', name: 'GarageBand', used: 'Unknown', app: 1.1, data: 0, color: '#FF9F0A', old: true },
+      { id: 'crossover', name: 'CrossOver', used: 'Unknown', app: 1.0, data: 0, color: '#BF5AF2', old: true }
+    ];
+    const unused = all.filter((a) => a.old);
+    const fmt = (gb) => (gb < 1 ? Math.round(gb * 1000) + ' MB' : gb.toFixed(1).replace('.0', '') + ' GB');
+    let count = 0, size = 0;
+    const apps = (tab === 'unused' ? unused : all).map((a) => {
+      const checked = !!picked[a.id];
+      if (checked) { count += 1; size += a.app + a.data; }
+      return {
+        ...a, checked, initial: a.name.charAt(0), running: !!a.running,
+        appSize: fmt(a.app), dataSize: a.data ? fmt(a.data) : '—', total: fmt(a.app + a.data),
+        usedColor: a.old ? '#FF9F0A' : 'rgba(235,235,245,0.6)',
+        rowBg: checked ? 'rgba(156,140,255,0.1)' : 'transparent',
+        toggle: () => this.setState({ picked: { ...picked, [a.id]: !checked } })
+      };
+    });
+    const leftovers = [
+      { name: 'com.meetily.ai', where: 'Application Support · changed 2 months ago', size: '3.4 GB' },
+      { name: 'dev.warp.Warp-Stable', where: 'Application Support', size: '840 MB' },
+      { name: 'Windsurf', where: 'Application Support', size: '819 MB' },
+      { name: 'Evoto_pro', where: 'Application Support', size: '571 MB' },
+      { name: 'MiMo Automation', where: 'Application Support', size: '112 MB' }
+    ].map((l, i) => ({ ...l, divider: i === 0 ? 'transparent' : 'rgba(255,255,255,0.06)' }));
+    return {
+      accent, tabs, apps, leftovers,
+      showApps: tab === 'all' || tab === 'unused',
+      showLeftovers: tab === 'leftovers',
+      showInstallers: tab === 'installers',
+      selectedCount: count === 1 ? '1 app' : count + ' apps',
+      selectedSize: fmt(size)
+    };
+  }
+}
+</script>
+</body>
+</html>
