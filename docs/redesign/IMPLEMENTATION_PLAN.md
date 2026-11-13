@@ -92,7 +92,7 @@ baseline in `457be5a`).
 
 ## Status log
 
-All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 194 tests green. The bundled app launches on a
+All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 196 tests green. The bundled app launches on a
 fixture workspace and stays up; **no screen has been checked visually yet**.
 
 | Commit | What | Real vs. stubbed |
@@ -111,8 +111,15 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 ### Decisions taken while building (safer option)
 
 - Idle threshold stays the scanner's **30 days**, not the mockup's 45 (owner's call). The Projects map's idle zone starts at 30.
-- Weekly safe clean = existing automatable tool prunes only, on the first Smart Scan ≥ 7 days after the last run (no
-  "Sunday 03:00 when idle"). Autopilot prunes are marked `devdata:auto:<target>` to chart them apart.
+- Weekly safe clean = existing automatable tool prunes only, **Sundays from 03:00, once the Mac has had no input for
+  10 minutes** (owner's call). Checked every 10 minutes; a Mac asleep at 03:00 catches up on the next idle check.
+  Switching it on starts the schedule from then (no immediate run). No longer needs Smart Scan. Autopilot prunes are
+  marked `devdata:auto:<target>` to chart them apart.
+- **Pause 1 h** (menu bar quick action, replacing "Smart Care"; Resume there or in Smart Care) holds Autopilot and
+  cleanup reminders. Disk warnings still show.
+- **Noticed items can be dismissed** (×): hidden for 7 days, then back if they still apply.
+- **Monthly report** rule (off by default, free): a notification from the first Monday 09:00 on last month — what came
+  back (and how much by Autopilot) and how free space moved. Turning it on starts with next month's report.
 - Recovered totals skip `cleanup:` summary receipts (each step keeps its own receipt), so nothing counts twice.
 - Apple's own apps outside the App Store are never offered (Apps page and My Mac planner).
 - Docker build cache uses the gentler prune; the v1 "clean everything" (`builder prune -a`) is gone from the page.
@@ -129,6 +136,5 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 
 ### Not built — the mockups imply a behavior change (needs your call)
 
-1. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
-2. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
-3. 24 h Undo window (relying on Put Back).
+1. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
+2. 24 h Undo window (relying on Put Back).

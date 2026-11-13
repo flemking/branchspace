@@ -19,12 +19,15 @@ enum MenuBarSummary {
         return points.filter { $0.date >= start && $0.date <= now }.sorted { $0.date < $1.date }
     }
 
-    /// What Autopilot will do next, or nil when it's off. The weekly clean runs with a Smart Scan, so it needs both.
-    static func autopilot(isPro: Bool, weeklySafeClean: Bool, smartScan: Bool, autoPrunes: Bool, watchesDisk: Bool,
-                          lastRun: Date?, now: Date) -> String? {
-        guard isPro else { return nil }
-        if weeklySafeClean && smartScan {
-            guard let next = WeeklySafeClean.nextRun(lastRun: lastRun, now: now) else { return "Autopilot · next clean with the next Smart Scan" }
+    /// What Autopilot will do next, or nil when it's off.
+    static func autopilot(isPro: Bool, weeklySafeClean: Bool, autoPrunes: Bool, watchesDisk: Bool,
+                          lastRun: Date?, pausedUntil: Date? = nil, now: Date) -> String? {
+        guard isPro, weeklySafeClean || (autoPrunes && watchesDisk) else { return nil }
+        if let pausedUntil, pausedUntil > now {
+            return "Autopilot · paused until \(pausedUntil.formatted(date: .omitted, time: .shortened))"
+        }
+        if weeklySafeClean, let next = WeeklySafeClean.nextRun(lastRun: lastRun, now: now) {
+            if next <= now { return "Autopilot · cleans once the Mac is idle" }
             return "Autopilot · next clean \(next.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
         }
         if autoPrunes && watchesDisk { return "Autopilot · prunes caches when space is low" }
@@ -62,7 +65,7 @@ struct MenuBarLabel: View {
 }
 
 /// The menu bar window: a live ring of the disk, what's ready and what's left after, free space over the week,
-/// Clean Up, three quick actions, the latest thing Smart Care noticed and what Autopilot does next.
+/// Clean Up, three quick actions (Open, Measure Again, Pause 1 h), the latest thing Smart Care noticed and what Autopilot does next.
 struct MenuBarContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -213,7 +216,13 @@ struct MenuBarContent: View {
                 model.refreshMac(force: true)
             }
             .disabled(model.mac.isScanning)
-            QuickAction(title: "Smart Care", symbol: "checkmark.shield", help: "Open Smart Care") { open(.smartCare) }
+            if model.isAutopilotPaused() {
+                QuickAction(title: "Resume", symbol: "play", help: "Let Autopilot and reminders run again") { model.resumeAutopilot() }
+            } else {
+                QuickAction(title: "Pause 1 h", symbol: "pause", help: "Hold Autopilot and cleanup reminders for an hour. Disk warnings still show.") {
+                    model.pauseAutopilot()
+                }
+            }
         }
     }
 
@@ -246,9 +255,9 @@ struct MenuBarContent: View {
     private var autopilotLine: some View {
         let settings = model.settings
         let line = MenuBarSummary.autopilot(
-            isPro: model.isPro, weeklySafeClean: settings.weeklySafeClean, smartScan: settings.smartScan,
+            isPro: model.isPro, weeklySafeClean: settings.weeklySafeClean,
             autoPrunes: settings.autoPrunes, watchesDisk: settings.watchesDisk,
-            lastRun: WeeklySafeClean.lastRun(), now: Date())
+            lastRun: WeeklySafeClean.lastRun(), pausedUntil: model.autopilotPausedUntil, now: Date())
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Circle().fill(line == nil ? Color.secondary : BSKindColor.free).frame(width: 7, height: 7).accessibilityHidden(true)

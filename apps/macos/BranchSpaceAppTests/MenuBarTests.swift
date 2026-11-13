@@ -26,18 +26,17 @@ struct MenuBarTests {
         #expect(week.last?.date == today)
     }
 
-    @Test("Autopilot reads off unless Pro has a rule on, and the weekly clean needs Smart Scan")
+    @Test("Autopilot reads off unless Pro has a rule on; it names the next clean, or that it's paused")
     func autopilot() {
-        func line(isPro: Bool = true, weekly: Bool = false, smartScan: Bool = true, autoPrunes: Bool = false, lastRun: Date? = nil) -> String? {
-            MenuBarSummary.autopilot(isPro: isPro, weeklySafeClean: weekly, smartScan: smartScan, autoPrunes: autoPrunes,
-                                     watchesDisk: true, lastRun: lastRun, now: now)
+        func line(isPro: Bool = true, weekly: Bool = false, autoPrunes: Bool = false, lastRun: Date? = nil, pausedUntil: Date? = nil) -> String? {
+            MenuBarSummary.autopilot(isPro: isPro, weeklySafeClean: weekly, autoPrunes: autoPrunes, watchesDisk: true,
+                                     lastRun: lastRun, pausedUntil: pausedUntil, now: now)
         }
         #expect(line(isPro: false, weekly: true, autoPrunes: true) == nil)
         #expect(line() == nil)
-        #expect(line(weekly: true) == "Autopilot · next clean with the next Smart Scan")
-        #expect(line(weekly: true, lastRun: now.addingTimeInterval(-86_400))?.hasPrefix("Autopilot · next clean ") == true)
-        #expect(line(weekly: true, lastRun: now.addingTimeInterval(-86_400)) != "Autopilot · next clean with the next Smart Scan")
-        #expect(line(weekly: true, smartScan: false) == nil)
-        #expect(line(autoPrunes: true) == "Autopilot · prunes caches when space is low")
+        #expect(line(weekly: true, lastRun: now)?.hasPrefix("Autopilot · next clean ") == true)
+        #expect(line(weekly: true, lastRun: now.addingTimeInterval(-8 * 86_400)) == "Autopilot · cleans once the Mac is idle")
+        #expect(line(weekly: true, pausedUntil: now.addingTimeInterval(3600))?.hasPrefix("Autopilot · paused until ") == true)
+        #expect(line(autoPrunes: true, pausedUntil: now.addingTimeInterval(-1)) == "Autopilot · prunes caches when space is low")
     }
 }

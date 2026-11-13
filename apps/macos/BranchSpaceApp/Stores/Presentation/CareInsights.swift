@@ -144,23 +144,90 @@ enum CareRecovery {
     }
 }
 
-/// When the weekly safe clean (Autopilot, Pro) runs: on the first Smart Scan at least a week after the last one.
+/// When the weekly safe clean (Autopilot, Pro) runs: at the first check on or after Sunday 03:00 that finds the Mac
+/// idle. A Mac that was asleep at 03:00 catches up on the next idle check.
 enum WeeklySafeClean {
-    static let interval: TimeInterval = 7 * 86_400
     static let lastRunKey = "BranchSpace.weeklySafeClean.lastRun"
+    /// Sunday (`Calendar` weekday 1) at 03:00.
+    static let slot = DateComponents(hour: 3, minute: 0, weekday: 1)
+    /// No keyboard or mouse for this long counts as idle.
+    static let idleMinimum: TimeInterval = 10 * 60
 
-    static func isDue(lastRun: Date?, now: Date) -> Bool {
-        guard let lastRun else { return true }
-        return now.timeIntervalSince(lastRun) >= interval
+    /// The first Sunday 03:00 after `lastRun` (the last run, or when the rule was switched on).
+    static func nextRun(lastRun: Date?, now: Date, calendar: Calendar = .current) -> Date? {
+        calendar.nextDate(after: lastRun ?? now, matching: slot, matchingPolicy: .nextTime)
     }
 
-    /// The earliest it may run again; nil when it's due now (it runs with the next Smart Scan).
-    static func nextRun(lastRun: Date?, now: Date) -> Date? {
-        isDue(lastRun: lastRun, now: now) ? nil : lastRun?.addingTimeInterval(interval)
+    /// Never due before it was armed (`lastRun` nil): switching it on, or the first check, arms it.
+    static func isDue(lastRun: Date?, now: Date, idleSeconds: TimeInterval, calendar: Calendar = .current) -> Bool {
+        guard let lastRun, let next = nextRun(lastRun: lastRun, now: now, calendar: calendar) else { return false }
+        return now >= next && idleSeconds >= idleMinimum
     }
 
     static func lastRun(_ defaults: UserDefaults = .standard) -> Date? {
         let seconds = defaults.double(forKey: lastRunKey)
         return seconds > 0 ? Date(timeIntervalSince1970: seconds) : nil
+    }
+
+    static func arm(_ defaults: UserDefaults = .standard, now: Date = Date()) {
+        defaults.set(now.timeIntervalSince1970, forKey: lastRunKey)
+    }
+}
+
+/// Noticed items you dismissed stay hidden for a week, then come back if they still apply.
+enum CareDismissals {
+    static let key = "BranchSpace.care.dismissed"
+    static let hiddenFor: TimeInterval = 7 * 86_400
+
+    static func visible(_ feed: [CareInsight], dismissed: [String: Date], now: Date) -> [CareInsight] {
+        feed.filter { insight in dismissed[insight.id].map { now.timeIntervalSince($0) >= hiddenFor } ?? true }
+    }
+
+    /// Adds one, dropping the ones that expired.
+    static func dismissing(_ id: String, in dismissed: [String: Date], now: Date) -> [String: Date] {
+        var kept = dismissed.filter { now.timeIntervalSince($0.value) < hiddenFor }
+        kept[id] = now
+        return kept
+    }
+}
+
+/// The monthly report (Smart Care rule, off by default): on the first Monday of each month, from 09:00, a
+/// notification on last month — what came back (and how much by Autopilot) and how free space moved.
+enum MonthlyReport {
+    static let lastMonthKey = "BranchSpace.monthlyReport.lastMonth"
+
+    /// "2026-11" for any day of November 2026.
+    static func monthKey(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
+    }
+
+    static func isDue(lastMonth: String?, now: Date, calendar: Calendar = .current) -> Bool {
+        guard lastMonth != monthKey(now, calendar: calendar),
+              let monthStart = calendar.dateInterval(of: .month, for: now)?.start,
+              let firstMonday = calendar.nextDate(after: monthStart.addingTimeInterval(-1),
+                                                  matching: DateComponents(hour: 9, minute: 0, weekday: 2), matchingPolicy: .nextTime)
+        else { return false }
+        return now >= firstMonday
+    }
+
+    /// Last month's report, or nil when there's nothing to say (no cleanup and fewer than two free-space samples).
+    static func make(receipts: [CleanupReceipt], free: [TrendPoint], now: Date, calendar: Calendar = .current) -> DiskAlert? {
+        guard let thisMonth = calendar.dateInterval(of: .month, for: now)?.start,
+              let lastMonth = calendar.date(byAdding: .month, value: -1, to: thisMonth) else { return nil }
+        let recovered = CareRecovery.month(receipts, now: lastMonth, calendar: calendar)
+        let autopilot = CareRecovery.month(receipts.filter(\.isAutopilot), now: lastMonth, calendar: calendar).bytes
+        let samples = free.filter { calendar.isDate($0.date, equalTo: lastMonth, toGranularity: .month) }.sorted { $0.date < $1.date }
+        var lines: [String] = []
+        if recovered.bytes > 0 {
+            lines.append("\(branchSpaceFormatBytes(recovered.bytes)) came back over \(recovered.count) cleanup\(recovered.count == 1 ? "" : "s")"
+                         + (autopilot > 0 ? ", \(branchSpaceFormatBytes(autopilot)) of it by Autopilot." : "."))
+        }
+        if samples.count >= 2, let first = samples.first, let last = samples.last {
+            lines.append("Free space went from \(branchSpaceFormatBytes(UInt64(max(first.value, 0)))) to \(branchSpaceFormatBytes(UInt64(max(last.value, 0)))).")
+        }
+        guard !lines.isEmpty else { return nil }
+        if recovered.bytes == 0 { lines.insert("Nothing was cleaned.", at: 0) }
+        return DiskAlert(title: "\(lastMonth.formatted(.dateTime.month(.wide))) on your Mac", body: lines.joined(separator: " "), offersActions: false)
     }
 }

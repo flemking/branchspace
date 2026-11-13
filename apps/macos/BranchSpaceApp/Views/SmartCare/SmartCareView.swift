@@ -202,15 +202,25 @@ private struct AutopilotCard: View {
                 Rule(symbol: "magnifyingglass", color: BSKindColor.builds, title: "Smart Scan",
                      detail: "Every 6 hours · reads sizes only", isOn: $settings.smartScan)
                 Rule(symbol: "clock", color: BSColor.accent, title: "Clean safe items weekly", detail: weeklyDetail,
-                     isOn: $settings.weeklySafeClean, isPro: true, isEnabled: model.isPro && settings.smartScan)
+                     isOn: $settings.weeklySafeClean, isPro: true, isEnabled: model.isPro)
                 Rule(symbol: "externaldrive.badge.exclamationmark", color: BSKindColor.warning, title: "Prune caches when space is low",
                      detail: "Below \(Int(settings.criticalThresholdGB)) GB free · each tool's own prune",
                      isOn: $settings.autoPrunes, isPro: true, isEnabled: model.isPro && settings.watchesDisk)
                 Rule(symbol: "bell", color: BSKindColor.apps, title: "Tell me when 5 GB is ready",
                      detail: "At most every 3 days, never while BranchSpace is open", isOn: $settings.cleanupReminders,
                      isEnabled: settings.smartScan)
+                Rule(symbol: "chart.bar", color: BSKindColor.ai, title: "Monthly report",
+                     detail: "First Monday · what came back, how free space moved", isOn: $settings.monthlyReport)
                 Rule(symbol: "app.badge", color: BSKindColor.ai, title: "Dock badge",
                      detail: "Shows what's safe to clean on the Dock icon", isOn: $settings.showsCleanupBadge)
+            }
+            if let until = model.autopilotPausedUntil, model.isAutopilotPaused() {
+                HStack {
+                    Label("Paused until \(until.formatted(date: .omitted, time: .shortened))", systemImage: "pause.circle")
+                        .font(BSType.meta)
+                    Spacer()
+                    Button("Resume") { model.resumeAutopilot() }.buttonStyle(.link).font(BSType.meta)
+                }
             }
             Text("Autopilot runs only the tools' own cache prunes, and keeps what's in use. Never project folders, apps or Docker volumes.")
                 .font(BSType.caption).foregroundStyle(.secondary)
@@ -219,9 +229,9 @@ private struct AutopilotCard: View {
     }
 
     private var weeklyDetail: String {
-        guard model.settings.weeklySafeClean else { return "Cache prunes once a week, with a Smart Scan" }
-        guard let next = WeeklySafeClean.nextRun(lastRun: WeeklySafeClean.lastRun(), now: Date()) else { return "Runs with the next Smart Scan" }
-        return "Next clean after \(next.formatted(.dateTime.weekday(.wide).hour().minute()))"
+        let rule = "Sundays at 03:00 · only when the Mac is idle"
+        guard model.settings.weeklySafeClean, let next = WeeklySafeClean.nextRun(lastRun: WeeklySafeClean.lastRun(), now: Date()) else { return rule }
+        return next <= Date() ? "Due · waits until the Mac is idle" : "Next \(next.formatted(.dateTime.weekday(.wide).hour().minute())) · only when idle"
     }
 }
 
@@ -320,6 +330,11 @@ private struct InsightRow: View {
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
             }
+            Button { withAnimation(BSMotion.snappy) { model.dismiss(insight) } } label: { Image(systemName: "xmark") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Hide for a week")
+                .accessibilityLabel("Dismiss: \(insight.title)")
         }
         .padding(.vertical, 10)
     }

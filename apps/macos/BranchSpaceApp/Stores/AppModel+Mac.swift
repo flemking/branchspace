@@ -248,7 +248,7 @@ extension AppModel {
 
     /// A notification when a lot is safe to clean: at most every three days, never while BranchSpace is in front.
     private func remindToCleanIfWorthIt(now: Date = Date()) async {
-        guard settings.smartScan, settings.cleanupReminders, let alerts = diskAlerts, !NSApp.isActive else { return }
+        guard settings.smartScan, settings.cleanupReminders, !isAutopilotPaused(now), let alerts = diskAlerts, !NSApp.isActive else { return }
         let bytes = readyToCleanBytes
         guard bytes >= 5_000_000_000 else { return }
         let key = "BranchSpace.lastCleanupReminder"

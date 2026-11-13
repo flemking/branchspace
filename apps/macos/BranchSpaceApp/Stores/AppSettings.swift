@@ -76,6 +76,7 @@ final class AppSettings {
     private static let cleanupRemindersKey = "BranchSpace.cleanupReminders"
     private static let dockBadgeKey = "BranchSpace.dockBadge"
     private static let weeklySafeCleanKey = "BranchSpace.weeklySafeClean"
+    private static let monthlyReportKey = "BranchSpace.monthlyReport"
 
     static let defaultLowThresholdGB = 20.0
     static let defaultCriticalThresholdGB = 8.0
@@ -154,12 +155,23 @@ final class AppSettings {
         }
     }
 
-    /// Whether BranchSpace (Pro) runs the same safe cache prunes once a week with a Smart Scan, whatever the free space.
-    /// Off by default. Never project folders, apps or Docker volumes.
+    /// Whether BranchSpace (Pro) runs the same safe cache prunes Sundays at 03:00 when the Mac is idle, whatever the free
+    /// space. Off by default. Never project folders, apps or Docker volumes. Switching it on starts the schedule from now.
     var weeklySafeClean: Bool {
         didSet {
             guard weeklySafeClean != oldValue else { return }
             defaults.set(weeklySafeClean, forKey: Self.weeklySafeCleanKey)
+            if weeklySafeClean { WeeklySafeClean.arm(defaults) }
+        }
+    }
+
+    /// A notification on the first Monday of each month about the month before. Off by default.
+    var monthlyReport: Bool {
+        didSet {
+            guard monthlyReport != oldValue else { return }
+            defaults.set(monthlyReport, forKey: Self.monthlyReportKey)
+            // Starts with next month's report, not one for a month it wasn't asked about.
+            if monthlyReport { defaults.set(MonthlyReport.monthKey(Date()), forKey: MonthlyReport.lastMonthKey) }
         }
     }
 
@@ -231,6 +243,7 @@ final class AppSettings {
         cleanupReminders = defaults.object(forKey: Self.cleanupRemindersKey) as? Bool ?? true
         showsCleanupBadge = defaults.object(forKey: Self.dockBadgeKey) as? Bool ?? true
         weeklySafeClean = defaults.bool(forKey: Self.weeklySafeCleanKey)
+        monthlyReport = defaults.bool(forKey: Self.monthlyReportKey)
         let low = defaults.object(forKey: Self.lowThresholdKey) as? Double ?? Self.defaultLowThresholdGB
         let critical = defaults.object(forKey: Self.criticalThresholdKey) as? Double ?? Self.defaultCriticalThresholdGB
         lowThresholdGB = max(low, critical)

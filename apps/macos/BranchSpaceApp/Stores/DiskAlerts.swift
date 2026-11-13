@@ -66,7 +66,7 @@ final class DiskAlerts {
         await notifier.post(Self.alert(for: reading, growth: growthSummary()))
     }
 
-    /// Posts a "ready to clean" reminder, asking for notification permission the first time.
+    /// Posts a "ready to clean" reminder or the monthly report, asking for notification permission the first time.
     func remindToClean(_ alert: DiskAlert) async {
         await refreshAuthorization()
         if authorization == .notDetermined {

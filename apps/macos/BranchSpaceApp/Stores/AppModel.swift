@@ -105,6 +105,21 @@ final class AppModel {
     let trends: TrendsStore
     /// What the last automatic prune did, for the menu bar and Settings.
     private(set) var lastAutoPrune: (outcome: AutoPruner.Outcome, at: Date)?
+    /// Autopilot and cleanup reminders hold off until then ("Pause 1 h" in the menu bar). Disk warnings don't.
+    var autopilotPausedUntil: Date? = {
+        let seconds = UserDefaults.standard.double(forKey: AppModel.pausedUntilKey)
+        return seconds > 0 ? Date(timeIntervalSince1970: seconds) : nil
+    }() {
+        didSet { UserDefaults.standard.set(autopilotPausedUntil?.timeIntervalSince1970 ?? 0, forKey: Self.pausedUntilKey) }
+    }
+    static let pausedUntilKey = "BranchSpace.autopilot.pausedUntil"
+    /// Noticed items you dismissed, by id, with when (`CareDismissals`).
+    var dismissedInsights: [String: Date] = (UserDefaults.standard.dictionary(forKey: CareDismissals.key) as? [String: Double] ?? [:])
+        .mapValues { Date(timeIntervalSince1970: $0) } {
+        didSet { UserDefaults.standard.set(dismissedInsights.mapValues(\.timeIntervalSince1970), forKey: CareDismissals.key) }
+    }
+    /// Checks every 10 minutes for the weekly safe clean and the monthly report.
+    @ObservationIgnored var autopilotClock: Task<Void, Never>?
     /// Notifications need a real app bundle; a bare `swift run` binary has none.
     var diskAlerts: DiskAlerts?
     private let autoPruner = AutoPruner()
@@ -142,6 +157,7 @@ final class AppModel {
         cleanup.onEvent = { [weak self] event in self?.handle(event) }
         configureProactiveMode()
         configureTrends()
+        startAutopilotClock()
         Task { @MainActor [weak self] in
             guard let self else { return }
             let wasPro = self.isPro
@@ -1052,16 +1068,18 @@ extension AppModel {
     /// When the disk is critical, runs the safe cache prunes by itself: only targets marked automatable, only the prune
     /// that keeps what's in use, at most once per target every six hours.
     private func autoPruneIfDue() {
-        guard isPro, settings.autoPrunes, autoPruner.mayAttempt, devDataCleaning?.isRunning != true, relief.phase != .running else { return }
+        guard isPro, settings.autoPrunes, !isAutopilotPaused(), autoPruner.mayAttempt, devDataCleaning?.isRunning != true, relief.phase != .running else { return }
         Task { @MainActor [weak self] in await self?.runAutoPrune() }
     }
 
-    /// Autopilot's weekly safe clean, checked on each Smart Scan: the very same prunes as above, whatever the free space,
-    /// at most once a week. Never project folders, apps or Docker volumes.
+    /// Autopilot's weekly safe clean, checked every 10 minutes and on each Smart Scan: the very same prunes as above,
+    /// whatever the free space, from Sunday 03:00 once the Mac is idle. Never project folders, apps or Docker volumes.
     func weeklySafeCleanIfDue(now: Date = Date()) {
-        guard isPro, settings.weeklySafeClean, WeeklySafeClean.isDue(lastRun: WeeklySafeClean.lastRun(), now: now),
+        guard isPro, settings.weeklySafeClean, !isAutopilotPaused(now) else { return }
+        guard WeeklySafeClean.lastRun() != nil else { return WeeklySafeClean.arm(now: now) }
+        guard WeeklySafeClean.isDue(lastRun: WeeklySafeClean.lastRun(), now: now, idleSeconds: Self.idleSeconds()),
               autoPruner.mayAttempt, devDataCleaning?.isRunning != true, relief.phase != .running else { return }
-        UserDefaults.standard.set(now.timeIntervalSince1970, forKey: WeeklySafeClean.lastRunKey)
+        WeeklySafeClean.arm(now: now)
         Task { @MainActor [weak self] in await self?.runAutoPrune() }
     }
 
