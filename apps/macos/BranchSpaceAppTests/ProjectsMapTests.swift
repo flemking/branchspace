@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import BranchSpaceApp
 import BranchSpaceModels
+import DeveloperData
 
 @Suite("Projects map")
 struct ProjectsMapTests {
@@ -71,5 +72,20 @@ struct ProjectsMapTests {
     @Test("Worktrees is no longer a sidebar item (it is Projects' List mode)")
     func sidebar() {
         #expect(!NavigationItem.groups.flatMap(\.items).contains(.worktrees))
+    }
+
+    @Test("unscanned folders are sized from the disk walk, nested ones once, unreached ones counted apart")
+    func unscannedSize() throws {
+        let gb: UInt64 = 1_000_000_000
+        let map = DiskMap(roots: [DiskMapNode(path: "/u", name: "u", bytes: 100 * gb, children: [
+            DiskMapNode(path: "/u/a", name: "a", bytes: 30 * gb, children: [DiskMapNode(path: "/u/a/b", name: "b", bytes: 10 * gb)]),
+            DiskMapNode(path: "/u/c", name: "c", bytes: 5 * gb)
+        ])], generated: [], unreadableCount: 0, fileCount: 0, scannedAt: Date(), duration: 0)
+        let folders = ["/u/a", "/u/a/b", "/u/c", "/elsewhere"].map { URL(fileURLWithPath: $0) }
+        let size = try #require(ProjectsMapPresentation.unscannedSize(folders, map: map))
+        #expect(size.bytes == 35 * gb)
+        #expect(size.measured == 2)
+        #expect(size.unmeasured == 1)
+        #expect(ProjectsMapPresentation.unscannedSize(folders, map: nil) == nil)
     }
 }

@@ -92,7 +92,7 @@ baseline in `457be5a`).
 
 ## Status log
 
-All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 193 tests green. The bundled app launches on a
+All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 194 tests green. The bundled app launches on a
 fixture workspace and stays up; **no screen has been checked visually yet**.
 
 | Commit | What | Real vs. stubbed |
@@ -102,7 +102,7 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 | `1b214bd` | My Mac | All real. "macOS & other" has no breakdown (no data source) |
 | `063fe4b` | Clean Up running + Done, one `cleanup:<id>` summary receipt per run | All real; running line shows the step's command, not live output |
 | `153ad50` | Developer Data (treemap + List, Clean Selected) | All real |
-| `b9e07a7` | Projects (Overview + Worktrees merged, bubble map, Folders card) | All real; "Not scanned" shows a folder count, not GB |
+| `b9e07a7` | Projects (Overview + Worktrees merged, bubble map, Folders card) | All real; "Not scanned" sized from the disk walk |
 | `5230958` | Docker (usage bar, build-cache history, three lanes) | All real; volumes removable by hand (see below) |
 | `aeeb0d4` | Apps (recency bar, split rows, leftovers, installers, 12-week inspector) | All real; days-opened only as good as how often apps are read |
 | `3c06490` | Smart Care (status, recovered, weekly chart, Autopilot rules, Noticed) | All real |
@@ -124,10 +124,11 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
   they don't go to the Trash. Each run writes a `devdata:docker-volumes` receipt.
 - **`brew cleanup` on My Mac (owner's call).** The Homebrew slice's card shows "Run brew cleanup" when brew is
   installed. It opens the existing Homebrew target's review (in-use check, receipt); no new cleaning code.
+- **"Not scanned · N GB" (owner's call).** Sized from My Mac's disk walk (no extra walk; nested folders once).
+  Folders the walk didn't reach are counted as "not measured"; with no walk yet it shows the folder count.
 
 ### Not built — the mockups imply a behavior change (needs your call)
 
-1. Measuring **unscanned folders** to show "Not scanned · 70 GB".
-2. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
-3. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
-4. 24 h Undo window (relying on Put Back).
+1. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
+2. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
+3. 24 h Undo window (relying on Put Back).

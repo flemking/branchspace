@@ -255,7 +255,9 @@ private struct SummaryStrip: View {
 
     var body: some View {
         let summary = ProjectsMapPresentation.summary(totals)
-        let unscanned = model.lockedLocations.count + model.agentLocationSuggestions.count
+        let folders = model.lockedLocations + model.agentLocationSuggestions
+        let unscanned = folders.count
+        let size = ProjectsMapPresentation.unscannedSize(folders, map: model.mac.map)
         HStack(alignment: .top, spacing: 12) {
             StatTile(
                 label: "Idle · \(ProjectsMapPresentation.projectCount(summary.idleCount))",
@@ -272,12 +274,23 @@ private struct SummaryStrip: View {
                 Button {
                     model.paywall = .locations
                 } label: {
-                    StatTile(
-                        label: "Not scanned",
-                        value: unscanned == 1 ? "1 folder" : "\(unscanned) folders",
-                        footnote: "Free scans one folder · Pro scans them all",
-                        color: BSKindColor.warning
-                    )
+                    let count = unscanned == 1 ? "1 folder" : "\(unscanned) folders"
+                    if let size, size.measured > 0 {
+                        StatTile(
+                            label: "Not scanned · \(count)",
+                            value: branchSpaceFormatBytes(size.bytes),
+                            footnote: size.unmeasured > 0 ? "\(size.unmeasured) not measured yet · Pro scans them all"
+                                : "Free scans one folder · Pro scans them all",
+                            color: BSKindColor.warning
+                        )
+                    } else {
+                        StatTile(
+                            label: "Not scanned",
+                            value: count,
+                            footnote: "Free scans one folder · Pro scans them all",
+                            color: BSKindColor.warning
+                        )
+                    }
                 }
                 .buttonStyle(.plain)
                 .help("See what BranchSpace Pro adds")
