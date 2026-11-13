@@ -106,7 +106,7 @@ final class AppModel {
     let presenter: WorkspacePresenter
 
     private let scanner: ScanController
-    private let history: HistoryStore
+    let history: HistoryStore
     private let cleanup: CleanupController
     private let workspace = WorkspaceActions()
 
@@ -963,7 +963,8 @@ extension AppModel {
         guard !steps.isEmpty else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.relief.run(steps, availableBefore: self.diskWatcher.storage?.availableBytes)
+            await self.relief.run(steps, availableBefore: self.diskWatcher.storage?.availableBytes, history: self.history)
+            await self.history.reloadReceipts()
             await self.refreshDiskState()
         }
     }
@@ -1004,7 +1005,7 @@ extension AppModel {
                   let plan = DevDataCleaningPlan.dockerImages(inventory.allNames(of: inventory.unusedImages)) else { return nil }
             return cleaningStep(plan, id: suggestion.id)
         case .emptyTrash:
-            return ReliefStep(id: suggestion.id, title: suggestion.title) { [weak self] in
+            return ReliefStep(id: suggestion.id, title: suggestion.title, how: "Deleted from the Trash", doing: "Deleting from the Trash…") { [weak self] in
                 guard let outcome = await self?.deleteBranchSpaceTrash() else { return .skipped("A cleanup is running.") }
                 if outcome.freedBytes == 0, !outcome.failures.isEmpty {
                     return .failed("\(outcome.failures.count) item\(outcome.failures.count == 1 ? "" : "s") couldn't be deleted.")
@@ -1019,7 +1020,7 @@ extension AppModel {
     /// One Developer Data cleanup as a step: run without its sheet (the caller already showed what it does), through
     /// the same session as everywhere — receipt first, in-use check, measured afterwards.
     func cleaningStep(_ plan: DevDataCleaningPlan, id: String) -> ReliefStep {
-        ReliefStep(id: id, title: plan.name) { [weak self] in
+        plan.reliefStep(id: id) { [weak self] in
             guard let self else { return .failed("BranchSpace was closed.") }
             let session = DevDataCleaningSession(plan: plan, history: self.history) { [weak self] finished in
                 self?.developerDataCleaningFinished(finished)

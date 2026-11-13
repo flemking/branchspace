@@ -125,6 +125,11 @@ private struct ReceiptRow: View {
     }
 
     private var detail: String {
+        if receipt.isCleanUpSummary {
+            let skipped = receipt.results.filter { if case .removed = $0.outcome { false } else { true } }.count
+            let size = receipt.status == .planned ? "Didn't finish" : "Cleaned \(branchSpaceFormatBytes(receipt.estimatedBytes))"
+            return skipped == 0 ? size : "\(size) · \(skipped) not cleaned"
+        }
         let folders = "\(receipt.paths.count) folder\(receipt.paths.count == 1 ? "" : "s")"
         switch receipt.status {
         case .reverted: return "Put back · \(folders)"
@@ -211,11 +216,16 @@ private struct ReceiptDetail: View {
     private var notCleaned: [(name: String, reason: String)] {
         receipt.results.compactMap { result in
             switch result.outcome {
-            case .skipped(let reason): return (URL(fileURLWithPath: result.path).lastPathComponent, reason)
-            case .failed(let message): return (URL(fileURLWithPath: result.path).lastPathComponent, message)
+            case .skipped(let reason): return (name(result.path), reason)
+            case .failed(let message): return (name(result.path), message)
             case .trashed, .removed: return nil
             }
         }
+    }
+
+    /// A folder's name, or a Clean Up step's title as it is.
+    private func name(_ path: String) -> String {
+        receipt.isCleanUpSummary ? path : URL(fileURLWithPath: path).lastPathComponent
     }
 
     var body: some View {
@@ -239,16 +249,28 @@ private struct ReceiptDetail: View {
                 .padding(.vertical, BSSpacing.xs)
             }
 
-            Section(receipt.status == .reverted ? "Put back" : receipt.status == .emptied ? "Removed from the Trash" : "Moved to the Trash") {
-                if receipt.paths.isEmpty {
-                    Text("No folders were moved.").foregroundStyle(.secondary)
-                } else {
-                    ForEach(receipt.paths, id: \.self) { path in
-                        Text(branchSpaceCompactPath(URL(fileURLWithPath: path)))
-                            .font(.callout.monospaced())
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
+            if receipt.isCleanUpSummary {
+                Section("Cleaned") {
+                    ForEach(Array(receipt.results.enumerated()), id: \.offset) { _, result in
+                        if case .removed = result.outcome { Text(result.path).font(.callout) }
+                    }
+                    Text("Cache, Docker and Developer Data steps also keep their own receipts here. What went to the Trash can be put back from there.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Section(receipt.status == .reverted ? "Put back" : receipt.status == .emptied ? "Removed from the Trash" : "Moved to the Trash") {
+                    if receipt.paths.isEmpty {
+                        Text("No folders were moved.").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(receipt.paths, id: \.self) { path in
+                            Text(branchSpaceCompactPath(URL(fileURLWithPath: path)))
+                                .font(.callout.monospaced())
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                        }
                     }
                 }
             }
@@ -264,38 +286,40 @@ private struct ReceiptDetail: View {
                 }
             }
 
-            Section("Restore") {
-                if receipt.canPutBack {
-                    VStack(alignment: .leading, spacing: BSSpacing.s) {
-                        Text("The folders are still in the Trash, so they can go back exactly where they were.")
-                            .font(.subheadline)
+            if !receipt.isCleanUpSummary {
+                Section("Restore") {
+                    if receipt.canPutBack {
+                        VStack(alignment: .leading, spacing: BSSpacing.s) {
+                            Text("The folders are still in the Trash, so they can go back exactly where they were.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                Button("Put Back") { model.putBack([receipt]) }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(model.isPuttingBack || model.isExecutingCleanup)
+                                Button("Show in Trash") { model.showInTrash([receipt]) }
+                            }
+                        }
+                    } else if receipt.status == .reverted {
+                        Label("These folders are back where they were.", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        HStack {
-                            Button("Put Back") { model.putBack([receipt]) }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(model.isPuttingBack || model.isExecutingCleanup)
-                            Button("Show in Trash") { model.showInTrash([receipt]) }
+                    }
+                    if let command = receipt.wakeCommand {
+                        VStack(alignment: .leading, spacing: BSSpacing.s) {
+                            Text("Or reinstall dependencies from the lockfile. Scripts stay disabled until you review the command.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            CommandField(command: command) { model.copyWakeCommand(for: receipt) }
+                            if let project, receipt.status != .reverted {
+                                WakeButton(project: project)
+                            }
                         }
                     }
-                } else if receipt.status == .reverted {
-                    Label("These folders are back where they were.", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                if let command = receipt.wakeCommand {
-                    VStack(alignment: .leading, spacing: BSSpacing.s) {
-                        Text("Or reinstall dependencies from the lockfile. Scripts stay disabled until you review the command.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        CommandField(command: command) { model.copyWakeCommand(for: receipt) }
-                        if let project, receipt.status != .reverted {
-                            WakeButton(project: project)
-                        }
+                    if let project {
+                        Button("Open Project Folder") { model.openProject(project) }
                     }
-                }
-                if let project {
-                    Button("Open Project Folder") { model.openProject(project) }
                 }
             }
         }

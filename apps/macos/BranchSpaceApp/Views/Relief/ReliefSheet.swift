@@ -10,12 +10,14 @@ struct ReliefSheet: View {
         VStack(spacing: 0) {
             switch model.relief.phase {
             case .choosing: choosing
-            case .running, .finished: progress
+            case .running: running
+            case .finished: finished
             }
         }
-        .frame(width: 620)
-        .frame(minHeight: 500)
-        .interactiveDismissDisabled(model.relief.phase == .running)
+        .bsPage()
+        .frame(width: 640)
+        .frame(minHeight: 560, idealHeight: 720)
+        .interactiveDismissDisabled(model.relief.isBusy)
     }
 
     // MARK: Choosing
@@ -37,7 +39,7 @@ struct ReliefSheet: View {
                 if isLooking {
                     VStack(spacing: BSSpacing.m) {
                         ProgressView()
-                        Text("Looking for space to free…").foregroundStyle(.secondary)
+                        Text("Looking for space to free…").font(BSType.body).foregroundStyle(.secondary)
                     }
                 } else {
                     BSEmptyState(
@@ -58,11 +60,12 @@ struct ReliefSheet: View {
                     if isLooking {
                         HStack(spacing: BSSpacing.s) {
                             ProgressView().controlSize(.small)
-                            Text("Still measuring — more may appear.").font(.callout).foregroundStyle(.secondary)
+                            Text("Still measuring — more may appear.").font(BSType.meta).foregroundStyle(.secondary)
                         }
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
             }
             footer {
                 Button("Not Now") { model.relief.dismiss() }.keyboardShortcut(.cancelAction)
@@ -85,15 +88,16 @@ struct ReliefSheet: View {
                 .font(.system(size: 30))
                 .foregroundStyle(levelColor(watcher.level))
             VStack(alignment: .leading, spacing: BSSpacing.xs) {
-                Text("Free space now").font(.title2.weight(.semibold)).bsRounded()
+                Text("Free space now").font(BSType.lexend(20, .semibold, relativeTo: .title2))
                 if let storage = watcher.storage {
                     Text("\(branchSpaceFormatBytes(storage.availableBytes)) free of \(branchSpaceFormatBytes(storage.totalBytes))")
+                        .font(BSType.body)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
                 if let eta = watcher.burnRate?.timeUntilFull {
                     Label("At this rate the disk is full in \(DiskAlerts.duration(eta)).", systemImage: "hourglass")
-                        .font(.callout)
+                        .font(BSType.meta)
                         .foregroundStyle(BSColor.danger)
                 }
             }
@@ -102,101 +106,185 @@ struct ReliefSheet: View {
         .padding(BSSpacing.l)
     }
 
-    // MARK: Running and finished
+    // MARK: Running
 
-    private var progress: some View {
+    private var running: some View {
         let relief = model.relief
+        let current = relief.rows.firstIndex { $0.status == .running } ?? relief.rows.count - 1
+        let done = relief.rows.filter { $0.status != .waiting && $0.status != .running }.count
         return VStack(spacing: 0) {
-            VStack(spacing: BSSpacing.s) {
-                if relief.phase == .running {
-                    ProgressView().controlSize(.large)
-                    Text("Freeing space…").font(.title3.weight(.semibold))
-                } else {
-                    Image(systemName: relief.freedBytes > 0 ? "checkmark.circle.fill" : "minus.circle")
-                        .font(.system(size: 44))
-                        .foregroundStyle(relief.freedBytes > 0 ? BSColor.active : Color.secondary)
-                    Text(relief.freedBytes > 0 ? "Freed \(branchSpaceFormatBytes(relief.freedBytes))" : "Nothing was freed")
-                        .font(.title.weight(.semibold))
-                        .bsRounded()
-                        .monospacedDigit()
-                    if let storage = model.diskWatcher.storage {
-                        Text("\(branchSpaceFormatBytes(storage.availableBytes)) free now")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle().stroke(Color.primary.opacity(0.08), lineWidth: 10)
+                    Circle()
+                        .trim(from: 0, to: relief.rows.isEmpty ? 0 : CGFloat(done) / CGFloat(relief.rows.count))
+                        .stroke(BSColor.accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(BSMotion.smooth, value: done)
+                    VStack(spacing: 0) {
+                        Text(branchSpaceFormatBytes(relief.freedBytes)).font(BSType.stat).monospacedDigit()
+                        Text("freed so far").font(BSType.caption).foregroundStyle(.secondary)
                     }
                 }
-            }
-            .padding(BSSpacing.xl)
-            .frame(maxWidth: .infinity)
-
-            List(relief.rows) { row in
-                HStack(spacing: BSSpacing.s) {
-                    statusIcon(row.status)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title)
-                        if let note = note(for: row.status) {
-                            Text(note).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if case .done(let bytes) = row.status {
-                        Text(branchSpaceFormatBytes(bytes)).monospacedDigit().foregroundStyle(.secondary)
-                    } else if case .moved(let bytes) = row.status {
-                        Text("\(branchSpaceFormatBytes(bytes)) moved").monospacedDigit().foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .listStyle(.inset)
-
-            if relief.phase == .finished, relief.movedBytes > 0 {
-                HStack(spacing: BSSpacing.s) {
-                    Text("\(branchSpaceFormatBytes(relief.movedBytes)) is in the Trash and comes back once it's deleted from there.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Button("Delete from Trash") {
-                        Task { @MainActor in
-                            if let outcome = await model.deleteBranchSpaceTrash() { model.relief.trashEmptied(freedBytes: outcome.freedBytes) }
-                        }
-                    }
-                    .disabled(model.isEmptyingTrash)
-                }
-                .padding(.horizontal, BSSpacing.l)
-                .padding(.bottom, BSSpacing.s)
-            }
-            if relief.phase == .finished {
-                Text("OrbStack and Docker hand freed space back to macOS over a few moments.")
-                    .font(.caption)
+                .frame(width: 120, height: 120)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Clean Up progress: \(done) of \(relief.rows.count) steps done, \(branchSpaceFormatBytes(relief.freedBytes)) freed so far")
+                Text("Cleaning up…").font(BSType.lexend(20, .semibold, relativeTo: .title2))
+                Text("Step \(current + 1) of \(relief.rows.count). You can keep working — BranchSpace skips anything that's in use and tells you why.")
+                    .font(BSType.body)
                     .foregroundStyle(.secondary)
-                    .padding(.bottom, BSSpacing.s)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 440)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, BSSpacing.xxl)
+            .padding(.top, BSSpacing.xxl)
+            .padding(.bottom, BSSpacing.xl)
+
+            ScrollView {
+                BSList {
+                    ForEach(relief.rows) { StepRow(row: $0) }
+                    if let opensLast = relief.opensLast { OpensLastRow(title: opensLast, note: "Opens last") }
+                }
+                .padding(.horizontal, BSSpacing.xl)
+                .padding(.bottom, BSSpacing.m)
             }
             footer {
+                Text("Every step keeps a receipt in Activity. Folders go to the Trash with Put Back.")
+                    .font(BSType.meta)
+                    .foregroundStyle(.secondary)
                 Spacer()
+                Button("Done") {}.disabled(true)
+            }
+        }
+    }
+
+    // MARK: Done
+
+    private var finished: some View {
+        let relief = model.relief
+        let worked = relief.rows.filter { $0.status.worked }
+        let shown = worked.filter { Self.bytes($0.status) > 0 }
+        let problems = relief.rows.filter { !$0.status.worked && $0.status != .waiting }
+        let freed = relief.freedBytes
+        let headline = freed > 0 ? "\(branchSpaceFormatBytes(freed)) freed"
+            : relief.movedBytes > 0 ? "\(branchSpaceFormatBytes(relief.movedBytes)) moved to the Trash" : "Nothing was freed"
+        let took = relief.duration.map { "took \(CleanUpSummary.duration($0))" }
+        let subtitle = [model.volumeStorage.map { "\(branchSpaceFormatBytes($0.availableBytes)) free now" }, took].compactMap { $0 }.joined(separator: " · ")
+        let tint = freed > 0 || relief.movedBytes > 0 ? BSKindColor.free : Color.secondary
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 18) {
+                Circle()
+                    .fill(tint.opacity(0.18))
+                    .frame(width: 64, height: 64)
+                    .overlay {
+                        Image(systemName: freed > 0 || relief.movedBytes > 0 ? "checkmark" : "minus")
+                            .font(.system(size: 28, weight: .semibold))
+                            .foregroundStyle(tint)
+                    }
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(headline).font(BSType.lexend(28, .bold, relativeTo: .largeTitle)).monospacedDigit()
+                    if !subtitle.isEmpty {
+                        Text(subtitle).font(BSType.body).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 28)
+            .padding(.bottom, 18)
+
+            if let before = relief.availableBefore, let storage = model.volumeStorage, storage.totalBytes > 0 {
+                BeforeAfter(total: storage.totalBytes, before: before, after: storage.availableBytes, freed: freed)
+                    .padding(.horizontal, BSSpacing.xl)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: BSSpacing.s) {
+                    BSList {
+                        ForEach(shown) { row in
+                            ExpandableRow(
+                                title: row.title,
+                                subtitle: row.how,
+                                value: branchSpaceFormatBytes(Self.bytes(row.status)),
+                                color: row.category.map(BSKindColor.color(for:)) ?? BSKindColor.apps,
+                                symbol: row.category?.symbol ?? (row.status.isMoved ? "trash" : "checkmark")
+                            ) {
+                                CoveredItems(row: row)
+                            }
+                        }
+                        ForEach(problems) { ProblemRow(row: $0) }
+                        if let opensLast = relief.opensLast { OpensLastRow(title: opensLast, note: "Opens when you close this") }
+                    }
+                    if worked.count > shown.count {
+                        let count = worked.count - shown.count
+                        Text("\(count) other step\(count == 1 ? "" : "s") had nothing to free.")
+                            .font(BSType.meta)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 14)
+                    }
+                }
+                .padding(.horizontal, BSSpacing.xl)
+                .padding(.vertical, 14)
+            }
+
+            VStack(alignment: .leading, spacing: BSSpacing.s) {
+                if relief.movedBytes > 0 {
+                    HStack(spacing: BSSpacing.s) {
+                        Text("\(branchSpaceFormatBytes(relief.movedBytes)) is in the Trash and comes back once it's deleted from there.")
+                            .monospacedDigit()
+                        Spacer(minLength: 0)
+                        Button("Delete from Trash") {
+                            Task { @MainActor in
+                                if let outcome = await model.deleteBranchSpaceTrash() { model.relief.trashEmptied(freedBytes: outcome.freedBytes) }
+                            }
+                        }
+                        .controlSize(.small)
+                        .disabled(model.isEmptyingTrash || relief.isBusy)
+                    }
+                }
+                if let note = CleanUpSummary.note(relief.rows.map(\.status)) { Text(note) }
+                if worked.contains(where: { $0.category == .containers }) {
+                    Text("OrbStack and Docker hand freed space back to macOS over a few moments.")
+                }
+            }
+            .font(BSType.meta)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.bottom, BSSpacing.m)
+
+            footer {
+                if let receiptID = relief.receiptID {
+                    Button("Receipt saved in Activity") {
+                        model.relief.dismiss()
+                        model.selection = .activity
+                        model.activitySelection = receiptID
+                    }
+                    .buttonStyle(.link)
+                    .font(BSType.meta.weight(.medium))
+                    .disabled(relief.isBusy)
+                }
+                Spacer()
+                if model.isPro && !model.settings.autoPrunes {
+                    Button("Turn on Autopilot") { model.settings.autoPrunes = true }
+                        .help("Prune caches by themselves when the disk gets low")
+                }
                 Button("Done") { model.relief.dismiss() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(relief.phase == .running)
+                    .disabled(relief.isBusy)
             }
         }
     }
 
-    @ViewBuilder
-    private func statusIcon(_ status: ReliefController.Status) -> some View {
+    static func bytes(_ status: ReliefController.Status) -> UInt64 {
         switch status {
-        case .waiting: Image(systemName: "circle").foregroundStyle(.tertiary)
-        case .running: ProgressView().controlSize(.small)
-        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(BSColor.active)
-        case .moved: Image(systemName: "trash.circle.fill").foregroundStyle(BSColor.active)
-        case .skipped: Image(systemName: "pause.circle.fill").foregroundStyle(BSColor.warning)
-        case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(BSColor.danger)
-        }
-    }
-
-    private func note(for status: ReliefController.Status) -> String? {
-        switch status {
-        case .moved: "In the Trash, with Put Back. The space comes back once it's deleted from the Trash."
-        case .skipped(let reason): "Left alone: \(reason)"
-        case .failed(let reason): reason
-        default: nil
+        case .done(let bytes), .moved(let bytes): bytes
+        default: 0
         }
     }
 
@@ -227,18 +315,18 @@ private struct SuggestionRow: View {
         HStack(alignment: .top, spacing: BSSpacing.m) {
             leading
             VStack(alignment: .leading, spacing: BSSpacing.xxs) {
-                Text(suggestion.title).font(.headline)
+                Text(suggestion.title).font(BSType.title)
                 Text(suggestion.detail)
-                    .font(.callout)
+                    .font(BSType.meta)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: BSSpacing.s) {
                     Label(suggestion.isPermanent ? "Permanent" : "Goes to the Trash first", systemImage: suggestion.isPermanent ? "arrow.down.circle" : "trash")
-                        .font(.caption)
+                        .font(BSType.caption)
                         .foregroundStyle(.secondary)
                     if let caution = suggestion.caution {
                         Label(caution, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
+                            .font(BSType.caption)
                             .foregroundStyle(BSColor.warning)
                     }
                 }
@@ -246,7 +334,7 @@ private struct SuggestionRow: View {
             Spacer(minLength: BSSpacing.m)
             VStack(alignment: .trailing, spacing: BSSpacing.xs) {
                 Text((suggestion.isUpperBound ? "up to " : "") + branchSpaceFormatBytes(suggestion.bytes))
-                    .font(.headline)
+                    .font(BSType.title)
                     .monospacedDigit()
                     .foregroundStyle(suggestion.runsInBatch || suggestion.needsReview ? BSColor.accent : Color.secondary)
                 trailingAction
@@ -288,5 +376,185 @@ private struct SuggestionRow: View {
         case .restart: "restart"
         default: "questionmark.folder"
         }
+    }
+}
+
+// MARK: - Clean Up steps
+
+/// A step's mark: hollow while it waits, a spinner while it runs, green once it worked, orange when it didn't.
+private struct StepMark: View {
+    let status: ReliefController.Status
+
+    var body: some View {
+        Group {
+            switch status {
+            case .waiting: Circle().strokeBorder(.tertiary, lineWidth: 1.5)
+            case .running: ProgressView().controlSize(.small)
+            case .done, .moved: badge("checkmark", BSKindColor.free)
+            case .skipped, .failed: badge("exclamationmark", BSKindColor.warning)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .accessibilityHidden(true)
+    }
+
+    private func badge(_ symbol: String, _ color: Color) -> some View {
+        Circle().fill(color).overlay {
+            Image(systemName: symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+        }
+    }
+}
+
+/// "Skipped — Codex is open. Quit it and run again."
+private func problemLine(_ status: ReliefController.Status) -> String? {
+    switch status {
+    case .skipped(let reason): "Skipped — \(reason)"
+    case .failed(let reason): "Didn't finish — \(reason)"
+    default: nil
+    }
+}
+
+/// One step while Clean Up runs.
+private struct StepRow: View {
+    let row: ReliefController.Row
+
+    var body: some View {
+        HStack(spacing: BSSpacing.m) {
+            StepMark(status: row.status)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title)
+                    .font(row.status == .running ? BSType.bodyMedium.weight(.semibold) : BSType.body)
+                    .foregroundStyle(row.status == .waiting ? .secondary : .primary)
+                if let line = problemLine(row.status) {
+                    Text(line).font(BSType.meta).foregroundStyle(BSKindColor.warning).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: BSSpacing.m)
+            trailing.font(BSType.body).monospacedDigit().lineLimit(1)
+        }
+        .frame(minHeight: 48)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        switch row.status {
+        case .done(let bytes): Text("Freed \(branchSpaceFormatBytes(bytes))").foregroundStyle(.secondary)
+        case .moved(let bytes): Text("Moved \(branchSpaceFormatBytes(bytes)) to the Trash").foregroundStyle(.secondary)
+        case .running: Text(row.doing ?? "Working…").foregroundStyle(BSColor.accent).truncationMode(.middle)
+        case .skipped, .failed: Text("—").foregroundStyle(.secondary).accessibilityHidden(true)
+        case .waiting: EmptyView()
+        }
+    }
+}
+
+/// The idle projects' review, which opens once the sheet closes.
+private struct OpensLastRow: View {
+    let title: String
+    let note: String
+
+    var body: some View {
+        HStack(spacing: BSSpacing.m) {
+            StepMark(status: .waiting)
+            Text(title).font(BSType.body).foregroundStyle(.secondary)
+            Spacer(minLength: BSSpacing.m)
+            Text(note).font(BSType.body).foregroundStyle(.tertiary)
+        }
+        .frame(minHeight: 48)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A step that was skipped or failed, with its reason and a way to run only that step again.
+private struct ProblemRow: View {
+    @Environment(AppModel.self) private var model
+    let row: ReliefController.Row
+
+    var body: some View {
+        HStack(spacing: BSSpacing.m) {
+            StepMark(status: row.status)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title).font(BSType.bodyMedium)
+                if let line = problemLine(row.status) {
+                    Text(line).font(BSType.meta).foregroundStyle(BSKindColor.warning).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: BSSpacing.m)
+            Button(row.status == .running ? "Running…" : "Run again") { model.rerunCleanUpStep(row.id) }
+                .controlSize(.small)
+                .disabled(model.relief.isBusy)
+                .accessibilityLabel("Run \(row.title) again")
+        }
+        .frame(minHeight: 52)
+    }
+}
+
+/// What a finished step covered: its items, or how it ran when that's all it knows.
+private struct CoveredItems: View {
+    let row: ReliefController.Row
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if row.items.isEmpty {
+                Text(row.how ?? row.title).lineLimit(2).truncationMode(.middle)
+            } else {
+                ForEach(Array(row.items.enumerated()), id: \.offset) { _, item in
+                    HStack {
+                        Text(item.name).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: BSSpacing.m)
+                        if let bytes = item.bytes { Text(branchSpaceFormatBytes(bytes)).monospacedDigit() }
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.secondary)
+        .textSelection(.enabled)
+    }
+}
+
+/// Free space before and after the run on two bars; the accent part of "After" is what Clean Up freed.
+private struct BeforeAfter: View {
+    let total: UInt64
+    let before: UInt64
+    let after: UInt64
+    let freed: UInt64
+
+    var body: some View {
+        let used = Color(nsColor: .systemGray)
+        let shownFreed = min(freed, after)
+        VStack(alignment: .leading, spacing: 10) {
+            bar("Before", free: before, color: .secondary, parts: [
+                ChartPart(id: "used", label: "Used", value: Double(total - min(before, total)), color: used),
+                ChartPart(id: "free", label: "Free", value: Double(before), color: BSKindColor.free)
+            ])
+            bar("After", free: after, color: BSKindColor.free, parts: [
+                ChartPart(id: "used", label: "Used", value: Double(total - min(after, total)), color: used),
+                ChartPart(id: "freed", label: "Freed by Clean Up", value: Double(shownFreed), color: BSColor.accent),
+                ChartPart(id: "free", label: "Free", value: Double(after - shownFreed), color: BSKindColor.free)
+            ])
+            if shownFreed > 0 {
+                Label { Text("Freed by Clean Up") } icon: { Circle().fill(BSColor.accent).frame(width: 7, height: 7) }
+                    .font(BSType.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 56)
+            }
+        }
+        .padding(.horizontal, BSSpacing.l)
+        .padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: BSRadiusV2.list, style: .continuous).fill(.fill.quaternary))
+    }
+
+    private func bar(_ label: String, free: UInt64, color: Color, parts: [ChartPart]) -> some View {
+        HStack(spacing: BSSpacing.m) {
+            Text(label).font(BSType.meta).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
+            ProportionBar(parts: parts, height: 14)
+            Text(branchSpaceFormatBytes(free))
+                .font(BSType.meta.weight(.semibold))
+                .foregroundStyle(color)
+                .monospacedDigit()
+                .frame(width: 72, alignment: .trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(branchSpaceFormatBytes(total - min(free, total))) used, \(branchSpaceFormatBytes(free)) free")
     }
 }

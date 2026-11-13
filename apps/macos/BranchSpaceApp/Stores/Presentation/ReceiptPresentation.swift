@@ -57,9 +57,10 @@ struct ActivityDaySection: Identifiable, Equatable {
 }
 
 enum ReceiptPresentation {
-    /// Bytes still recovered: receipts that were put back don't count, their folders are on disk again.
+    /// Bytes still recovered: receipts that were put back don't count, their folders are on disk again. Clean Up
+    /// summaries don't either: each of their steps has its own receipt, already counted.
     static func recoveredBytes(_ receipts: [CleanupReceipt]) -> UInt64 {
-        receipts.filter { $0.status != .reverted }.reduce(0) { $0 + $1.estimatedBytes }
+        receipts.filter { $0.status != .reverted && !$0.isCleanUpSummary }.reduce(0) { $0 + $1.estimatedBytes }
     }
 
     static func attentionCount(_ receipts: [CleanupReceipt]) -> Int {

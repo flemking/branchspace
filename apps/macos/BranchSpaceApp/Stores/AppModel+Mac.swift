@@ -123,6 +123,7 @@ extension AppModel {
         var steps: [ReliefStep] = []
         var needsPro = false
         var reviewsProjects = false
+        var opensLast: String?
         for item in items {
             switch item.action {
             case .cleanDeveloperData(let id):
@@ -141,6 +142,7 @@ extension AppModel {
                 }
             case .worktrees:
                 reviewsProjects = true
+                opensLast = item.title
             case .apps(let filter):
                 steps.append(appsStep(filter, title: item.title, id: item.id))
             case .addLocations, .showDeveloperData, .openTrash, .reveal:
@@ -159,11 +161,22 @@ extension AppModel {
         relief.present()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes)
+            await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes, opensLast: opensLast, history: self.history)
+            await self.history.reloadReceipts()
             self.mac.planSelection = nil
             await self.refreshDiskState()
             self.mac.refreshApps()
             self.updateDockBadge()
+        }
+    }
+
+    /// Runs one skipped or failed Clean Up step again, from Done.
+    func rerunCleanUpStep(_ id: String) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.relief.rerun(id)
+            await self.history.reloadReceipts()
+            await self.refreshDiskState()
         }
     }
 
@@ -182,7 +195,8 @@ extension AppModel {
         relief.present()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes)
+            await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes, history: self.history)
+            await self.history.reloadReceipts()
             await self.refreshDiskState()
             self.updateDockBadge()
         }
@@ -263,7 +277,7 @@ extension AppModel {
 
     /// One Apps row as a Clean Up step: what it lists moves to the Trash.
     private func appsStep(_ filter: AppsFilter, title: String, id: String) -> ReliefStep {
-        ReliefStep(id: id, title: title) { [weak self] in
+        ReliefStep(id: id, title: title, how: "In the Trash · Put Back works", doing: "Moving to the Trash…") { [weak self] in
             guard let self, let inventory = self.mac.inventory else { return .skipped("Apps weren't read yet.") }
             let apps: [InstalledApp]
             var leftovers: [AppLeftover] = []
