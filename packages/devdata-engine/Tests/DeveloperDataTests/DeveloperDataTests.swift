@@ -385,6 +385,15 @@ struct DockerInventoryTests {
         #expect(inventory.images[2].displayName == "postgres:16")
     }
 
+    @Test func namesTheEngineOnlyWhenItIsKnown() {
+        #expect(DockerInventory.engineName(fromInfo: "OrbStack|orbstack\n") == "OrbStack")
+        #expect(DockerInventory.engineName(fromInfo: "Docker Desktop|docker-desktop") == "Docker Desktop")
+        #expect(DockerInventory.engineName(fromInfo: "Ubuntu 24.04.1 LTS|colima") == "Colima")
+        #expect(DockerInventory.engineName(fromInfo: "Alpine Linux v3.20|lima-rancher-desktop") == "Rancher Desktop")
+        #expect(DockerInventory.engineName(fromInfo: "Ubuntu 22.04 LTS|build-server") == nil)
+        #expect(DockerInventory.engineName(fromInfo: "") == nil)
+    }
+
     @Test func onlyUnusedImagesCountAsCleanable() throws {
         let inventory = try #require(DockerInventory.parse(Self.sample))
         #expect(inventory.unusedImages.map(\.repository) == ["<none>", "postgres"])

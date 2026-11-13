@@ -121,7 +121,7 @@ private struct DetailRouter: View {
     private var subtitle: String {
         if model.selection == .docker {
             guard let inventory = model.docker.inventory else { return model.docker.isAvailable == false ? "Not running" : "Asking Docker…" }
-            return "\(inventory.images.count) images · \(inventory.containers.count) containers (\(inventory.containers.filter(\.isRunning).count) running) · \(inventory.volumes.count) volumes"
+            return (inventory.engine.map { "\($0) · " } ?? "") + "\(inventory.images.count) images · \(inventory.containers.count) containers (\(inventory.containers.filter(\.isRunning).count) running) · \(inventory.volumes.count) volumes"
         }
         if model.selection == .developerData {
             let data = model.developerData

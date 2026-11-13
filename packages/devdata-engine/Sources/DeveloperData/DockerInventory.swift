@@ -89,6 +89,8 @@ public struct DockerInventory: Equatable, Sendable {
     public let containers: [Container]
     public let volumes: [Volume]
     public let buildCache: BuildCache
+    /// "OrbStack", "Docker Desktop", "Colima" or "Rancher Desktop"; nil when the engine isn't one of those.
+    public var engine: String?
 
     /// Unused rows, largest saving first.
     public var unusedImages: [Image] { images.filter { !$0.isInUse }.sorted { $0.uniqueBytes > $1.uniqueBytes } }
@@ -184,7 +186,21 @@ public struct DockerInventory: Equatable, Sendable {
         guard result.succeeded, var inventory = parse(result.output) else { return nil }
         let names = await runner.run(ToolCommand("docker", ["image", "ls", "--no-trunc", "--format", "{{.ID}}\t{{.Repository}}:{{.Tag}}"]))
         if names.succeeded { inventory = inventory.withNames(fromImageList: names.output) }
+        let info = await runner.run(ToolCommand("docker", ["info", "--format", "{{.OperatingSystem}}|{{.Name}}"]))
+        if info.succeeded { inventory.engine = engineName(fromInfo: info.output) }
         return inventory
+    }
+
+    /// The engine from `docker info --format '{{.OperatingSystem}}|{{.Name}}'`. Colima and Rancher Desktop report their
+    /// Linux; their VM's host name gives them away.
+    public static func engineName(fromInfo output: String) -> String? {
+        let parts = output.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "|", maxSplits: 1).map(String.init)
+        let system = parts.first ?? "", host = parts.count > 1 ? parts[1] : ""
+        if system.contains("OrbStack") { return "OrbStack" }
+        if system.contains("Docker Desktop") { return "Docker Desktop" }
+        if host.hasPrefix("colima") { return "Colima" }
+        if host.contains("rancher-desktop") { return "Rancher Desktop" }
+        return nil
     }
 
     /// Adds every name each image has, from `docker image ls --format '{{.ID}}\t{{.Repository}}:{{.Tag}}'`.
