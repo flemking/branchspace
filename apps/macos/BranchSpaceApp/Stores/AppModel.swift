@@ -1056,6 +1056,15 @@ extension AppModel {
         Task { @MainActor [weak self] in await self?.runAutoPrune() }
     }
 
+    /// Autopilot's weekly safe clean, checked on each Smart Scan: the very same prunes as above, whatever the free space,
+    /// at most once a week. Never project folders, apps or Docker volumes.
+    func weeklySafeCleanIfDue(now: Date = Date()) {
+        guard isPro, settings.weeklySafeClean, WeeklySafeClean.isDue(lastRun: WeeklySafeClean.lastRun(), now: now),
+              autoPruner.mayAttempt, devDataCleaning?.isRunning != true, relief.phase != .running else { return }
+        UserDefaults.standard.set(now.timeIntervalSince1970, forKey: WeeklySafeClean.lastRunKey)
+        Task { @MainActor [weak self] in await self?.runAutoPrune() }
+    }
+
     private func runAutoPrune() async {
         // The map is only measured when someone looks at it; measure it now so the prunes are worth their while.
         await developerData.refreshAndWait()
@@ -1063,7 +1072,8 @@ extension AppModel {
         let outcome = await autoPruner.run(candidates) { [weak self] candidate in
             guard let self,
                   let measurement = self.developerData.measurements.first(where: { $0.id == candidate.id }),
-                  let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
+                  var plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
+            plan.receiptID = CareRecovery.autopilotPrefix + plan.receiptID
             return self.cleaningStep(plan, id: "auto-\(candidate.id)")
         }
         guard outcome.didAnything else { return }

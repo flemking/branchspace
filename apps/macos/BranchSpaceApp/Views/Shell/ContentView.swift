@@ -109,6 +109,7 @@ private struct DetailRouter: View {
     private var content: some View {
         switch model.selection {
         case .myMac: MyMacView()
+        case .smartCare: SmartCareView()
         case .apps: AppsView()
         case .overview, .worktrees: ProjectsView()
         case .activity: ActivityView()
@@ -135,6 +136,11 @@ private struct DetailRouter: View {
             }
             guard let storage = model.volumeStorage else { return "" }
             return "\(branchSpaceFormatBytes(storage.availableBytes)) free of \(branchSpaceFormatBytes(storage.totalBytes))"
+        }
+        if model.selection == .smartCare {
+            guard model.settings.smartScan else { return "Off" }
+            let count = model.careInsights.count
+            return count == 0 ? "Watching · all caught up" : "Watching · \(count) noticed"
         }
         if model.selection == .apps {
             guard let inventory = model.mac.inventory else { return "Reading your apps…" }

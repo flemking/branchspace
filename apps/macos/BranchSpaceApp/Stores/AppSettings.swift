@@ -75,6 +75,7 @@ final class AppSettings {
     private static let smartScanKey = "BranchSpace.smartScan"
     private static let cleanupRemindersKey = "BranchSpace.cleanupReminders"
     private static let dockBadgeKey = "BranchSpace.dockBadge"
+    private static let weeklySafeCleanKey = "BranchSpace.weeklySafeClean"
 
     static let defaultLowThresholdGB = 20.0
     static let defaultCriticalThresholdGB = 8.0
@@ -153,6 +154,15 @@ final class AppSettings {
         }
     }
 
+    /// Whether BranchSpace (Pro) runs the same safe cache prunes once a week with a Smart Scan, whatever the free space.
+    /// Off by default. Never project folders, apps or Docker volumes.
+    var weeklySafeClean: Bool {
+        didSet {
+            guard weeklySafeClean != oldValue else { return }
+            defaults.set(weeklySafeClean, forKey: Self.weeklySafeCleanKey)
+        }
+    }
+
     /// Free space, in GB, below which BranchSpace warns (low) and below which it acts (critical).
     var lowThresholdGB: Double {
         didSet {
@@ -220,6 +230,7 @@ final class AppSettings {
         smartScan = defaults.object(forKey: Self.smartScanKey) as? Bool ?? true
         cleanupReminders = defaults.object(forKey: Self.cleanupRemindersKey) as? Bool ?? true
         showsCleanupBadge = defaults.object(forKey: Self.dockBadgeKey) as? Bool ?? true
+        weeklySafeClean = defaults.bool(forKey: Self.weeklySafeCleanKey)
         let low = defaults.object(forKey: Self.lowThresholdKey) as? Double ?? Self.defaultLowThresholdGB
         let critical = defaults.object(forKey: Self.criticalThresholdKey) as? Double ?? Self.defaultCriticalThresholdGB
         lowThresholdGB = max(low, critical)

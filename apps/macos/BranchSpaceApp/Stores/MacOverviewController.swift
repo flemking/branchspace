@@ -41,6 +41,8 @@ final class MacOverviewController {
     /// Called after the apps are read (the app-usage history records their last-used days).
     var onAppsRead: ((AppInventory) -> Void)?
     private var loopTask: Task<Void, Never>?
+    /// When the Smart Scan loop runs next; nil while it's off.
+    private(set) var nextSmartScanAt: Date?
     private var scanTask: Task<Void, Never>?
     private var appsTask: Task<Void, Never>?
     /// Folders you chose to scan: macOS already allowed reading them, so the folders holding them are walked too.
@@ -100,9 +102,11 @@ final class MacOverviewController {
     /// Measures by itself: once shortly after launch, then every `interval`.
     func startSmartScan(every interval: TimeInterval, firstAfter delay: TimeInterval, run: @escaping @MainActor () -> Void) {
         loopTask?.cancel()
+        nextSmartScanAt = Date().addingTimeInterval(delay)
         loopTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(delay))
             while !Task.isCancelled {
+                nextSmartScanAt = Date().addingTimeInterval(interval)
                 run()
                 try? await Task.sleep(for: .seconds(interval))
             }
@@ -112,6 +116,7 @@ final class MacOverviewController {
     func stopSmartScan() {
         loopTask?.cancel()
         loopTask = nil
+        nextSmartScanAt = nil
     }
 
     /// Reads the installed apps again (quick), e.g. after an uninstall.

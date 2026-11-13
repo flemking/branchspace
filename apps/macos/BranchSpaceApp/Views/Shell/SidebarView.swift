@@ -40,6 +40,7 @@ struct SidebarView: View {
         case .myMac:
             let bytes = model.readyToCleanBytes
             return bytes > 0 ? Text(branchSpaceFormatBytes(bytes)).monospacedDigit() : nil
+        case .smartCare: return count(model.careInsights.count)
         case .overview: return count(model.presenter.sidebarBadge)
         case .apps: return count(model.mac.inventory.map { $0.leftovers.count } ?? 0)
         case .worktrees: return nil

@@ -216,7 +216,10 @@ extension AppModel {
     func configureSmartScan() {
         mac.onFinished = { [weak self] in self?.smartScanFinished() }
         if settings.smartScan {
-            mac.startSmartScan(every: 6 * 3600, firstAfter: 15) { [weak self] in self?.refreshMac() }
+            mac.startSmartScan(every: 6 * 3600, firstAfter: 15) { [weak self] in
+                self?.refreshMac()
+                self?.weeklySafeCleanIfDue()
+            }
         } else {
             mac.stopSmartScan()
         }

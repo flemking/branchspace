@@ -3,6 +3,8 @@ import Foundation
 enum NavigationItem: String, CaseIterable, Identifiable {
     /// The whole disk: where the space goes and one plan to get it back.
     case myMac
+    /// The proactive side: Smart Scan, Autopilot rules, what came back, and what BranchSpace noticed.
+    case smartCare
     /// The scanned project folders: what their worktrees could give back.
     case overview
     /// Not a page of its own any more: selecting it opens Projects in List mode.
@@ -21,6 +23,7 @@ enum NavigationItem: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .myMac: return "My Mac"
+        case .smartCare: return "Smart Care"
         case .overview: return "Projects"
         case .worktrees: return "Worktrees"
         case .activity: return "Activity"
@@ -33,6 +36,7 @@ enum NavigationItem: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .myMac: return "laptopcomputer"
+        case .smartCare: return "checkmark.shield"
         case .overview: return "chart.pie"
         case .worktrees: return "arrow.triangle.branch"
         case .activity: return "clock.arrow.circlepath"
@@ -44,7 +48,7 @@ enum NavigationItem: String, CaseIterable, Identifiable {
 
     /// The sidebar's groups, in order. Worktrees isn't listed: it is Projects' List mode (`AppModel.selection` routes it).
     static let groups: [(title: String, items: [NavigationItem])] = [
-        ("", [.myMac]),
+        ("", [.myMac, .smartCare]),
         ("Clean up", [.overview, .developerData, .docker, .apps]),
         ("History", [.activity])
     ]

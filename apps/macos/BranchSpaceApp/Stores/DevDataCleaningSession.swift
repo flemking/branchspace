@@ -5,8 +5,8 @@ import DeveloperData
 
 /// What a Developer Data cleanup will do, described for its review and its receipt.
 struct DevDataCleaningPlan {
-    /// The receipt's `devdata:<id>`.
-    let receiptID: String
+    /// The receipt's `devdata:<id>` (`devdata:auto:<id>` for an automatic prune, so Smart Care can tell them apart).
+    var receiptID: String
     let name: String
     let title: String
     let commands: [ToolCommand]
