@@ -329,6 +329,8 @@ private struct KindCard: View {
         }
     }
 
+    private static let hasHomebrew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].contains { FileManager.default.isExecutableFile(atPath: $0) }
+
     /// Cleanable kinds open the page that cleans them (or run Clean Up, for Free); the others show where they are.
     private var action: (String, Bool, (() -> Void)?) {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -343,6 +345,9 @@ private struct KindCard: View {
         case .apps: return ("Review Unused Apps", false, { model.perform(.apps(.unused)) })
         case .appData: return ("Review Leftovers", false, { model.perform(.apps(.leftovers)) })
         case .trash: return ("Open Trash", false, { model.perform(.openTrash) })
+        case .systemTools where Self.hasHomebrew:
+            // The Homebrew target's own prune, reviewed first like any Developer Data cleanup.
+            return ("Run brew cleanup", false, { model.perform(.cleanDeveloperData(targetID: "homebrew")) })
         case .documents, .media, .systemTools:
             let url = contributors.first?.url ?? home
             return ("Show in Finder", false, { model.perform(.reveal(url)) })

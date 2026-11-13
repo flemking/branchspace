@@ -122,11 +122,12 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
   or Autopilot. Ticking one adds `docker volume rm <name>` (unforced, one per volume, so Docker refuses one a container
   uses; the run stops at the first refusal) to the Docker page's Clean, behind a destructive confirmation that says
   they don't go to the Trash. Each run writes a `devdata:docker-volumes` receipt.
+- **`brew cleanup` on My Mac (owner's call).** The Homebrew slice's card shows "Run brew cleanup" when brew is
+  installed. It opens the existing Homebrew target's review (in-use check, receipt); no new cleaning code.
 
 ### Not built — the mockups imply a behavior change (needs your call)
 
 1. Measuring **unscanned folders** to show "Not scanned · 70 GB".
-2. Homebrew **`brew cleanup`** as a My Mac action.
-3. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
-4. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
-5. 24 h Undo window (relying on Put Back).
+2. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
+3. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
+4. 24 h Undo window (relying on Put Back).
