@@ -116,7 +116,7 @@ struct AppsView: View {
                 VStack(alignment: .leading, spacing: 4) { recencyTitle(total); recencyHint }
             }
             ProportionBar(parts: parts, height: 26, selection: selection)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: BSSpacing.s, alignment: .leading)], alignment: .leading, spacing: BSSpacing.s) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: BSSpacing.s, alignment: .leading)], alignment: .leading, spacing: BSSpacing.s) {
                 ForEach(parts) { part in
                     BSChip(title: "\(part.label)  \(branchSpaceFormatBytes(UInt64(part.value)))", color: part.color, isOn: selection.wrappedValue == part.id) {
                         withAnimation(BSMotion.snappy) { selection.wrappedValue = selection.wrappedValue == part.id ? nil : part.id }

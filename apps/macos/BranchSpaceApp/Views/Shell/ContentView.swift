@@ -144,7 +144,7 @@ private struct DetailRouter: View {
         }
         if model.selection == .apps {
             guard let inventory = model.mac.inventory else { return "Reading your apps…" }
-            return "\(inventory.apps.count) apps · \(branchSpaceFormatBytes(inventory.appBytes)) with their data"
+            return "\(inventory.apps.count) apps · \(branchSpaceFormatBytes(inventory.appBytes)) with the data they keep in your Library"
         }
         if model.selection == .activity {
             let count = model.receipts.count
