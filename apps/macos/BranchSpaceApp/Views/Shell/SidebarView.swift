@@ -15,12 +15,16 @@ struct SidebarView: View {
         #endif
         @Bindable var model = model
         List(selection: $model.sidebarSelection) {
-            Section {
-                ForEach(NavigationItem.allCases, id: \.self) { item in
-                    Label(item.title, systemImage: item.systemImage)
-                        .badge(badge(for: item))
-                        .accessibilityIdentifier("sidebar-\(item.rawValue)")
-                        .tag(Optional(item))
+            ForEach(NavigationItem.groups, id: \.title) { group in
+                Section {
+                    ForEach(group.items, id: \.self) { item in
+                        Label(item.title, systemImage: item.systemImage)
+                            .badge(badge(for: item))
+                            .accessibilityIdentifier("sidebar-\(item.rawValue)")
+                            .tag(Optional(item))
+                    }
+                } header: {
+                    if !group.title.isEmpty { Text(group.title) }
                 }
             }
 
@@ -74,13 +78,18 @@ struct SidebarView: View {
         }
     }
 
-    private func badge(for item: NavigationItem) -> Int {
+    /// A sidebar badge: what My Mac can clean, idle projects, apps to look at, receipts that need attention.
+    private func badge(for item: NavigationItem) -> Text? {
+        func count(_ value: Int) -> Text? { value > 0 ? Text("\(value)") : nil }
         switch item {
-        case .overview, .myMac: return 0
-        case .apps: return model.mac.inventory.map { $0.leftovers.count } ?? 0
-        case .worktrees: return model.presenter.sidebarBadge
-        case .activity: return ReceiptPresentation.attentionCount(model.receipts)
-        case .developerData, .docker: return 0
+        case .myMac:
+            let bytes = model.readyToCleanBytes
+            return bytes > 0 ? Text(branchSpaceFormatBytes(bytes)).monospacedDigit() : nil
+        case .overview: return count(model.presenter.sidebarBadge)
+        case .apps: return count(model.mac.inventory.map { $0.leftovers.count } ?? 0)
+        case .worktrees: return nil
+        case .activity: return count(ReceiptPresentation.attentionCount(model.receipts))
+        case .developerData, .docker: return nil
         }
     }
 }
@@ -154,21 +163,19 @@ private struct VolumeFooter: View {
         VStack(alignment: .leading, spacing: BSSpacing.s) {
             if let storage = model.volumeStorage {
                 VStack(alignment: .leading, spacing: BSSpacing.xs + 2) {
-                    HStack(spacing: BSSpacing.xs) {
+                    HStack(alignment: .firstTextBaseline, spacing: BSSpacing.xs) {
                         Text(branchSpaceFormatBytes(storage.availableBytes))
-                            .fontWeight(.semibold)
-                            .bsRounded()
+                            .font(BSType.bodyMedium.weight(.semibold))
                             .monospacedDigit()
                             .contentTransition(.numericText(value: Double(storage.availableBytes)))
-                        Text("available").foregroundStyle(.secondary)
+                        Text("free").font(BSType.body).foregroundStyle(.secondary)
                     }
-                    .font(.subheadline)
                     ProgressView(value: storage.usedFraction)
                         .progressViewStyle(.linear)
-                        .tint(storage.usedFraction > 0.9 ? BSColor.danger : BSColor.accent)
+                        .tint(storage.usedFraction > 0.9 ? BSKindColor.danger : BSColor.accent)
                         .controlSize(.small)
                     Text("\(branchSpaceFormatBytes(storage.usedBytes)) of \(branchSpaceFormatBytes(storage.totalBytes)) used")
-                        .font(.caption)
+                        .font(BSType.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                     if model.trashedBytes > 0 {
@@ -187,8 +194,8 @@ private struct VolumeFooter: View {
                 .accessibilityElement(children: .combine)
                 .bsAnimation(BSMotion.hero, value: storage.availableBytes)
             }
-            Label("Local only", systemImage: "lock.shield")
-                .font(.caption)
+            Label("Local only — nothing leaves this Mac", systemImage: "lock")
+                .font(BSType.caption)
                 .foregroundStyle(.secondary)
                 .help("BranchSpace works entirely on this Mac. Nothing is uploaded.")
         }

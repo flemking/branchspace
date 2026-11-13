@@ -41,6 +41,7 @@ embed_frameworks "$APP_BUNDLE" "$BIN_DIR" "$PRODUCT"
 
 # Resources: the icon, and the asset catalog carrying AccentColor.
 cp "$APP_SOURCES/Resources/BranchSpaceIcon.png" "$APP_RESOURCES/BranchSpaceIcon.png"
+cp -R "$APP_SOURCES/Resources/Fonts" "$APP_RESOURCES/Fonts"
 iconutil -c icns "$APP_SOURCES/Resources/BranchSpaceIcon.iconset" -o "$APP_RESOURCES/BranchSpaceIcon.icns"
 xcrun actool "$APP_SOURCES/Resources/Assets.xcassets" --compile "$APP_RESOURCES" \
   --platform macosx --minimum-deployment-target "$MIN_SYSTEM_VERSION" \

@@ -8,6 +8,7 @@ struct BranchSpaceApp: App {
     @State private var updater = Updater()
 
     init() {
+        BSFont.register()
         #if DEBUG
         // The engines must never run on the main thread in the app. The CLI runs them on its main thread, so the
         // check stays off there; only the app turns it on.

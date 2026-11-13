@@ -75,6 +75,23 @@ glass to controls that float over content (the toolbar scan control, the cleanup
 Overview hero and metric tiles sit on accent-tinted glass cards that tilt a few degrees toward the pointer with a gliding
 highlight (`bsGlassPanel`, `bsTilt`; no tilt under Reduce Motion). Tables, the inspector, forms and sheets stay opaque.
 
+## Redesign v2 (docs/redesign)
+
+v2 supersedes the rules below where they disagree. Source: `docs/redesign/mockups/*V2.dc.html`, plan and decisions in
+`docs/redesign/IMPLEMENTATION_PLAN.md`.
+
+- **Type**: Lexend (bundled, `BSType` scale: hero 40, figure 34, stat 24, section 17, title 15, body 13, meta 12,
+  caption 11). SF Mono stays for paths.
+- **Canvas**: `bsPage()` — window background with a soft accent glow at the top (off under Reduce Transparency).
+- **Cards**: `bsCard()` — quiet fill + hairline, radius 20 (24 for the hero, 14 for lists). One `accented` card per
+  page leads to the primary action.
+- **Category colors**: `BSKindColor` (system colors). Categories are the one place color stands for a kind.
+- **Pieces**: `StatTile`, `BSChip`, `BSViewModePicker` (Map/List), `bsActionBar` (sticky "N selected · Clean X"),
+  `StatusPill`, `BSTag`, `ExpandableRow`, `BSList`; charts `RingChart`, `ProportionBar`, `TrendChart`, `Sparkline`,
+  `TreemapView`, `BubblePlot`.
+- **Sidebar**: groups — (My Mac, Smart Care) · Clean up · History; badges; footer with free space and
+  "Local only — nothing leaves this Mac".
+
 ## My Mac
 
 My Mac is the first screen because the question people arrive with is "where did my disk go?", not "what can my

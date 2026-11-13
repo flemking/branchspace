@@ -40,4 +40,11 @@ enum NavigationItem: String, CaseIterable, Identifiable {
         case .apps: return "square.grid.2x2"
         }
     }
+
+    /// The sidebar's groups, in order. Worktrees stays reachable from Projects until the two pages merge.
+    static let groups: [(title: String, items: [NavigationItem])] = [
+        ("", [.myMac]),
+        ("Clean up", [.overview, .worktrees, .developerData, .docker, .apps]),
+        ("History", [.activity])
+    ]
 }
