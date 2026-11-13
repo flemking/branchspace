@@ -1,49 +1,61 @@
 import AppKit
 import SwiftUI
 import DeveloperData
+import ProServices
 
-/// The whole Mac at a glance — how full the disk is and what fills it — and one Clean Up for everything that rebuilds by
-/// itself. Rows below say what else could go, each with the screen that shows exactly what would change.
+/// The whole Mac at a glance. Map: where the disk goes (ring + the selected kind), how free space moves, and what can
+/// come back in three cards. List: the plan's rows by tier, with checkboxes, and every folder by size. One Clean Up for
+/// what's selected (only the safe rows unless you change it), pinned to the bottom.
 struct MyMacView: View {
     @Environment(AppModel.self) private var model
-    /// The sticky Clean Up bar shows once the hero's button has scrolled away.
-    @State private var showsBar = false
+    @AppStorage("BranchSpace.myMacMode") private var mode: BSViewMode = .map
 
     var body: some View {
         let plan = model.macPlan
         let selection = model.macSelection
+        let ready = plan.selectedBytes(selection)
+        let running = model.relief.phase == .running
         ScrollView {
-            VStack(alignment: .leading, spacing: BSSpacing.xxl) {
-                MacHero(plan: plan, selection: selection)
+            VStack(alignment: .leading, spacing: 20) {
                 if let map = model.mac.map, !map.skipped.isEmpty, !model.mac.hasFullDiskAccess {
                     AccessBanner(skipped: map.skipped)
                 }
-                ForEach(MacPlanTier.allCases) { tier in
-                    let items = plan.items(in: tier)
-                    if !items.isEmpty {
-                        TierSection(tier: tier, items: items, selection: selection)
+                if mode == .map {
+                    DiskCard(ready: ready)
+                    FreeSpaceCard()
+                    if plan.isEmpty {
+                        EmptyPlan()
+                    } else {
+                        PlanCards(plan: plan, selection: selection) { withAnimation(BSMotion.smooth) { mode = .list } }
+                    }
+                } else if plan.isEmpty {
+                    EmptyPlan()
+                } else {
+                    ForEach(MacPlanTier.allCases) { tier in
+                        let items = plan.items(in: tier)
+                        if !items.isEmpty {
+                            TierSection(tier: tier, items: items, selection: selection)
+                        }
                     }
                 }
-                if let map = model.mac.map {
+                if mode == .list, let map = model.mac.map {
                     SpaceMapSection(map: map)
                 }
             }
             .padding(.horizontal, BSSpacing.xl)
-            .padding(.top, BSSpacing.l)
+            .padding(.top, BSSpacing.s)
             .padding(.bottom, BSSpacing.xxxl)
-            .frame(maxWidth: 880)
+            .frame(maxWidth: 980)
             .frame(maxWidth: .infinity)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, past in
-            withAnimation(BSMotion.snappy) { showsBar = past }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if showsBar {
-                CleanUpBar(plan: plan, selection: selection)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
+        .bsPage()
+        .bsActionBar(
+            count: ready > 0 ? "\(branchSpaceFormatBytes(ready)) ready to clean" : "Nothing selected",
+            note: model.volumeStorage.flatMap { ready > 0 ? "Afterwards \(branchSpaceFormatBytes($0.availableBytes + ready)) free" : nil },
+            title: running ? "Cleaning…" : (ready > 0 ? "Clean Up \(branchSpaceFormatBytes(ready))" : "Clean Up"),
+            isEnabled: ready > 0 && !running
+        ) { model.cleanUpMac() }
         .task { model.refreshMac() }
         .onChange(of: model.relief.isPresented) { _, isPresented in
             guard !isPresented, model.mac.pendingProjectReview else { return }
@@ -54,6 +66,8 @@ struct MyMacView: View {
             }
         }
         .toolbar {
+            ToolbarItem { SmartCarePill() }
+            ToolbarItem { BSViewModePicker(mode: $mode) }
             ToolbarItem {
                 Button {
                     model.refreshMac(force: true)
@@ -69,54 +83,24 @@ struct MyMacView: View {
 
 // MARK: - Category colors
 
-/// System colors for kinds of storage, as macOS's own Storage settings use them: each distinct, each adapting to dark
-/// mode and Increase Contrast.
+/// The tile color for a plan row: the kind of storage it frees.
 enum MacColor {
-    static let developer = Color(nsColor: .systemPurple)
-    static let rebuildable = BSColor.accent
-    static let apps = Color(nsColor: .systemBlue)
-    static let appData = Color(nsColor: .systemTeal)
-    static let documents = Color(nsColor: .systemOrange)
-    static let media = Color(nsColor: .systemPink)
-    static let trash = Color(nsColor: .systemRed)
-    static let tools = Color(nsColor: .systemBrown)
-    static let other = Color(nsColor: .systemGray)
-    static let docker = Color(nsColor: .systemIndigo)
-    static let agents = Color(nsColor: .systemMint)
-    static let free = Color.primary.opacity(0.08)
-
-    static func color(_ kind: DiskBreakdown.Kind) -> Color {
-        switch kind {
-        case .rebuildable: rebuildable
-        case .developer: developer
-        case .apps: apps
-        case .appData: appData
-        case .documents: documents
-        case .media: media
-        case .trash: trash
-        case .systemTools: tools
-        case .other: other
-        }
-    }
-
-    /// The tile color for a plan row.
     static func color(for item: MacPlanItem) -> Color {
-        if item.id.hasPrefix("projects") { return rebuildable }
-        if item.id.hasPrefix("docker") { return docker }
-        if item.id == "trash" { return trash }
-        if item.id.hasPrefix("app") { return apps }
-        if item.id.hasPrefix("folder") { return documents }
+        if item.id.hasPrefix("projects") { return BSKindColor.builds }
+        if item.id.hasPrefix("docker") { return BSKindColor.docker }
+        if item.id == "trash" { return BSKindColor.danger }
+        if item.id.hasPrefix("app") { return BSKindColor.apps }
+        if item.id.hasPrefix("folder") { return BSKindColor.documents }
         switch item.symbol {
-        case "hammer": return Color(nsColor: .systemBlue)
-        case "shippingbox": return tools
-        case "cube": return docker
-        case "wrench.and.screwdriver": return other
+        case "hammer": return BSKindColor.apps
+        case "shippingbox": return BSKindColor.homebrew
+        case "cube", "chevron.left.forwardslash.chevron.right": return BSKindColor.docker
+        case "wrench.and.screwdriver": return BSKindColor.system
         case "safari": return Color(nsColor: .systemCyan)
-        case "brain": return appData
-        case "cpu": return agents
-        case "globe": return documents
-        case "chevron.left.forwardslash.chevron.right": return docker
-        default: return developer
+        case "brain": return BSKindColor.appData
+        case "cpu": return BSKindColor.ai
+        case "globe": return BSKindColor.documents
+        default: return BSKindColor.devTools
         }
     }
 }
@@ -141,149 +125,347 @@ struct IconTile: View {
     }
 }
 
-// MARK: - Hero
+/// "12%" of the disk; "<1%" for a sliver.
+private func diskShare(_ bytes: UInt64, of total: UInt64) -> String {
+    guard total > 0, bytes > 0 else { return "0%" }
+    let percent = Double(bytes) / Double(total) * 100
+    return percent < 1 ? "<1%" : "\(Int(percent.rounded()))%"
+}
 
-private struct MacHero: View {
+// MARK: - Toolbar
+
+/// "Smart Care on · scanned 12 min ago", or a neutral "Smart Care off".
+private struct SmartCarePill: View {
     @Environment(AppModel.self) private var model
-    let plan: MacPlan
-    let selection: Set<String>
 
     var body: some View {
-        VStack(alignment: .leading, spacing: BSSpacing.xl) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: BSSpacing.xxl) {
-                    ring.frame(width: 200, height: 200)
-                    summary.frame(maxWidth: 460, alignment: .leading)
-                    Spacer(minLength: 0)
+        Group {
+            if model.settings.smartScan {
+                TimelineView(.everyMinute) { context in
+                    StatusPill(text: text(now: context.date))
                 }
-                VStack(alignment: .leading, spacing: BSSpacing.xl) {
-                    ring.frame(width: 170, height: 170)
-                    summary
-                }
-            }
-            if let breakdown = model.diskBreakdown {
-                Legend(breakdown: breakdown, free: model.volumeStorage?.availableBytes ?? 0)
-            }
-        }
-        .bsGlassPanel(tint: .clear, padding: BSSpacing.xl + 4)
-        .bsAnimation(BSMotion.hero, value: plan.totalBytes)
-    }
-
-    private var ring: some View {
-        let storage = model.volumeStorage
-        let slices: [DonutSlice] = {
-            guard let storage else { return [] }
-            var slices: [DonutSlice] = model.diskBreakdown?.parts.map {
-                DonutSlice(id: $0.kind.rawValue, label: $0.kind.label, bytes: $0.bytes, color: MacColor.color($0.kind))
-            } ?? [DonutSlice(id: "used", label: "Used", bytes: storage.usedBytes, color: MacColor.other)]
-            slices.append(DonutSlice(id: "free", label: "Free", bytes: storage.availableBytes, color: MacColor.free))
-            return slices
-        }()
-        return StorageDonut(slices: slices, isIndeterminate: model.mac.map == nil, lineWidthRatio: 0.11) {
-            VStack(spacing: BSSpacing.xxs) {
-                if let storage {
-                    Text(branchSpaceFormatBytes(storage.availableBytes))
-                        .font(.title.weight(.semibold))
-                        .bsRounded()
-                        .monospacedDigit()
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                        .contentTransition(.numericText(value: Double(storage.availableBytes)))
-                        .foregroundStyle(storage.usedFraction > 0.92 ? BSColor.danger : .primary)
-                    Text("available").font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    private var summary: some View {
-        let selected = plan.selectedBytes(selection)
-        return VStack(alignment: .leading, spacing: BSSpacing.l) {
-            VStack(alignment: .leading, spacing: BSSpacing.xxs) {
-                Text(volumeName).font(.title3.weight(.semibold)).bsRounded()
-                if let storage = model.volumeStorage {
-                    Text("\(branchSpaceFormatBytes(storage.usedBytes)) of \(branchSpaceFormatBytes(storage.totalBytes)) used")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
-
-            if plan.isEmpty {
-                Label(model.mac.progress.map { "Measuring… \(branchSpaceFormatBytes($0.bytes)) so far" } ?? "Measuring your Mac…",
-                      systemImage: "magnifyingglass")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
             } else {
-                VStack(alignment: .leading, spacing: BSSpacing.xs) {
-                    HStack(alignment: .firstTextBaseline, spacing: BSSpacing.s) {
-                        SizeLabel(bytes: selected)
-                            .bsHeroNumeral()
-                            .foregroundStyle(BSColor.accent)
-                        Text("ready to clean").font(.title3).foregroundStyle(.secondary)
-                    }
-                    Text(projection(selected))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                CleanUpButton(plan: plan, selection: selection, size: .extraLarge, hasShortcut: true)
-            }
-
-            if model.mac.isScanning, !plan.isEmpty {
-                HStack(spacing: BSSpacing.xs + 2) {
-                    ProgressView().controlSize(.mini)
-                    Text(model.mac.progress.map { "Still measuring — \(branchSpaceFormatBytes($0.bytes)) in \($0.files.formatted()) files" } ?? "Still measuring…")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+                StatusPill(text: "Smart Care off", color: .secondary)
             }
         }
+        .help(model.settings.smartScan
+              ? "BranchSpace measures your Mac in the background every 6 hours. Change it in Settings."
+              : "Background measuring is off. Turn on Smart Scan in Settings.")
     }
 
-    private var volumeName: String {
-        (try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeNameKey]).volumeName) ?? "Macintosh HD"
-    }
-
-    private func projection(_ selected: UInt64) -> String {
-        guard let storage = model.volumeStorage, storage.totalBytes > 0 else { return "" }
-        let after = storage.availableBytes + selected
-        let share = Int((Double(after) / Double(storage.totalBytes) * 100).rounded())
-        let more = plan.totalBytes > selected ? " Up to \(branchSpaceFormatBytes(plan.totalBytes)) more if you also go through the rest." : ""
-        return "Afterwards you'll have \(branchSpaceFormatBytes(after)) free — \(share)% of your disk. Caches, builds and Docker leftovers rebuild by themselves.\(more)"
+    private func text(now: Date) -> String {
+        if model.mac.isScanning { return "Smart Care on · measuring…" }
+        guard let last = model.mac.lastScannedAt else { return "Smart Care on" }
+        let minutes = Int(now.timeIntervalSince(last) / 60)
+        let ago = minutes < 1 ? "just now" : minutes < 60 ? "\(minutes) min ago" : last.formatted(.relative(presentation: .named))
+        return "Smart Care on · scanned \(ago)"
     }
 }
 
-/// The one primary action: runs everything selected.
-private struct CleanUpButton: View {
+// MARK: - Disk map
+
+/// The ring of what fills the disk, chips for the same selection, and a card for the selected kind.
+private struct DiskCard: View {
+    @Environment(AppModel.self) private var model
+    let ready: UInt64
+    @State private var selected: String?
+
+    var body: some View {
+        if let breakdown = model.diskBreakdown, let storage = model.volumeStorage, storage.totalBytes > 0 {
+            let parts = breakdown.parts.filter { $0.bytes > 0 }.map {
+                ChartPart(id: $0.kind.rawValue, label: $0.kind.label, value: Double($0.bytes), color: BSKindColor.color(for: $0.kind))
+            } + [ChartPart(id: MacMap.freeID, label: "Free", value: Double(storage.availableBytes), color: BSKindColor.free)]
+            let current = parts.first { $0.id == selected } ?? parts[0]
+            let selection = Binding<String?>(get: { current.id }, set: { selected = $0 })
+            HStack(alignment: .top, spacing: 20) {
+                VStack(spacing: 18) {
+                    RingChart(parts: parts, selection: selection) {
+                        center(current, total: storage.totalBytes)
+                    }
+                    .frame(width: 260, height: 260)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 6)], spacing: 6) {
+                        ForEach(parts) { part in
+                            BSChip(title: DiskBreakdown.Kind(rawValue: part.id)?.shortLabel ?? part.label, color: part.color,
+                                   isOn: part.id == current.id) {
+                                withAnimation(BSMotion.snappy) { selected = part.id }
+                            }
+                            .help(part.label)
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .bsCard(radius: BSRadiusV2.hero, padding: 24)
+
+                KindCard(part: current, kind: DiskBreakdown.Kind(rawValue: current.id), total: storage.totalBytes,
+                         contributors: contributors(current, storage: storage), ready: ready)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .bsCard(radius: BSRadiusV2.hero, padding: 24)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            VStack(spacing: BSSpacing.m) {
+                ProgressView()
+                Text(model.mac.progress.map { "Measuring… \(branchSpaceFormatBytes($0.bytes)) in \($0.files.formatted()) files" } ?? "Measuring your Mac…")
+                    .font(BSType.body)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, minHeight: 280)
+            .bsCard(radius: BSRadiusV2.hero, padding: 24)
+        }
+    }
+
+    private func center(_ part: ChartPart, total: UInt64) -> some View {
+        let bytes = UInt64(part.value)
+        return VStack(spacing: 2) {
+            Text(branchSpaceFormatBytes(bytes))
+                .font(BSType.hero)
+                .foregroundStyle(part.color)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .contentTransition(.numericText(value: part.value))
+            Text(part.label).font(BSType.bodyMedium).multilineTextAlignment(.center).lineLimit(2)
+            Text("\(diskShare(bytes, of: total)) of disk").font(BSType.meta).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .frame(width: 150)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func contributors(_ part: ChartPart, storage: VolumeStorage) -> [MacMap.Contributor] {
+        guard let kind = DiskBreakdown.Kind(rawValue: part.id) else {
+            var free = [MacMap.Contributor(name: "Available now", bytes: storage.availableBytes)]
+            if ready > 0 { free.append(MacMap.Contributor(name: "After Clean Up", bytes: storage.availableBytes + ready)) }
+            return free
+        }
+        guard let map = model.mac.map else { return [] }
+        return MacMap.contributors(of: kind, map: map, measurements: model.developerData.measurements, inventory: model.mac.inventory)
+    }
+}
+
+/// The selected kind: its size and share, the biggest things inside it, and one action.
+private struct KindCard: View {
+    @Environment(AppModel.self) private var model
+    let part: ChartPart
+    /// nil for Free.
+    let kind: DiskBreakdown.Kind?
+    let total: UInt64
+    let contributors: [MacMap.Contributor]
+    let ready: UInt64
+
+    var body: some View {
+        let biggest = contributors.map(\.bytes).max() ?? 1
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                IconTile(symbol: kind?.symbol ?? "checkmark", color: part.color, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(part.label).font(BSType.section)
+                    Text("\(branchSpaceFormatBytes(UInt64(part.value))) · \(diskShare(UInt64(part.value), of: total))")
+                        .font(BSType.meta)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            if contributors.isEmpty {
+                Text(kind == .other
+                     ? "macOS itself, other users, purgeable space and snapshots. macOS manages this space."
+                     : "Nothing big measured here.")
+                    .font(BSType.meta)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(contributors) { item in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(item.name).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: BSSpacing.s)
+                                Text(branchSpaceFormatBytes(item.bytes)).fontWeight(.semibold).monospacedDigit()
+                            }
+                            .font(BSType.meta)
+                            GeometryReader { proxy in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.primary.opacity(0.07))
+                                    Capsule().fill(part.color)
+                                        .frame(width: max(3, proxy.size.width * Double(item.bytes) / Double(max(biggest, 1))))
+                                }
+                            }
+                            .frame(height: 6)
+                            .accessibilityHidden(true)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+
+            Spacer(minLength: 0)
+            actionButton
+        }
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        let (title, prominent, run) = action
+        let button = Button {
+            run?()
+        } label: {
+            Text(title).font(BSType.title).monospacedDigit().frame(maxWidth: .infinity)
+        }
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .disabled(run == nil)
+        if prominent {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+
+    /// Cleanable kinds open the page that cleans them (or run Clean Up, for Free); the others show where they are.
+    private var action: (String, Bool, (() -> Void)?) {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        guard let kind else {
+            let running = model.relief.phase == .running
+            return (ready > 0 ? "Clean Up \(branchSpaceFormatBytes(ready))" : "Clean Up", true,
+                    ready > 0 && !running ? { model.cleanUpMac() } : nil)
+        }
+        switch kind {
+        case .rebuildable: return ("Review Project Builds", true, { model.perform(.worktrees) })
+        case .developer: return ("Open Developer Data", true, { model.selection = .developerData })
+        case .apps: return ("Review Unused Apps", false, { model.perform(.apps(.unused)) })
+        case .appData: return ("Review Leftovers", false, { model.perform(.apps(.leftovers)) })
+        case .trash: return ("Open Trash", false, { model.perform(.openTrash) })
+        case .documents, .media, .systemTools:
+            let url = contributors.first?.url ?? home
+            return ("Show in Finder", false, { model.perform(.reveal(url)) })
+        case .other: return ("Managed by macOS", false, nil)
+        }
+    }
+}
+
+// MARK: - Free space
+
+/// Free space by day for the last 30 days, the forecast to full, past cleanups and the low-space warning level.
+private struct FreeSpaceCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var hoverLabel: String?
+
+    var body: some View {
+        let history = model.trends.free.sorted { $0.date < $1.date }
+        let points = history.filter { $0.date >= Date().addingTimeInterval(-30 * 86_400) }
+        let forecast = Forecast.line(history)
+        let daysUntilFull = Forecast.daysUntilFull(history)
+        let markers = MacMap.cleanupMarkers(model.receipts, free: points)
+        let threshold = model.volumeStorage.map {
+            Double(DiskThresholds(lowGB: model.settings.lowThresholdGB, criticalGB: model.settings.criticalThresholdGB,
+                                  totalBytes: $0.totalBytes).low)
+        }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Free space").font(BSType.title)
+                Spacer(minLength: BSSpacing.s)
+                Text(hoverLabel ?? "Last 30 days").font(BSType.meta).foregroundStyle(.secondary).monospacedDigit()
+                if !model.trends.hasWeekOfFreeSpace { BSTag(text: "Collecting history") }
+            }
+            if points.isEmpty {
+                Text("Collecting history… BranchSpace notes your free space once a day, so this fills in over the next days.")
+                    .font(BSType.meta)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 120)
+            } else {
+                TrendChart(points: points, forecast: forecast, markers: markers, threshold: threshold, hoverLabel: $hoverLabel)
+            }
+            HStack(spacing: 16) {
+                legend("━", "Free", BSKindColor.free)
+                if let daysUntilFull { legend("┅", "Forecast · full in \(daysUntilFull) days", BSKindColor.warning) }
+                if !markers.isEmpty { legend("●", "Clean Up", BSColor.accent) }
+                if threshold != nil { legend("┅", "Warning level", BSKindColor.danger) }
+            }
+            .font(BSType.meta)
+            .foregroundStyle(.secondary)
+        }
+        .bsCard(radius: BSRadiusV2.hero, padding: 22)
+    }
+
+    private func legend(_ glyph: String, _ title: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Text(glyph).foregroundStyle(color).accessibilityHidden(true)
+            Text(title).monospacedDigit()
+        }
+    }
+}
+
+// MARK: - What you can get back
+
+/// The plan in three cards: the safe tier leads to Clean Up, the other two to where you decide.
+private struct PlanCards: View {
     @Environment(AppModel.self) private var model
     let plan: MacPlan
     let selection: Set<String>
-    var size: ControlSize = .large
-    var hasShortcut = false
+    let showList: () -> Void
 
     var body: some View {
-        let bytes = plan.selectedBytes(selection)
-        let running = model.relief.phase == .running
-        HStack(spacing: BSSpacing.s) {
-            Button {
-                model.cleanUpMac()
-            } label: {
-                Text(running ? "Cleaning…" : (bytes > 0 ? "Clean Up \(branchSpaceFormatBytes(bytes))" : "Clean Up"))
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
-                    .padding(.horizontal, BSSpacing.s)
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(MacPlanTier.allCases) { tier in
+                let items = plan.items(in: tier)
+                if !items.isEmpty { card(tier, items: items) }
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(size)
-            .disabled(bytes == 0 || running)
-            .keyboardShortcut(hasShortcut ? KeyboardShortcut(.return, modifiers: .command) : nil)
-            .help("Run everything selected below, one after another (⌘↩). Folders of your projects open their review first.")
-            if !model.isPro && needsPro { ProBadge() }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func card(_ tier: MacPlanTier, items: [MacPlanItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(tier.title).font(BSType.meta).foregroundStyle(.secondary)
+            Text(branchSpaceFormatBytes(plan.bytes(in: tier)))
+                .font(BSType.figure)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(.numericText(value: Double(plan.bytes(in: tier))))
+            ProportionBar(parts: items.map {
+                ChartPart(id: $0.id, label: $0.title, value: Double($0.bytes), color: MacColor.color(for: $0))
+            })
+            Spacer(minLength: 0)
+            footer(tier, count: items.count)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .bsCard(accented: tier == .safe)
+    }
+
+    @ViewBuilder
+    private func footer(_ tier: MacPlanTier, count: Int) -> some View {
+        let items = "\(count) item\(count == 1 ? "" : "s")"
+        switch tier {
+        case .safe:
+            HStack(spacing: BSSpacing.s) {
+                Button {
+                    model.cleanUpMac()
+                } label: {
+                    Text("Clean Up").font(BSType.bodyMedium).padding(.horizontal, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .disabled(plan.selectedBytes(selection) == 0 || model.relief.phase == .running)
+                .help("Runs what's selected (⌘↩). Only what rebuilds by itself is selected unless you change it in the list.")
+                if !model.isPro && needsPro { ProBadge() }
+            }
+        case .review:
+            Button("\(items) · Review →", action: showList)
+                .buttonStyle(.link)
+                .font(BSType.meta)
+                .help("Show these rows in the list")
+        case .apps:
+            Button("\(items) · Review →") {
+                let hasApps = plan.items(in: .apps).contains { if case .apps(.app) = $0.action { true } else { false } }
+                model.perform(.apps(hasApps ? .unused : .all))
+            }
+            .buttonStyle(.link)
+            .font(BSType.meta)
+            .help("Open Apps")
         }
     }
 
@@ -296,59 +478,26 @@ private struct CleanUpButton: View {
     }
 }
 
-private struct Legend: View {
-    let breakdown: DiskBreakdown
-    let free: UInt64
-
-    var body: some View {
-        let parts = breakdown.parts.filter { $0.bytes > 0 }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: BSSpacing.l, alignment: .leading)], alignment: .leading, spacing: BSSpacing.s) {
-            ForEach(parts) { part in
-                item(color: MacColor.color(part.kind), label: part.kind.label, bytes: part.bytes)
-            }
-            item(color: Color.primary.opacity(0.18), label: "Free", bytes: free)
-        }
-    }
-
-    private func item(color: Color, label: String, bytes: UInt64) -> some View {
-        HStack(spacing: BSSpacing.s) {
-            Circle().fill(color).frame(width: 9, height: 9)
-            Text(label).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: BSSpacing.xs)
-            SizeLabel(bytes: bytes)
-        }
-        .font(.subheadline)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The Clean Up action again, pinned to the bottom once the hero has scrolled away.
-private struct CleanUpBar: View {
+private struct EmptyPlan: View {
     @Environment(AppModel.self) private var model
-    let plan: MacPlan
-    let selection: Set<String>
 
     var body: some View {
-        let count = plan.selectedItems(selection).count
+        let measuring = model.mac.isScanning || model.developerData.isScanning
         HStack(spacing: BSSpacing.m) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(count == 0 ? "Nothing selected" : "\(count) selected")
-                    .font(.callout.weight(.semibold))
-                if let storage = model.volumeStorage, count > 0 {
-                    Text("\(branchSpaceFormatBytes(storage.availableBytes + plan.selectedBytes(selection))) free afterwards")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
+            if measuring {
+                ProgressView().controlSize(.small)
+            } else {
+                IconTile(symbol: "checkmark", color: BSKindColor.free, size: 28)
             }
-            Spacer()
-            CleanUpButton(plan: plan, selection: selection)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(measuring ? "Still measuring…" : "Nothing to clean right now").font(BSType.bodyMedium)
+                Text(measuring ? "What can be cleaned shows here once everything is measured."
+                               : "Caches, builds and leftovers are all small. BranchSpace keeps an eye on them.")
+                    .font(BSType.meta)
+                    .foregroundStyle(.secondary)
+            }
         }
-        .padding(.horizontal, BSSpacing.xl)
-        .padding(.vertical, BSSpacing.m)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .bsCard()
     }
 }
 
@@ -360,9 +509,9 @@ private struct AccessBanner: View {
         HStack(spacing: BSSpacing.m) {
             IconTile(symbol: "lock.fill", color: Color(nsColor: .systemGray), size: 26)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Some folders weren't measured").font(.callout.weight(.semibold))
+                Text("Some folders weren't measured").font(BSType.bodyMedium)
                 Text("macOS protects \(names). Allow Full Disk Access to include them — BranchSpace only reads sizes.")
-                    .font(.caption)
+                    .font(BSType.meta)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -372,7 +521,7 @@ private struct AccessBanner: View {
         }
         .padding(.horizontal, BSSpacing.l)
         .padding(.vertical, BSSpacing.m)
-        .quietSurface()
+        .bsCard(radius: BSRadiusV2.list, padding: 0)
     }
 
     private var names: String {
@@ -405,18 +554,17 @@ private struct TierSection: View {
         VStack(alignment: .leading, spacing: BSSpacing.s + 2) {
             HStack(alignment: .lastTextBaseline, spacing: BSSpacing.m) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tier.title).font(.title3.weight(.semibold)).bsRounded()
-                    Text(tier.subtitle).font(.callout).foregroundStyle(.secondary)
+                    Text(tier.title).font(BSType.section)
+                    Text(tier.subtitle).font(BSType.meta).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: BSSpacing.m)
                 if !selectable.isEmpty {
                     Button(allSelected ? "Deselect All" : "Select All") { model.toggleMacTier(tier) }
                         .buttonStyle(.link)
-                        .font(.callout)
+                        .font(BSType.meta)
                 }
                 SizeLabel(bytes: items.reduce(0) { $0 + $1.bytes })
-                    .font(.title3.weight(.semibold))
-                    .bsRounded()
+                    .font(BSType.section).monospacedDigit()
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, BSSpacing.xs)
@@ -445,8 +593,8 @@ private struct TierSection: View {
                     .foregroundStyle(.tint)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: BSRadius.surface, style: .continuous))
-            .quietSurface()
+            .clipShape(RoundedRectangle(cornerRadius: BSRadiusV2.list, style: .continuous))
+            .bsCard(radius: BSRadiusV2.list, padding: 0)
         }
     }
 }
@@ -474,9 +622,9 @@ private struct PlanRow: View {
             IconTile(symbol: item.symbol, color: MacColor.color(for: item))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.body).lineLimit(1).truncationMode(.middle)
+                Text(item.title).font(BSType.body).lineLimit(1).truncationMode(.middle)
                 Text(item.detail)
-                    .font(.callout)
+                    .font(BSType.meta)
                     .foregroundStyle(.secondary)
                     .lineLimit(item.id == "projects-outside" ? 2 : 1)
                     .truncationMode(.tail)
@@ -487,10 +635,10 @@ private struct PlanRow: View {
 
             VStack(alignment: .trailing, spacing: 0) {
                 SizeLabel(bytes: item.bytes)
-                    .font(.body.weight(.medium))
+                    .font(BSType.bodyMedium)
                     .foregroundStyle(isSelected ? AnyShapeStyle(BSColor.accent) : AnyShapeStyle(.secondary))
                 if item.isUpperBound {
-                    Text("up to").font(.caption2).foregroundStyle(.tertiary)
+                    Text("up to").font(BSType.caption).foregroundStyle(.tertiary)
                 }
             }
 
@@ -547,16 +695,16 @@ private struct SpaceMapSection: View {
                 HStack(alignment: .lastTextBaseline, spacing: BSSpacing.m) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: BSSpacing.xs + 2) {
-                            Text("Every folder, by size").font(.title3.weight(.semibold)).bsRounded()
+                            Text("Every folder, by size").font(BSType.section)
                             Image(systemName: "chevron.right")
                                 .font(.callout.weight(.semibold))
                                 .foregroundStyle(.secondary)
                                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                         }
-                        Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                        Text(subtitle).font(BSType.meta).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: BSSpacing.m)
-                    SizeLabel(bytes: map.totalBytes).font(.title3.weight(.semibold)).bsRounded().foregroundStyle(.secondary)
+                    SizeLabel(bytes: map.totalBytes).font(BSType.section).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, BSSpacing.xs)
                 .contentShape(Rectangle())
@@ -571,8 +719,8 @@ private struct SpaceMapSection: View {
                     }
                 }
                 .padding(.vertical, BSSpacing.xs)
-                .clipShape(RoundedRectangle(cornerRadius: BSRadius.surface, style: .continuous))
-                .quietSurface()
+                .clipShape(RoundedRectangle(cornerRadius: BSRadiusV2.list, style: .continuous))
+                .bsCard(radius: BSRadiusV2.list, padding: 0)
                 .transition(.opacity)
             }
         }
@@ -608,7 +756,7 @@ private struct SpaceNodeRow: View {
                     .opacity(node.children.isEmpty ? 0 : 1)
                     .frame(width: 10)
                 if depth == 0 {
-                    IconTile(symbol: node.path == "/Applications" ? "square.grid.2x2.fill" : "internaldrive.fill", color: MacColor.other, size: 22)
+                    IconTile(symbol: node.path == "/Applications" ? "square.grid.2x2.fill" : "internaldrive.fill", color: BSKindColor.system, size: 22)
                 } else {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: node.path)).resizable().frame(width: 20, height: 20)
                 }
