@@ -185,6 +185,75 @@ struct DockerLanes: Equatable {
     }
 }
 
+/// "Every item": everything Docker holds, one tab per kind. Ticks are the lanes' own (`DockerController.deselected`
+/// for Safe to remove, `tickedVolumes` for unattached volumes), so both views clean the same selection; containers and
+/// anything in use are locked.
+enum DockerEveryItem {
+    enum Tab: String, CaseIterable, Identifiable {
+        case images = "Images", containers = "Containers", volumes = "Volumes", buildCache = "Build cache"
+        var id: String { rawValue }
+    }
+
+    enum Status: String { case unused = "Unused", inUse = "In use", running = "Running", stopped = "Stopped",
+                               unattached = "Unattached", recent = "Recent" }
+
+    enum Tick: Equatable {
+        /// A Safe to remove row, ticked unless the user unticked it.
+        case safe
+        /// An unattached volume, ticked only by hand.
+        case volume
+        case locked
+    }
+
+    struct Item: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let detail: String
+        let status: Status
+        let bytes: UInt64
+        let tick: Tick
+        var monospaced = true
+    }
+
+    static func items(_ tab: Tab, inventory: DockerInventory, lanes: DockerLanes) -> [Item] {
+        switch tab {
+        case .images:
+            let unused = lanes.safe.filter { $0.id != DockerLanes.buildCacheID }
+                .map { Item(id: $0.id, name: $0.name, detail: $0.detail, status: .unused, bytes: $0.bytes, tick: .safe) }
+            var seen = Set<String>()
+            let inUse = inventory.images.filter(\.isInUse).sorted { $0.uniqueBytes > $1.uniqueBytes }
+                .filter { seen.insert($0.imageID).inserted }
+                .map { image in
+                    let extra = inventory.images.filter { $0.imageID == image.imageID }.count - 1
+                    return Item(id: image.imageID, name: image.displayName + (extra > 0 ? " +\(extra) more" : ""),
+                                detail: "\(image.containers) container\(image.containers == 1 ? "" : "s")",
+                                status: .inUse, bytes: image.uniqueBytes, tick: .locked)
+                }
+            return unused + inUse
+        case .containers:
+            return inventory.containers.sorted { ($0.isRunning ? 0 : 1, $0.name) < ($1.isRunning ? 0 : 1, $1.name) }.map {
+                Item(id: $0.id, name: $0.name, detail: "\($0.image) · \($0.status)", status: $0.isRunning ? .running : .stopped,
+                     bytes: $0.sizeBytes, tick: .locked)
+            }
+        case .volumes:
+            let unattached = lanes.check.map { Item(id: $0.id, name: $0.name, detail: $0.detail, status: .unattached, bytes: $0.bytes, tick: .volume) }
+            let attached = inventory.volumes.filter(\.isInUse).sorted { $0.sizeBytes > $1.sizeBytes }.map {
+                Item(id: $0.name, name: $0.isAnonymous ? "\($0.name.prefix(4))…\($0.name.suffix(4))" : $0.name,
+                     detail: "Used by \($0.links) container\($0.links == 1 ? "" : "s")", status: .inUse, bytes: $0.sizeBytes, tick: .locked)
+            }
+            return unattached + attached
+        case .buildCache:
+            let stale = lanes.safe.filter { $0.id == DockerLanes.buildCacheID }
+                .map { Item(id: $0.id, name: $0.name, detail: $0.detail, status: .unused, bytes: $0.bytes, tick: .safe, monospaced: false) }
+            let kept = lanes.kept.filter { $0.id == "recent-cache" || $0.id == "cache" }.map {
+                Item(id: $0.id, name: $0.name, detail: $0.detail, status: $0.id == "cache" ? .inUse : .recent, bytes: $0.bytes,
+                     tick: .locked, monospaced: false)
+            }
+            return stale + kept
+        }
+    }
+}
+
 extension AppModel {
     /// Cleans the Docker page's selection in the Free Space sheet: the build-cache prune of cache no build used in 7 days
     /// (Clean Up prunes all unused cache), `docker image rm` of the chosen unused images by every name, then `docker volume rm`

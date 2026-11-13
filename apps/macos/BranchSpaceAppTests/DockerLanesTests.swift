@@ -93,6 +93,20 @@ struct DockerLanesTests {
         #expect(DockerLanes.changeText(0) == "No change today")
     }
 
+    @Test("every item: only unused images and stale cache start ticked, unattached volumes tick by hand, the rest is locked")
+    func everyItem() {
+        let lanes = DockerLanes(inventory, now: now)
+        func items(_ tab: DockerEveryItem.Tab) -> [DockerEveryItem.Item] { DockerEveryItem.items(tab, inventory: inventory, lanes: lanes) }
+        #expect(items(.images).map(\.tick) == [.safe, .safe, .locked])
+        #expect(items(.images).last?.status == .inUse)
+        #expect(items(.containers).allSatisfy { $0.tick == .locked })
+        #expect(items(.containers).map(\.status) == [.running, .stopped])
+        #expect(items(.volumes).map(\.tick) == [.volume, .volume, .locked])
+        #expect(items(.volumes).last?.id == "pgdata")
+        #expect(items(.buildCache).map(\.status) == [.unused, .inUse, .recent])
+        #expect(items(.buildCache).filter { $0.tick != .locked }.map(\.id) == [DockerLanes.buildCacheID])
+    }
+
     @Test("the cache chart spans the last 14 days, labelled from how far back history goes")
     func cacheAxis() {
         let calendar = Calendar(identifier: .gregorian)

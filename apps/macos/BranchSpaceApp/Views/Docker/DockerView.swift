@@ -7,6 +7,8 @@ import DeveloperData
 struct DockerView: View {
     @Environment(AppModel.self) private var model
     @State private var confirmsVolumes = false
+    @State private var showsEveryItem = false
+    @State private var tab = DockerEveryItem.Tab.images
 
     var body: some View {
         let docker = model.docker
@@ -16,7 +18,7 @@ struct DockerView: View {
                     BSEmptyState(title: "Docker is empty", systemImage: "shippingbox",
                                  detail: "No images, containers, volumes or build cache yet.")
                 } else {
-                    content(DockerLanes(inventory))
+                    content(inventory, DockerLanes(inventory))
                 }
             } else if docker.isAvailable == false {
                 BSEmptyState(
@@ -33,6 +35,11 @@ struct DockerView: View {
         }
         .toolbar {
             ToolbarItem {
+                Button(showsEveryItem ? "Overview" : "Every item") { withAnimation(BSMotion.snappy) { showsEveryItem.toggle() } }
+                    .disabled(docker.inventory == nil)
+                    .help(showsEveryItem ? "Back to the lanes" : "Every image, container, volume and build cache, as a list")
+            }
+            ToolbarItem {
                 Button { docker.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .disabled(docker.isLoading)
                     .help("Ask Docker again")
@@ -41,7 +48,7 @@ struct DockerView: View {
         .task { docker.refreshIfStale() }
     }
 
-    private func content(_ lanes: DockerLanes) -> some View {
+    private func content(_ inventory: DockerInventory, _ lanes: DockerLanes) -> some View {
         let docker = model.docker
         let selected = lanes.selected(excluding: docker.deselected)
         let volumes = lanes.selectedVolumes(docker.tickedVolumes)
@@ -49,15 +56,19 @@ struct DockerView: View {
         let bytes = (selected + volumes).reduce(0) { $0 + $1.bytes }
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 18) {
-                    DockerUsageCard(lanes: lanes)
-                    DockerCacheCard(points: model.trends.dockerCache, reclaimable: lanes.safe.contains { $0.id == DockerLanes.buildCacheID })
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                    safeLane(lanes)
-                    checkLane(lanes)
-                    keptLane(lanes)
+                if showsEveryItem {
+                    everyItem(inventory, lanes)
+                } else {
+                    HStack(alignment: .top, spacing: 18) {
+                        DockerUsageCard(lanes: lanes)
+                        DockerCacheCard(points: model.trends.dockerCache, reclaimable: lanes.safe.contains { $0.id == DockerLanes.buildCacheID })
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
+                        safeLane(lanes)
+                        checkLane(lanes)
+                        keptLane(lanes)
+                    }
                 }
             }
             .padding(24)
@@ -94,6 +105,72 @@ struct DockerView: View {
 
     private static func list(_ names: [String]) -> String {
         names.count <= 3 ? names.joined(separator: ", ") : names.prefix(3).joined(separator: ", ") + " and \(names.count - 3) more"
+    }
+
+    // MARK: Every item
+
+    private func everyItem(_ inventory: DockerInventory, _ lanes: DockerLanes) -> some View {
+        let items = DockerEveryItem.items(tab, inventory: inventory, lanes: lanes)
+        return VStack(alignment: .leading, spacing: 14) {
+            Picker("Show", selection: $tab) {
+                ForEach(DockerEveryItem.Tab.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            VStack(spacing: 0) {
+                if items.isEmpty {
+                    Text("Nothing here.").font(BSType.meta).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 14)
+                }
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { Divider().opacity(0.6) }
+                    itemRow(item).padding(.horizontal, 16).frame(minHeight: 52)
+                }
+            }
+            .bsCard(padding: 0)
+            Text("Images a container uses, every container, and every volume a container is attached to stay. Unattached volumes can hold old databases, so none is ticked for you.")
+                .font(BSType.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func itemRow(_ item: DockerEveryItem.Item) -> some View {
+        @Bindable var docker = model.docker
+        let isOn: Binding<Bool> = switch item.tick {
+        case .safe: Binding(get: { !docker.deselected.contains(item.id) },
+                            set: { on in if on { docker.deselected.remove(item.id) } else { docker.deselected.insert(item.id) } })
+        case .volume: Binding(get: { docker.tickedVolumes.contains(item.id) },
+                              set: { on in if on { docker.tickedVolumes.insert(item.id) } else { docker.tickedVolumes.remove(item.id) } })
+        case .locked: .constant(false)
+        }
+        let color: Color = switch item.status {
+        case .unused: BSColor.accent
+        case .inUse, .running: BSKindColor.free
+        case .unattached: BSKindColor.warning
+        case .stopped, .recent: .secondary
+        }
+        return HStack(spacing: 12) {
+            Toggle("Select \(item.name)", isOn: isOn)
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .disabled(item.tick == .locked)
+                .help(item.tick == .locked ? "BranchSpace never touches this." : "")
+                .accessibilityHint(item.tick == .volume ? "Removing a volume can't be undone" : "")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.name)
+                    .font(item.monospaced ? .system(size: 12, weight: .medium, design: .monospaced) : BSType.bodyMedium)
+                    .lineLimit(1).truncationMode(.middle)
+                Text(item.detail).font(BSType.meta).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(item.status.rawValue)
+                .font(BSType.caption)
+                .foregroundStyle(color)
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(Capsule().fill(color.opacity(0.16)))
+            Text(branchSpaceFormatBytes(item.bytes)).font(BSType.bodyMedium).monospacedDigit().frame(minWidth: 70, alignment: .trailing)
+        }
+        .help(item.name)
     }
 
     // MARK: Lanes
@@ -197,6 +274,9 @@ private struct DockerCacheCard: View {
                     Spacer()
                     Text("Today")
                 }
+                .font(BSType.caption)
+                .foregroundStyle(.secondary)
+            }
             if let change = DockerLanes.todayChange(points) {
                 let headline = Text(DockerLanes.changeText(change))
                     .foregroundStyle(change >= 1_000_000 ? BSKindColor.warning : .secondary)
