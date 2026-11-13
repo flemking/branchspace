@@ -33,5 +33,28 @@ final class Updater {
 
     func checkForUpdates() {
         controller?.checkForUpdates(nil)
+        lastCheck = controller?.updater.lastUpdateCheckDate
     }
+
+    // MARK: Settings (Sparkle keeps them in its own defaults, so the update window's checkbox stays in step)
+
+    /// Checks the appcast about once a day.
+    var checksAutomatically: Bool {
+        get { access(keyPath: \.checksAutomatically); return controller?.updater.automaticallyChecksForUpdates ?? false }
+        set { withMutation(keyPath: \.checksAutomatically) { controller?.updater.automaticallyChecksForUpdates = newValue } }
+    }
+
+    /// Downloads a new version in the background and installs it when BranchSpace quits.
+    var downloadsAutomatically: Bool {
+        get { access(keyPath: \.downloadsAutomatically); return controller?.updater.automaticallyDownloadsUpdates ?? false }
+        set { withMutation(keyPath: \.downloadsAutomatically) { controller?.updater.automaticallyDownloadsUpdates = newValue } }
+    }
+
+    /// False when an admin or the build turned silent installs off.
+    var allowsAutomaticDownloads: Bool { controller?.updater.allowsAutomaticUpdates ?? false }
+
+    private(set) var lastCheck: Date?
+
+    /// Re-reads the last check (Sparkle's background checks don't notify).
+    func refreshLastCheck() { lastCheck = controller?.updater.lastUpdateCheckDate }
 }

@@ -399,6 +399,8 @@ private struct AboutSettingsTab: View {
                 .padding(.vertical, 6)
             }
 
+            UpdatesSection()
+
             Section {
                 LabeledContent("Questions, ideas or a problem?") {
                     Button("Send Feedback…") { model.sendFeedback() }
@@ -421,5 +423,35 @@ private struct AboutSettingsTab: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? "—"
         let build = info?["CFBundleVersion"] as? String ?? "—"
         return "Version \(short) (\(build))"
+    }
+}
+
+/// Sparkle's two switches and a manual check. Updates are signed with the EdDSA key in Info.plist and verified first.
+private struct UpdatesSection: View {
+    @Environment(Updater.self) private var updater
+
+    var body: some View {
+        @Bindable var updater = updater
+        Section {
+            Toggle("Check for updates automatically", isOn: $updater.checksAutomatically)
+            Toggle("Download and install updates automatically", isOn: $updater.downloadsAutomatically)
+                .disabled(!updater.checksAutomatically || !updater.allowsAutomaticDownloads)
+            LabeledContent {
+                Button("Check Now") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheckForUpdates)
+            } label: {
+                Text(updater.lastCheck.map { "Last checked \($0.formatted(.relative(presentation: .named)))" } ?? "Not checked yet")
+            }
+        } header: {
+            Text("Updates")
+        } footer: {
+            Text(updater.isAvailable
+                 ? "New versions are checked daily. Installing one is a single click, or happens by itself when BranchSpace quits if automatic install is on."
+                 : "Updates are off in development builds.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .disabled(!updater.isAvailable)
+        .onAppear { updater.refreshLastCheck() }
     }
 }

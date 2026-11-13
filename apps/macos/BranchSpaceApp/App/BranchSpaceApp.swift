@@ -39,6 +39,7 @@ struct BranchSpaceApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .environment(updater)
         }
 
         MenuBarExtra(isInserted: Binding(
