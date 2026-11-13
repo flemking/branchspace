@@ -110,7 +110,7 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 
 ### Decisions taken while building (safer option)
 
-- Idle threshold is the scanner's existing **30 days**, not the mockup's 45 (changing it would change scanner behavior).
+- Idle threshold stays the scanner's **30 days**, not the mockup's 45 (owner's call). The Projects map's idle zone starts at 30.
 - Weekly safe clean = existing automatable tool prunes only, on the first Smart Scan ≥ 7 days after the last run (no
   "Sunday 03:00 when idle"). Autopilot prunes are marked `devdata:auto:<target>` to chart them apart.
 - Recovered totals skip `cleanup:` summary receipts (each step keeps its own receipt), so nothing counts twice.
@@ -125,9 +125,8 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 
 ### Not built — the mockups imply a behavior change (needs your call)
 
-1. **45-day** idle threshold instead of 30.
-2. Measuring **unscanned folders** to show "Not scanned · 70 GB".
-3. Homebrew **`brew cleanup`** as a My Mac action.
-4. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
-5. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
-6. 24 h Undo window (relying on Put Back).
+1. Measuring **unscanned folders** to show "Not scanned · 70 GB".
+2. Homebrew **`brew cleanup`** as a My Mac action.
+3. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
+4. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
+5. 24 h Undo window (relying on Put Back).
