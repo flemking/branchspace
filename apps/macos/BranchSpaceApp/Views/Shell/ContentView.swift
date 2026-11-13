@@ -110,8 +110,7 @@ private struct DetailRouter: View {
         switch model.selection {
         case .myMac: MyMacView()
         case .apps: AppsView()
-        case .overview: OverviewView()
-        case .worktrees: WorktreesView()
+        case .overview, .worktrees: ProjectsView()
         case .activity: ActivityView()
         case .developerData: DeveloperDataView()
         case .docker: DockerView()

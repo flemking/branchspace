@@ -1,13 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// The system sidebar: the three sections, the folder being scanned, and the disk it lives on.
+/// The system sidebar: the sections and the disk the scanned folder lives on. Scanned folders are listed on Projects.
 ///
 /// It binds straight to `AppModel.sidebarSelection` and reads only boundary values (the presenter's badge, receipts,
 /// the cached volume capacity), so a streaming scan never reloads it mid-click.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
-    @State private var isDropTargeted = false
 
     var body: some View {
         #if DEBUG
@@ -27,52 +26,8 @@ struct SidebarView: View {
                     if !group.title.isEmpty { Text(group.title) }
                 }
             }
-
-            Section {
-                let locked = Set(model.lockedLocations)
-                ForEach(model.locations, id: \.self) { location in
-                    LocationRow(location: location, canRemove: model.locations.count > 1, isLocked: locked.contains(location))
-                }
-                // Free: agent worktree folders found on this Mac, which Pro scans automatically.
-                ForEach(model.agentLocationSuggestions, id: \.self) { folder in
-                    AgentSuggestionRow(folder: folder)
-                }
-                Button {
-                    model.chooseAdditionalLocations()
-                } label: {
-                    Label {
-                        HStack(spacing: BSSpacing.xs) {
-                            Text("Add Folder…")
-                            if !model.isPro { ProBadge() }
-                        }
-                    } icon: {
-                        Image(systemName: "plus")
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Scan another folder too (⌘O). You can also drop folders here.")
-                .accessibilityIdentifier("sidebar-add-folder")
-            } header: {
-                Text("Locations")
-            }
         }
         .listStyle(.sidebar)
-        // Drop folders from Finder anywhere on the sidebar to scan them too.
-        .dropDestination(for: URL.self) { urls, _ in
-            model.addLocations(urls)
-            return true
-        } isTargeted: { isDropTargeted = $0 }
-        .overlay {
-            if isDropTargeted {
-                RoundedRectangle(cornerRadius: BSRadius.surface, style: .continuous)
-                    .strokeBorder(BSColor.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                    .padding(BSSpacing.s)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
-        .bsAnimation(BSMotion.snappy, value: isDropTargeted)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VolumeFooter()
         }
@@ -90,67 +45,6 @@ struct SidebarView: View {
         case .worktrees: return nil
         case .activity: return count(ReceiptPresentation.attentionCount(model.receipts))
         case .developerData, .docker: return nil
-        }
-    }
-}
-
-/// One scanned folder, with Reveal, Copy Path and Remove in its context menu.
-private struct LocationRow: View {
-    @Environment(AppModel.self) private var model
-    let location: URL
-    let canRemove: Bool
-    /// Listed but not scanned: Free scans the first folder only.
-    var isLocked = false
-
-    var body: some View {
-        let isAgent = AgentWorktrees.agent(for: location) != nil
-        Label {
-            HStack(spacing: BSSpacing.xs) {
-                Text(AgentWorktrees.displayName(for: location))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if isLocked { ProBadge() }
-            }
-        } icon: {
-            Image(systemName: isLocked ? "lock" : isAgent ? "cpu" : "folder")
-        }
-        .foregroundStyle(isLocked ? .secondary : .primary)
-        .help(isLocked ? "Not scanned — Free scans one folder. Pro scans them all." : branchSpaceCompactPath(location))
-        .onTapGesture { if isLocked { model.paywall = .locations } }
-        .contextMenu {
-            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([location]) }
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(location.path, forType: .string)
-            }
-            Divider()
-            Button("Add Folder…") { model.chooseAdditionalLocations() }
-            Button("Stop Scanning This Folder") { model.removeLocation(location) }
-                .disabled(!canRemove || model.isScanning)
-        }
-    }
-}
-
-/// An agent worktree folder found on this Mac that Free doesn't scan: a click shows what Pro adds.
-private struct AgentSuggestionRow: View {
-    @Environment(AppModel.self) private var model
-    let folder: URL
-
-    var body: some View {
-        Label {
-            HStack(spacing: BSSpacing.xs) {
-                Text(AgentWorktrees.displayName(for: folder))
-                    .lineLimit(1)
-                ProBadge()
-            }
-        } icon: {
-            Image(systemName: "cpu")
-        }
-        .foregroundStyle(.secondary)
-        .help("\(AgentWorktrees.displayName(for: folder)) keeps worktrees in \(branchSpaceCompactPath(folder)). BranchSpace Pro scans agent folders automatically.")
-        .onTapGesture { model.paywall = .locations }
-        .contextMenu {
-            Button("Don't Suggest This Folder") { model.dismissAgentLocation(folder) }
         }
     }
 }

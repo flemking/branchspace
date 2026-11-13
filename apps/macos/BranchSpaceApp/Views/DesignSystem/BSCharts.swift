@@ -299,10 +299,12 @@ struct BubblePoint: Identifiable, Equatable {
     let color: Color
     let isSelected: Bool
     let label: String
+    /// Lines shown in a tooltip while the pointer is over the bubble (first line bold).
+    var detail: [String] = []
 }
 
-/// Size against last activity. Points right of `zoneStart` sit in the shaded zone ("idle 45+ days"). Click a bubble
-/// to toggle it; hovering reports the nearest one.
+/// Size against last activity on a square-root day axis. Points right of `zoneStart` sit in the shaded zone ("idle
+/// 30+ days"). Click a bubble to toggle it; hovering reports the nearest one and shows its `detail`.
 struct BubblePlot: View {
     let points: [BubblePoint]
     var zoneStart: Double?
@@ -332,13 +334,20 @@ struct BubblePlot: View {
                             .overlay { Circle().strokeBorder(.white, lineWidth: point.isSelected ? 2 : 0) }
                     }
                     .accessibilityLabel(point.label)
+                    .annotation(position: .top, spacing: 8, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        if hovered == point.id, !point.detail.isEmpty { tooltip(point.detail) }
+                    }
             }
         }
-        .chartXScale(domain: 0...(maxX * 1.05))
+        .chartXScale(domain: 0...(maxX * 1.05), type: .squareRoot)
         .chartXAxis {
-            AxisMarks { value in
+            AxisMarks(values: Self.dayTicks.map(\.days).filter { $0 <= maxX * 1.05 }) { value in
                 AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
-                AxisValueLabel { if let d = value.as(Double.self) { Text("\(Int(d)) d").font(BSType.caption) } }
+                AxisValueLabel {
+                    if let d = value.as(Double.self), let tick = Self.dayTicks.first(where: { $0.days == d }) {
+                        Text(tick.label).font(BSType.caption)
+                    }
+                }
             }
         }
         .chartYAxis {
@@ -359,6 +368,26 @@ struct BubblePlot: View {
             }
         }
         .frame(height: height)
+    }
+
+    private static let dayTicks: [(days: Double, label: String)] = [
+        (1, "1 day"), (7, "1 week"), (30, "1 month"), (90, "3 months"), (180, "6 months"), (365, "1 year+")
+    ]
+
+    private func tooltip(_ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                Text(line)
+                    .font(index == 0 ? BSType.meta.weight(.semibold) : BSType.meta)
+                    .foregroundStyle(index == 0 ? .primary : .secondary)
+            }
+        }
+        .monospacedDigit()
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.12)) }
+        .fixedSize()
     }
 
     private func nearest(to location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) -> String? {

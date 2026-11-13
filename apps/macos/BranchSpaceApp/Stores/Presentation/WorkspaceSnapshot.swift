@@ -95,6 +95,8 @@ struct WorkspaceTotals: Equatable {
 /// sees one consistent picture instead of recomputing filters and totals on every 100 ms progress drain.
 struct WorkspaceSnapshot: Equatable {
     static let localGroupID = "branchspace.local-projects"
+    /// How many rows `largestReclaimable` keeps.
+    static let largestLimit = 20
     static let empty = WorkspaceSnapshot(rows: [], groups: [], totals: WorkspaceTotals(), issues: [], projectsByID: [:], usageByID: [:])
 
     /// Bumped by the presenter on every publish, so views can key animations to "the data changed".
@@ -109,7 +111,7 @@ struct WorkspaceSnapshot: Equatable {
     /// The last process sweep per project, published with the rows so the inspector and review agree with the badges.
     let usageByID: [String: ProjectUsage]
     let rowsByID: [String: WorktreeRow]
-    /// The biggest reclaimable rows, largest first: the Overview's short list.
+    /// The biggest reclaimable rows, largest first: the Projects map's bubbles and its short list.
     let largestReclaimable: [WorktreeRow]
 
     init(
@@ -130,7 +132,7 @@ struct WorkspaceSnapshot: Equatable {
         largestReclaimable = Array(
             rows.filter { $0.reclaimableBytes > 0 }
                 .sorted { $0.reclaimableBytes > $1.reclaimableBytes }
-                .prefix(8)
+                .prefix(Self.largestLimit)
         )
     }
 

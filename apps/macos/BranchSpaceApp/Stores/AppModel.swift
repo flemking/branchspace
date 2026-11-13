@@ -23,8 +23,16 @@ final class AppModel {
     var sidebarSelection: NavigationItem? = .myMac
     var selection: NavigationItem {
         get { sidebarSelection ?? .myMac }
-        set { sidebarSelection = newValue }
+        set {
+            // Worktrees is now Projects' List mode: anything that still opens it lands there.
+            if newValue == .worktrees { projectsViewMode = .list }
+            sidebarSelection = newValue == .worktrees ? .overview : newValue
+        }
     }
+    /// Projects shows the bubble map or the Worktrees table.
+    var projectsViewMode: BSViewMode = .map
+    /// True when the Worktrees table is on screen: the only place with a worktree selection for menu commands.
+    var isShowingWorktreeTable: Bool { selection == .overview && projectsViewMode == .list }
     /// The worktrees selected in the Worktrees table, by project id.
     var worktreeSelection = Set<String>()
     /// Whether the trailing inspector shows, in Worktrees and in Activity.

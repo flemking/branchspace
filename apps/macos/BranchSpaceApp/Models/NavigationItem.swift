@@ -5,6 +5,7 @@ enum NavigationItem: String, CaseIterable, Identifiable {
     case myMac
     /// The scanned project folders: what their worktrees could give back.
     case overview
+    /// Not a page of its own any more: selecting it opens Projects in List mode.
     case worktrees
     /// Package caches, Xcode data, containers, toolchains and AI data outside projects.
     case developerData
@@ -41,10 +42,10 @@ enum NavigationItem: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The sidebar's groups, in order. Worktrees stays reachable from Projects until the two pages merge.
+    /// The sidebar's groups, in order. Worktrees isn't listed: it is Projects' List mode (`AppModel.selection` routes it).
     static let groups: [(title: String, items: [NavigationItem])] = [
         ("", [.myMac]),
-        ("Clean up", [.overview, .worktrees, .developerData, .docker, .apps]),
+        ("Clean up", [.overview, .developerData, .docker, .apps]),
         ("History", [.activity])
     ]
 }

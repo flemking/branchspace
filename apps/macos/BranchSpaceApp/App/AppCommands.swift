@@ -41,7 +41,7 @@ struct BranchSpaceCommands: Commands {
         }
 
         CommandGroup(before: .toolbar) {
-            ForEach(Array(NavigationItem.allCases.enumerated()), id: \.element) { index, item in
+            ForEach(Array(NavigationItem.groups.flatMap(\.items).enumerated()), id: \.element) { index, item in
                 Button(item.title) { model.selection = item }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
@@ -50,7 +50,7 @@ struct BranchSpaceCommands: Commands {
                 model.isInspectorPresented.toggle()
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
-            .disabled(model.selection == .overview || model.selection == .myMac)
+            .disabled(model.selection == .myMac || (model.selection == .overview && !model.isShowingWorktreeTable))
             Button(model.worktreeGrouping == .repository ? "Stop Grouping by Repository" : "Group by Repository") {
                 model.worktreeGrouping = model.worktreeGrouping == .repository ? .none : .repository
             }
@@ -77,9 +77,9 @@ struct BranchSpaceCommands: Commands {
             .disabled(dormantCount == 0 || model.isScanning || model.isSearchFieldFocused || model.isBuildingCleanupReview || model.isExecutingCleanup)
             Divider()
 
-            // Only the Worktrees screen owns a worktree selection; elsewhere these commands are off, so ⌘⌫ in Activity
+            // Only the Worktrees table (Projects' List mode) owns a worktree selection; elsewhere these commands are off, so ⌘⌫ in Activity
             // can never review worktrees selected earlier.
-            let selected = model.selection == .worktrees ? model.selectedWorktrees : []
+            let selected = model.isShowingWorktreeTable ? model.selectedWorktrees : []
             Button(selected.count > 1 ? "Review Cleanup for \(selected.count) Worktrees…" : "Review Cleanup…") {
                 model.buildPlans(for: selected)
             }
