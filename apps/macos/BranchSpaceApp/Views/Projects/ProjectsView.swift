@@ -135,7 +135,7 @@ private struct ProjectsMap: View {
                 note: model.isScanning
                     ? "Available when the scan finishes"
                     : selectedRows.isEmpty
-                        ? "Nothing selected. Click a bubble, or Select All Idle."
+                        ? "Nothing selected. Click a bubble, or Select all idle."
                         : ProjectsMapPresentation.note(for: selectedRows),
                 title: model.isBuildingCleanupReview ? "Preparing Review…" : "Clean \(branchSpaceFormatBytes(bytes))",
                 isEnabled: !selectedRows.isEmpty && !model.isScanning && !model.isBuildingCleanupReview && !model.isExecutingCleanup
@@ -185,7 +185,7 @@ private struct ProjectsMap: View {
                         .monospacedDigit()
                 }
                 Spacer(minLength: BSSpacing.s)
-                Button("Select All Idle") { picked = idle }
+                Button("Select all idle") { picked = idle }
                     .disabled(idle.isEmpty || idle == selectedIDs)
                 Button("Clear") { picked = [] }
                     .disabled(selectedIDs.isEmpty)
