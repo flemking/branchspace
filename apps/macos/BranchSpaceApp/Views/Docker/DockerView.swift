@@ -197,7 +197,7 @@ private struct DockerCacheCard: View {
                 let headline = Text(DockerLanes.changeText(change))
                     .foregroundStyle(change >= 1_000_000 ? BSKindColor.warning : .secondary)
                     .fontWeight(.semibold)
-                Text("\(headline)\(reclaimable ? " Cache no build uses is in Safe to remove." : "")")
+                Text("\(headline)\(reclaimable ? " Cache no build used in \(DockerLanes.staleCacheDays) days is in Safe to remove." : "")")
                     .font(BSType.meta)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()

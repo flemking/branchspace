@@ -22,15 +22,19 @@ struct DockerLanesTests {
           {"Name":"pgdata-old","Links":"0","Size":"2GB"},
           {"Name":"\(anonymous)","Links":"0","Size":"500MB"}],
          "BuildCache":[
-          {"Size":"1GB","InUse":"false","Shared":"false"},
+          {"Size":"1GB","InUse":"false","Shared":"false","CreatedAt":"2026-09-01 10:00:00.5 +0000 UTC","LastUsedAt":"2026-10-01 10:00:00.123456789 +0000 UTC"},
+          {"Size":"700MB","InUse":"false","Shared":"false","CreatedAt":"2026-11-10 22:44:59.526693937 +0000 UTC","LastUsedAt":""},
           {"Size":"3GB","InUse":"true","Shared":"false"}]}
         """
         return DockerInventory.parse(json)!
     }
 
+    /// 2026-11-13: the first cache entry was last used six weeks before, the second made three days before.
+    private let now = Date(timeIntervalSince1970: 1_794_528_000)
+
     @Test("the three figures add up to what Docker uses")
     func figures() {
-        let lanes = DockerLanes(inventory)
+        let lanes = DockerLanes(inventory, now: now)
         #expect(lanes.safeBytes == 1_000_000_000 + 600_000_000 + 200_000_000)
         #expect(lanes.checkBytes == 2_500_000_000)
         #expect(lanes.inUseBytes + lanes.safeBytes + lanes.checkBytes == lanes.totalBytes)
@@ -39,22 +43,32 @@ struct DockerLanesTests {
 
     @Test("safe lane: spare build cache first, then one row per unused image; in-use images never appear")
     func safeLane() {
-        let lanes = DockerLanes(inventory)
+        let lanes = DockerLanes(inventory, now: now)
         #expect(lanes.safe.map(\.id) == [DockerLanes.buildCacheID, "sha256:bbb", "sha256:ccc"])
         #expect(lanes.safe[1].name.hasSuffix("+1 more name"))
         #expect(lanes.selected(excluding: ["sha256:ccc"]).map(\.id) == [DockerLanes.buildCacheID, "sha256:bbb"])
     }
 
+    @Test("only build cache unused for 7+ days is safe; newer unused cache is kept as recent; the prune says so")
+    func staleCache() {
+        let lanes = DockerLanes(inventory, now: now)
+        #expect(lanes.safe.first?.bytes == 1_000_000_000)
+        #expect(lanes.kept.first { $0.id == "recent-cache" }?.bytes == 700_000_000)
+        #expect(inventory.buildCache.reclaimable.allSatisfy { $0.lastUsed != nil }, "fractional dates parse")
+        let plan = DevDataCleaningPlan.dockerBuildCache(everything: false, unusedForDays: 7, estimatedBytes: 1)
+        #expect(plan.commands.map(\.display) == ["docker builder prune -f --filter until=168h"])
+    }
+
     @Test("check lane holds only volumes no container is attached to")
     func checkLane() {
-        let lanes = DockerLanes(inventory)
+        let lanes = DockerLanes(inventory, now: now)
         #expect(lanes.check.map(\.id) == ["pgdata-old", anonymous])
         #expect(lanes.check[1].name == "abab…abab")
     }
 
     @Test("volumes are ticked only by hand, and only unattached ones are removed, one unforced rm each")
     func volumeRemoval() throws {
-        let lanes = DockerLanes(inventory)
+        let lanes = DockerLanes(inventory, now: now)
         #expect(lanes.selectedVolumes([]).isEmpty, "nothing is pre-ticked")
         #expect(lanes.selectedVolumes(["pgdata", "pgdata-old", "gone"]).map(\.id) == ["pgdata-old"], "attached or missing names drop out")
 

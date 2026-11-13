@@ -108,14 +108,17 @@ struct DevDataCleaningPlan {
         )
     }
 
-    /// Pruning Docker's build cache.
-    static func dockerBuildCache(everything: Bool, estimatedBytes: UInt64) -> DevDataCleaningPlan {
-        DevDataCleaningPlan(
+    /// Pruning Docker's build cache; with `unusedForDays`, only cache no build used in that many days.
+    static func dockerBuildCache(everything: Bool, unusedForDays: Int? = nil, estimatedBytes: UInt64) -> DevDataCleaningPlan {
+        let age = unusedForDays.map { ["--filter", "until=\($0 * 24)h"] } ?? []
+        return DevDataCleaningPlan(
             receiptID: "docker-build-cache", name: "Docker build cache",
-            title: everything ? "Clean all build cache" : "Clean unused build cache",
-            commands: [ToolCommand("docker", everything ? ["builder", "prune", "-a", "-f"] : ["builder", "prune", "-f"])],
+            title: everything ? "Clean all build cache" : unusedForDays.map { "Clean build cache unused for \($0) days" } ?? "Clean unused build cache",
+            commands: [ToolCommand("docker", (everything ? ["builder", "prune", "-a", "-f"] : ["builder", "prune", "-f"]) + age)],
             estimatedBytes: estimatedBytes,
-            whySafe: everything ? "Builds recreate their cache; the next build of each image takes longer." : "Only cache no build references is removed.",
+            whySafe: everything ? "Builds recreate their cache; the next build of each image takes longer."
+                : unusedForDays.map { "Only cache no build references, and none used in the last \($0) days, is removed." }
+                    ?? "Only cache no build references is removed.",
             untouched: ["Images and the cache builds are using"] + dockerKeeps + projectsAndSettings,
             restore: "The next build recreates what it needs.",
             locations: [], guardNames: [], freed: .dockerReported, isDocker: true, remeasureTargetID: nil

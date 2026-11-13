@@ -57,6 +57,9 @@ struct DockerLanes: Equatable {
     }
 
     static let buildCacheID = "build-cache"
+    /// Build cache no build used for this long is "Safe to remove"; newer unused cache is kept.
+    static let staleCacheDays = 7
+    static var staleCacheAge: TimeInterval { TimeInterval(staleCacheDays) * 86_400 }
 
     let totalBytes: UInt64
     let inUseBytes: UInt64
@@ -69,11 +72,13 @@ struct DockerLanes: Equatable {
     /// Containers, images in use, build cache in use and attached volumes, grouped.
     let kept: [Row]
 
-    init(_ inventory: DockerInventory) {
+    init(_ inventory: DockerInventory, now: Date = Date()) {
         var safe: [Row] = []
-        if inventory.buildCache.reclaimableBytes > 0 {
-            safe.append(Row(id: Self.buildCacheID, name: "Build cache", detail: "Not used by any build",
-                            bytes: inventory.buildCache.reclaimableBytes))
+        let stale = inventory.buildCache.reclaimable(unusedFor: Self.staleCacheAge, now: now)
+        let staleBytes = stale.reduce(0) { $0 + $1.bytes }
+        if staleBytes > 0 {
+            safe.append(Row(id: Self.buildCacheID, name: "Build cache · \(Self.staleCacheDays)+ days",
+                            detail: "\(stale.count) entr\(stale.count == 1 ? "y" : "ies") no build used in a week", bytes: staleBytes))
         }
         var seen = Set<String>()
         for image in inventory.unusedImages where seen.insert(image.imageID).inserted {
@@ -115,6 +120,10 @@ struct DockerLanes: Equatable {
         if cacheInUse > 0 {
             kept.append(Row(id: "cache", name: "Build cache in use", detail: "Builds reference it", bytes: cacheInUse))
         }
+        let recentCache = inventory.buildCache.reclaimableBytes - min(staleBytes, inventory.buildCache.reclaimableBytes)
+        if recentCache > 0 {
+            kept.append(Row(id: "recent-cache", name: "Recent build cache", detail: "Used in the last \(Self.staleCacheDays) days", bytes: recentCache))
+        }
         let attached = inventory.volumes.filter(\.isInUse)
         if !attached.isEmpty {
             kept.append(Row(id: "volumes", name: Self.count(attached.count, "attached volume"),
@@ -125,7 +134,7 @@ struct DockerLanes: Equatable {
         self.check = check
         self.kept = kept
         totalBytes = inventory.totalBytes
-        safeBytes = inventory.cleanableBytes
+        safeBytes = inventory.unusedImageBytes + staleBytes
         checkBytes = unattached.reduce(0) { $0 + $1.sizeBytes }
         inUseBytes = totalBytes - min(totalBytes, safeBytes + checkBytes)
     }
@@ -160,14 +169,15 @@ struct DockerLanes: Equatable {
 }
 
 extension AppModel {
-    /// Cleans the Docker page's selection in the Free Space sheet, the same steps Clean Up runs: the build-cache prune
-    /// that keeps what builds use, `docker image rm` of the chosen unused images by every name, then `docker volume rm`
+    /// Cleans the Docker page's selection in the Free Space sheet: the build-cache prune of cache no build used in 7 days
+    /// (Clean Up prunes all unused cache), `docker image rm` of the chosen unused images by every name, then `docker volume rm`
     /// of the volumes the user ticked and confirmed (only ones no container is attached to).
     func cleanUpDocker(imageIDs: Set<String>, buildCache: Bool, volumeNames: Set<String> = []) {
         guard let inventory = docker.inventory, relief.phase != .running else { return }
         var steps: [ReliefStep] = []
-        if buildCache, inventory.buildCache.reclaimableBytes > 0 {
-            steps.append(cleaningStep(.dockerBuildCache(everything: false, estimatedBytes: inventory.buildCache.reclaimableBytes),
+        let stale = inventory.buildCache.reclaimable(unusedFor: DockerLanes.staleCacheAge).reduce(0) { $0 + $1.bytes }
+        if buildCache, stale > 0 {
+            steps.append(cleaningStep(.dockerBuildCache(everything: false, unusedForDays: DockerLanes.staleCacheDays, estimatedBytes: stale),
                                       id: "docker-build-cache"))
         }
         if let plan = DevDataCleaningPlan.dockerImages(inventory.images.filter { imageIDs.contains($0.imageID) }) {

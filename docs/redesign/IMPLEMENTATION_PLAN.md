@@ -92,7 +92,7 @@ baseline in `457be5a`).
 
 ## Status log
 
-All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 196 tests green. The bundled app launches on a
+All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 197 tests green. The bundled app launches on a
 fixture workspace and stays up; **no screen has been checked visually yet**.
 
 | Commit | What | Real vs. stubbed |
@@ -123,6 +123,10 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 - Recovered totals skip `cleanup:` summary receipts (each step keeps its own receipt), so nothing counts twice.
 - Apple's own apps outside the App Store are never offered (Apps page and My Mac planner).
 - Docker build cache uses the gentler prune; the v1 "clean everything" (`builder prune -a`) is gone from the page.
+- **Docker page: build cache by age (owner's call).** `docker system df -v` does give each entry's `LastUsedAt`
+  (or `CreatedAt` if never used). Safe to remove holds only unused cache no build used in 7+ days, cleaned with
+  `docker builder prune -f --filter until=168h`; newer unused cache sits in Keeps running as "Recent build cache".
+  Clean Up and Autopilot keep pruning all unused cache, as before.
 - Project Clean, Dev Data Clean and Docker Clean all run through the Clean Up sheet (receipt + skipped reasons).
 - Smart Care's "safe to clean" insight opens My Mac rather than starting a clean without confirmation.
 - **Docker volumes are removable (owner's call).** Only unattached volumes, never ticked for you, never in Clean Up
@@ -136,5 +140,4 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 
 ### Not built — the mockups imply a behavior change (needs your call)
 
-1. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
-2. 24 h Undo window (relying on Put Back).
+1. 24 h Undo window (relying on Put Back).

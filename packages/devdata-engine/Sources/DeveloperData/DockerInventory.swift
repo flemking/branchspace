@@ -62,10 +62,27 @@ public struct DockerInventory: Equatable, Sendable {
     }
 
     public struct BuildCache: Equatable, Sendable {
+        /// A reclaimable entry: when a build last used it (or made it, if never used; nil if Docker gave no date).
+        public struct Entry: Equatable, Sendable {
+            public let lastUsed: Date?
+            public let bytes: UInt64
+            public init(lastUsed: Date?, bytes: UInt64) {
+                self.lastUsed = lastUsed
+                self.bytes = bytes
+            }
+        }
+
         public let entries: Int
         public let totalBytes: UInt64
         /// Not used by any build right now: what `docker builder prune -a` removes.
         public let reclaimableBytes: UInt64
+        /// The reclaimable entries with their dates, for `docker builder prune --filter until=…`.
+        public var reclaimable: [Entry] = []
+
+        /// Reclaimable entries no build has used for `interval`. Undated ones count as recent.
+        public func reclaimable(unusedFor interval: TimeInterval, now: Date = Date()) -> [Entry] {
+            reclaimable.filter { $0.lastUsed.map { now.timeIntervalSince($0) >= interval } ?? false }
+        }
     }
 
     public let images: [Image]
@@ -133,12 +150,22 @@ public struct DockerInventory: Equatable, Sendable {
         let volumes = list("Volumes").map { object in
             Volume(name: text(object, "Name"), links: number(object, "Links"), sizeBytes: DockerSize.bytes(text(object, "Size")))
         }
+        // "2026-10-21 14:52:47.742801009 +0000 UTC": the fraction dropped, the zone name ignored.
+        func cacheDate(_ value: String) -> Date? {
+            let parts = value.split(separator: " ").prefix(3).map(String.init)
+            guard parts.count == 3 else { return nil }
+            return dateParser.date(from: [parts[0], String(parts[1].split(separator: ".")[0]), parts[2]].joined(separator: " "))
+        }
         let cacheObjects = list("BuildCache")
+        let reclaimable = cacheObjects.filter { text($0, "InUse") != "true" && text($0, "Shared") != "true" }.map { object in
+            BuildCache.Entry(lastUsed: cacheDate(text(object, "LastUsedAt")) ?? cacheDate(text(object, "CreatedAt")),
+                             bytes: DockerSize.bytes(text(object, "Size")))
+        }
         let cache = BuildCache(
             entries: cacheObjects.count,
             totalBytes: cacheObjects.reduce(0) { $0 + DockerSize.bytes(text($1, "Size")) },
-            reclaimableBytes: cacheObjects.filter { text($0, "InUse") != "true" && text($0, "Shared") != "true" }
-                .reduce(0) { $0 + DockerSize.bytes(text($1, "Size")) }
+            reclaimableBytes: reclaimable.reduce(0) { $0 + $1.bytes },
+            reclaimable: reclaimable
         )
         return DockerInventory(images: images, containers: containers, volumes: volumes, buildCache: cache, sharedBytes: shared)
     }
