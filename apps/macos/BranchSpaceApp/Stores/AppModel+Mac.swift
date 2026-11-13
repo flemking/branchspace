@@ -78,13 +78,8 @@ extension AppModel {
         case .openTrash:
             openTrash()
         case .apps(let filter):
-            if case .app(let id) = filter {
-                mac.appsFilter = .all
-                mac.appSelection = [id]
-            } else {
-                mac.appsFilter = filter
-                mac.appSelection = []
-            }
+            // The Apps page opens that part (or focuses that app) without ticking anything.
+            mac.appsFilter = filter
             selection = .apps
         case .reveal(let url):
             NSWorkspace.shared.activateFileViewerSelecting([url])

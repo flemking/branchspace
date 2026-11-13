@@ -10,17 +10,8 @@ enum AppsFilter: Hashable {
     case unused
     case leftovers
     case installers
-    /// One app, selected.
+    /// One app, focused.
     case app(String)
-
-    var title: String {
-        switch self {
-        case .all, .app: "All Apps"
-        case .unused: "Not Used Lately"
-        case .leftovers: "Leftovers"
-        case .installers: "Installers"
-        }
-    }
 }
 
 /// The whole-Mac picture behind My Mac and Apps: one walk of the disk (where the space goes, and rebuildable project
@@ -37,7 +28,7 @@ final class MacOverviewController {
     private(set) var lastScannedAt: Date?
     /// Apps running now, by bundle path, so they're never suggested.
     private(set) var runningApps: Set<String> = []
-    /// The Apps section's filter and selection.
+    /// Where a link opens the Apps page (it resets to `.all` once opened) and what's ticked there.
     var appsFilter: AppsFilter = .all
     var appSelection = Set<String>()
     /// What My Mac's Clean Up runs; nil until you change it, so the default follows the plan as it fills in.
@@ -151,19 +142,6 @@ final class MacOverviewController {
     }
 
     // MARK: - Apps
-
-    func apps(for filter: AppsFilter, now: Date = Date()) -> [InstalledApp] {
-        guard let apps = inventory?.apps else { return [] }
-        switch filter {
-        case .all, .app: return apps
-        case .unused:
-            return apps.filter { app in
-                guard app.totalBytes >= MacCleanupPlanner.appMinimumBytes, !runningApps.contains(app.url.path) else { return false }
-                return (app.idleDays(now: now) ?? .max) >= MacCleanupPlanner.idleDays
-            }
-        case .leftovers, .installers: return []
-        }
-    }
 
     func isRunning(_ app: InstalledApp) -> Bool { runningApps.contains(app.url.standardizedFileURL.path) }
 
