@@ -165,6 +165,10 @@ Kept on purpose (safer, or real data):
 - Apps hides the Leftovers and Installers cards when they're empty (always the case without Full Disk Access).
 - The menu bar and the Clean Up / done sheets were compared by copy only (opening them needs a clean); copy matches.
 
+Built from the boards (owner's call, 2026-11-14):
+
+- **Projects: "Selected projects" under the chart**, one row per selected project with × to drop it, as on the board. The old checklist stays, folded, as "All N projects on the map": the bubbles can't be reached by keyboard or VoiceOver, so it is the way to select without a mouse.
+
 Open — the boards differ and need an owner's call:
 
 - **Docker engine name** ("OrbStack · …" in the title): needs engine detection; not built.
@@ -172,4 +176,3 @@ Open — the boards differ and need an owner's call:
 - **Docker build-cache axis**: the board reads "2 weeks ago … Today"; the app labels dates.
 - **Apps segments**: the board also has Leftovers, Installers and "N other apps" segments; the app keeps
   "Never seen in use" and shows Leftovers and Installers as their own cards.
-- **Projects under the chart**: the board shows the selected projects; the app shows a "Largest projects" checklist.

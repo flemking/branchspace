@@ -69,6 +69,7 @@ private struct ProjectsMap: View {
     @Environment(AppModel.self) private var model
     @Binding var picked: Set<String>?
     @State private var hovered: String?
+    @State private var showsChecklist = false
 
     var body: some View {
         let snapshot = model.presenter.snapshot
@@ -113,6 +114,7 @@ private struct ProjectsMap: View {
                     .bsCard(radius: BSRadiusV2.hero)
                 } else {
                     plotCard(shown: shown, total: snapshot.totals.projectCount, selectedIDs: selectedIDs)
+                    if !selectedRows.isEmpty { selectedList(selectedRows, snapshot: snapshot) }
                     largestList(shown: shown, selectedIDs: selectedIDs, snapshot: snapshot)
                 }
                 FoldersCard()
@@ -201,7 +203,7 @@ private struct ProjectsMap: View {
                 hovered: $hovered
             )
             .accessibilityLabel("Projects by size and last change")
-            .accessibilityHint("Use the list below to select projects")
+            .accessibilityHint("Use the list of all projects below to select by keyboard")
 
             HStack(spacing: 14) {
                 LegendDot(color: ProjectState.active.badge.tint, text: "Active · under 7 days")
@@ -216,9 +218,50 @@ private struct ProjectsMap: View {
         .bsCard(radius: BSRadiusV2.hero)
     }
 
+    /// What the bar will clean, as on the v2 board: one row per selected project, × drops it.
+    private func selectedList(_ rows: [WorktreeRow], snapshot: WorkspaceSnapshot) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index > 0 { Divider().opacity(0.6) }
+                HStack(spacing: 12) {
+                    Circle().fill(row.state.badge.tint).frame(width: 10, height: 10)
+                        .help(row.state.displayName)
+                        .accessibilityLabel(row.state.displayName)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 0) {
+                            Text(row.repositoryName).font(BSType.bodyMedium)
+                            Text(" · \(row.branchName)").foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1).truncationMode(.middle)
+                        HStack(spacing: 0) {
+                            Text(ProjectsMapPresentation.whatGoes(snapshot.projectsByID[row.id])).font(.system(.caption, design: .monospaced))
+                            Text(" · \(branchSpaceActivity(row.lastActivity))")
+                        }
+                        .font(BSType.meta).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: BSSpacing.s)
+                    Text(branchSpaceFormatBytes(row.reclaimableBytes)).font(BSType.bodyMedium).monospacedDigit()
+                    Button { toggle(row.id, in: Set(rows.map(\.id))) } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).frame(width: 24, height: 24)
+                            .background(Circle().fill(Color.primary.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(row.repositoryName) from selection")
+                    .help("Remove from selection")
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 48)
+                .help(row.compactPath)
+            }
+        }
+        .bsCard(radius: BSRadiusV2.hero, padding: 0)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Selected projects")
+    }
+
+    /// Every project on the map with a checkbox, folded away: the keyboard and VoiceOver path to the selection.
     private func largestList(shown: [WorktreeRow], selectedIDs: Set<String>, snapshot: WorkspaceSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Largest projects").font(BSType.title)
+        DisclosureGroup(isExpanded: $showsChecklist) {
             BSList {
                 ForEach(shown) { row in
                     ProjectRow(
@@ -230,6 +273,9 @@ private struct ProjectsMap: View {
                 }
             }
             .bsAnimation(BSMotion.stream, value: shown.map(\.id))
+            .padding(.top, 8)
+        } label: {
+            Text("All \(ProjectsMapPresentation.projectCount(shown.count)) on the map").font(BSType.bodyMedium)
         }
     }
 }
