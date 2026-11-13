@@ -135,6 +135,7 @@ private struct DiskTile: View {
 
 /// Stacked bars for the last eight weeks: what you cleaned, and what Autopilot pruned.
 private struct WeeksCard: View {
+    private static let halfWeek: TimeInterval = 302_400
     @Environment(AppModel.self) private var model
     @State private var selected: Date?
 
@@ -170,8 +171,13 @@ private struct WeeksCard: View {
                 .chartLegend(position: .bottom, alignment: .leading)
                 .chartXSelection(value: $selected)
                 .chartXAxis {
-                    AxisMarks(values: weeks.map(\.start)) { _ in
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).day(), centered: true).font(BSType.caption)
+                    // Marks sit mid-week, labelled with the week's start; `centered: true` dropped the last week's label.
+                    AxisMarks(values: weeks.map { $0.start.addingTimeInterval(Self.halfWeek) }) { value in
+                        AxisValueLabel(anchor: .top, collisionResolution: .disabled) {
+                            if let date = value.as(Date.self) {
+                                Text(date.addingTimeInterval(-Self.halfWeek), format: .dateTime.month(.abbreviated).day()).font(BSType.caption)
+                            }
+                        }
                     }
                 }
                 .chartYAxis {

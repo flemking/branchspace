@@ -62,14 +62,17 @@ final class TrendsStore {
     /// Records, per app, the day it was last used (from Spotlight). Distinct days over time = "days opened".
     func record(appsLastUsed: [String: Date], now: Date = Date()) {
         let values = appsLastUsed.mapValues { Int64(calendar.startOfDay(for: $0).timeIntervalSince1970) }
-        record(series: Series.appUsed, values: values, now: now) { [weak self] _ in
+        record(series: Series.appUsed, values: values, now: now, minInterval: 3600) { [weak self] _ in
             guard let self else { return }
             for (path, used) in appsLastUsed { self.appUseDays[path, default: []].insert(self.calendar.startOfDay(for: used)) }
         }
     }
 
-    private func record(series: String, values: [String: Int64], now: Date, apply: @escaping (TrendPoint) -> Void) {
-        if let last = lastWrite[series], now.timeIntervalSince(last) < 3600 { return }
+    /// Free space and the build cache record every reading (the day's latest wins, so a cleanup shows at once); app
+    /// launches, one row per app, at most hourly.
+    private func record(series: String, values: [String: Int64], now: Date, minInterval: TimeInterval = 0,
+                        apply: @escaping (TrendPoint) -> Void) {
+        if let last = lastWrite[series], now.timeIntervalSince(last) < minInterval { return }
         lastWrite[series] = now
         let day = calendar.startOfDay(for: now)
         let records = values.map { DailySampleRecord(series: series, key: $0.key, day: day, value: $0.value) }

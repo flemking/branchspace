@@ -333,12 +333,14 @@ struct BubblePlot: View {
             }
             ForEach(points) { point in
                 PointMark(x: .value("Days since last change", point.x), y: .value("Size", point.y))
-                    .symbolSize(60 + 1600 * point.y / maxY)
                     .foregroundStyle(point.color.opacity(point.isSelected ? 0.9 : 0.45))
                     .symbol {
+                        // A custom symbol ignores .symbolSize, so the circle needs its own frame (area 60…1660 pt²).
+                        let diameter = (60 + 1600 * point.y / maxY).squareRoot()
                         Circle()
                             .fill(point.color.opacity(point.isSelected ? 0.9 : 0.4))
                             .overlay { Circle().strokeBorder(.white, lineWidth: point.isSelected ? 2 : 0) }
+                            .frame(width: diameter, height: diameter)
                     }
                     .accessibilityLabel(point.label)
                     .annotation(position: .top, spacing: 8, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {

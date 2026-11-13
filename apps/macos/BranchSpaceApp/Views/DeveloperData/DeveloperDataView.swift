@@ -155,8 +155,9 @@ private struct DevDataStats: View {
                      footnote: "Keeps what's in use", color: BSColor.accent)
             // Hidden until there's a scan from a few days ago to compare with.
             if let growth = DevDataSelection.weeklyGrowth(data.growth) {
-                StatTile(label: "Grew this week",
+                StatTile(label: growth < 0 ? "Shrank this week" : "Grew this week",
                          value: (growth < 0 ? "−" : "+") + branchSpaceFormatBytes(growth.magnitude),
+                         footnote: "Against a week ago",
                          color: growth > 0 ? BSKindColor.warning : .secondary)
             }
         }

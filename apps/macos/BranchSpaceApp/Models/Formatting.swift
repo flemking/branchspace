@@ -2,7 +2,8 @@ import Foundation
 
 /// "1,2 GB" — the byte count as Finder shows it.
 func branchSpaceFormatBytes(_ bytes: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    // The formatter spells zero "Zero KB"; axes and totals read better as a number.
+    bytes == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
 }
 
 /// "3 days ago", or "No activity" for a project with no recorded source activity.

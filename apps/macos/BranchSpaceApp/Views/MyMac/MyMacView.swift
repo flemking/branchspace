@@ -439,6 +439,11 @@ private struct PlanCards: View {
             ProportionBar(parts: items.map {
                 ChartPart(id: $0.id, label: $0.title, value: Double($0.bytes), color: MacColor.color(for: $0))
             })
+            // Safe rows that only show (the Trash, a folder to reveal) aren't in Clean Up: say what the button runs.
+            if tier == .safe, plan.selectedBytes(selection) != plan.bytes(in: tier) {
+                Text("\(branchSpaceFormatBytes(plan.selectedBytes(selection))) selected for Clean Up")
+                    .font(BSType.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
             Spacer(minLength: 0)
             footer(tier, count: items.count)
         }
