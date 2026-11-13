@@ -167,12 +167,12 @@ Kept on purpose (safer, or real data):
 
 Built from the boards (owner's call, 2026-11-14):
 
+- **Docker build-cache axis** reads "2 weeks ago … Today": the card draws the last 14 days of history; until history covers them the left end says how far back it goes ("Yesterday", "5 days ago").
 - **Docker engine name** in the title ("OrbStack · 20 images · …"), from a read-only `docker info --format '{{.OperatingSystem}}|{{.Name}}'`: OrbStack, Docker Desktop, Colima or Rancher Desktop; hidden for anything else.
 - **Projects: "Selected projects" under the chart**, one row per selected project with × to drop it, as on the board. The old checklist stays, folded, as "All N projects on the map": the bubbles can't be reached by keyboard or VoiceOver, so it is the way to select without a mouse.
 
 Open — the boards differ and need an owner's call:
 
 - **Docker "Every item" list view**: the board links to a full list; the app has none.
-- **Docker build-cache axis**: the board reads "2 weeks ago … Today"; the app labels dates.
 - **Apps segments**: the board also has Leftovers, Installers and "N other apps" segments; the app keeps
   "Never seen in use" and shows Leftovers and Installers as their own cards.

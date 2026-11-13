@@ -92,4 +92,17 @@ struct DockerLanesTests {
         #expect(DockerLanes.changeText(-8e8).hasPrefix("−"))
         #expect(DockerLanes.changeText(0) == "No change today")
     }
+
+    @Test("the cache chart spans the last 14 days, labelled from how far back history goes")
+    func cacheAxis() {
+        let calendar = Calendar(identifier: .gregorian)
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func daysAgo(_ n: Int) -> Date { calendar.date(byAdding: .day, value: -n, to: calendar.startOfDay(for: now))! }
+        let points = [20, 13, 5, 0].map { TrendPoint(date: daysAgo($0), value: 1) }
+        #expect(DockerLanes.lastTwoWeeks(points, now: now, calendar: calendar).map(\.date) == [daysAgo(13), daysAgo(5), daysAgo(0)])
+        #expect(DockerLanes.axisStart(daysAgo(13), now: now, calendar: calendar) == "2 weeks ago")
+        #expect(DockerLanes.axisStart(daysAgo(5), now: now, calendar: calendar) == "5 days ago")
+        #expect(DockerLanes.axisStart(daysAgo(1), now: now, calendar: calendar) == "Yesterday")
+        #expect(DockerLanes.axisStart(daysAgo(0), now: now, calendar: calendar) == "Today")
+    }
 }

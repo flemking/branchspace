@@ -154,6 +154,23 @@ struct DockerLanes: Equatable {
         return last.value - before.value
     }
 
+    /// The build-cache history the card draws: the last 14 days, today included.
+    static func lastTwoWeeks(_ points: [TrendPoint], now: Date = Date(), calendar: Calendar = .current) -> [TrendPoint] {
+        guard let start = calendar.date(byAdding: .day, value: -13, to: calendar.startOfDay(for: now)) else { return points }
+        return points.filter { $0.date >= start }
+    }
+
+    /// The left end of the card's axis: "2 weeks ago" once history spans the two weeks, else how far back it goes.
+    static func axisStart(_ first: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ..<1: return "Today"
+        case 1: return "Yesterday"
+        case 13...: return "2 weeks ago"
+        default: return "\(days) days ago"
+        }
+    }
+
     /// "+3.1 GB today", "−800 MB today", "No change today".
     static func changeText(_ change: Double) -> String {
         let bytes = UInt64(abs(change))

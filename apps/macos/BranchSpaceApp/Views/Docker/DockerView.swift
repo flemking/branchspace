@@ -180,7 +180,7 @@ private struct DockerCacheCard: View {
     @State private var hoverLabel: String?
 
     var body: some View {
-        let recent = Array(points.suffix(14))
+        let recent = DockerLanes.lastTwoWeeks(points)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Build cache").font(BSType.title)
@@ -191,8 +191,12 @@ private struct DockerCacheCard: View {
                     .monospacedDigit()
             }
             if !recent.isEmpty {
-                TrendChart(points: recent, color: BSKindColor.docker, height: 110, hoverLabel: $hoverLabel)
-            }
+                TrendChart(points: recent, color: BSKindColor.docker, height: 110, showsDates: false, hoverLabel: $hoverLabel)
+                HStack {
+                    Text(DockerLanes.axisStart(recent[0].date))
+                    Spacer()
+                    Text("Today")
+                }
             if let change = DockerLanes.todayChange(points) {
                 let headline = Text(DockerLanes.changeText(change))
                     .foregroundStyle(change >= 1_000_000 ? BSKindColor.warning : .secondary)

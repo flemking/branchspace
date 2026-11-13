@@ -126,6 +126,8 @@ struct TrendChart: View {
     var color: Color = BSKindColor.free
     var height: CGFloat = 190
     var format: (Double) -> String = { branchSpaceFormatBytes(UInt64(max($0, 0))) }
+    /// Off when the caller labels the span itself ("2 weeks ago … Today").
+    var showsDates = true
     @Binding var hoverLabel: String?
     @State private var hovered: Date?
 
@@ -173,6 +175,7 @@ struct TrendChart: View {
                 AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(BSType.caption)
             }
         }
+        .chartXAxis(showsDates ? .automatic : .hidden)
         .frame(height: height)
         .onChange(of: hovered) { _, day in
             guard let day else { hoverLabel = nil; return }
