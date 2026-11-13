@@ -365,13 +365,12 @@ enum AppsSegment: String, CaseIterable, Identifiable {
         }
     }
 
-    /// "Not used 30+ days" matches the 30-day idle used for projects. My Mac's "Apps you may not need" still starts
-    /// at `MacCleanupPlanner.idleDays` (60), so its link lands here on a wider list.
+    /// "Not used 30+ days" starts where My Mac's "Apps you may not need" does (`MacCleanupPlanner.idleDays`).
     static func of(_ app: InstalledApp, now: Date) -> AppsSegment {
         guard let days = app.idleDays(now: now) else { return .unknown }
         switch days {
         case ..<7: return .week
-        case ..<30: return .month
+        case ..<MacCleanupPlanner.idleDays: return .month
         default: return .idle
         }
     }

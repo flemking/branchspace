@@ -160,8 +160,8 @@ Kept on purpose (safer, or real data):
   read" is an app addition.
 - Developer Data matches; the inspector and swap-memory card are additions.
 - **Apps opens on "Not used 30+ days" (owner's call)**, with an "All N apps" link back to the full list. That segment
-  replaces "1–2 months ago" and "Not used in 2+ months". My Mac's "Apps you may not need" still counts 60+ days, so
-  its link lands on a wider list.
+  replaces "1–2 months ago" and "Not used in 2+ months". My Mac's app suggestions use the same 30 days
+  (`MacCleanupPlanner.idleDays`, was 60); they are still never ticked for you.
 - Apps hides the Leftovers and Installers cards when they're empty (always the case without Full Disk Access).
 - The menu bar and the Clean Up / done sheets were compared by copy only (opening them needs a clean); copy matches.
 

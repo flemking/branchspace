@@ -120,7 +120,8 @@ enum MacCleanupPlanner {
     static let minimumBytes: UInt64 = 100_000_000
     /// Apps are suggested from this size, when unused for `idleDays`.
     static let appMinimumBytes: UInt64 = 300_000_000
-    static let idleDays = 60
+    /// Same 30 days as the Apps page's "Not used 30+ days" and the projects' idle rule.
+    static let idleDays = 30
     /// Big hidden folders nothing else explains are pointed out from this size.
     static let folderMinimumBytes: UInt64 = 2_000_000_000
 

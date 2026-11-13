@@ -45,12 +45,13 @@ struct MacPlanTests {
         let inventory = AppInventory(apps: [
             app("Old", gigabytes: 2, daysAgo: 200),
             app("Fresh", gigabytes: 2, daysAgo: 3),
+            app("Month", gigabytes: 2, daysAgo: 45),
             app("Tiny", gigabytes: 0.05, daysAgo: 300),
             app("Open", gigabytes: 2, daysAgo: 300),
             app("Unknown", gigabytes: 1, daysAgo: nil)
         ], leftovers: [], installers: [], scannedAt: now)
         let plan = MacCleanupPlanner.plan(MacPlanInputs(inventory: inventory, runningApps: ["/Applications/Open.app"], home: home, now: now))
-        #expect(Set(plan.items(in: .apps).map(\.title)) == ["Old", "Unknown"])
+        #expect(Set(plan.items(in: .apps).map(\.title)) == ["Old", "Month", "Unknown"])
     }
 
     @Test("the Trash and big unexplained folders are pointed out, net of what other rows count")
