@@ -252,6 +252,52 @@ public final class SQLiteStore: @unchecked Sendable {
         return values
     }
 
+    // MARK: - Daily samples
+
+    /// Records one value per series, key and day (the latest write of a day wins), and forgets days older than
+    /// `keepingDays`. One table serves every daily history: free space, Docker build cache, app launches.
+    public func saveDailySamples(_ samples: [DailySampleRecord], keepingDays: Int = 90) throws {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.saveDailySamples")
+        guard let newest = samples.map(\.day).max() else { return }
+        try inTransaction {
+            var statement: OpaquePointer?
+            try prepare("INSERT OR REPLACE INTO daily_samples (series, key, day, value) VALUES (?, ?, ?, ?)", statement: &statement)
+            defer { sqlite3_finalize(statement) }
+            for sample in samples {
+                sqlite3_reset(statement)
+                bind(text: sample.series, at: 1, statement: statement)
+                bind(text: sample.key, at: 2, statement: statement)
+                sqlite3_bind_double(statement, 3, sample.day.timeIntervalSince1970)
+                sqlite3_bind_int64(statement, 4, sample.value)
+                guard sqlite3_step(statement) == SQLITE_DONE else { throw statementError() }
+            }
+            var prune: OpaquePointer?
+            try prepare("DELETE FROM daily_samples WHERE day < ?", statement: &prune)
+            defer { sqlite3_finalize(prune) }
+            sqlite3_bind_double(prune, 1, newest.timeIntervalSince1970 - Double(keepingDays) * 86_400)
+            guard sqlite3_step(prune) == SQLITE_DONE else { throw statementError() }
+        }
+    }
+
+    /// Samples of one series since `date`, oldest first.
+    public func dailySamples(series: String, since date: Date) throws -> [DailySampleRecord] {
+        ThreadDiagnostics.assertOffMain("SQLiteStore.dailySamples")
+        var statement: OpaquePointer?
+        try prepare("SELECT key, day, value FROM daily_samples WHERE series = ? AND day >= ? ORDER BY day", statement: &statement)
+        defer { sqlite3_finalize(statement) }
+        bind(text: series, at: 1, statement: statement)
+        sqlite3_bind_double(statement, 2, date.timeIntervalSince1970)
+        var values: [DailySampleRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            values.append(DailySampleRecord(
+                series: series,
+                key: string(column: 0, statement: statement),
+                day: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)),
+                value: sqlite3_column_int64(statement, 2)))
+        }
+        return values
+    }
+
     public func save(scan: ScanSnapshot) throws {
         ThreadDiagnostics.assertOffMain("SQLiteStore.save")
         let sql = """
@@ -515,6 +561,7 @@ public final class SQLiteStore: @unchecked Sendable {
             if version < 3 { try migrateToV3() }
             if version < 4 { try migrateToV4() }
             if version < 5 { try migrateToV5() }
+            if version < 6 { try migrateToV6() }
         }
     }
 
@@ -619,6 +666,20 @@ public final class SQLiteStore: @unchecked Sendable {
         );
         """)
         try setSchemaVersion(5)
+    }
+
+    /// V6: one value per series, key and day, for the redesign's histories (free space, Docker cache, app launches).
+    private func migrateToV6() throws {
+        try execute("""
+        CREATE TABLE IF NOT EXISTS daily_samples (
+            series TEXT NOT NULL,
+            key TEXT NOT NULL,
+            day REAL NOT NULL,
+            value INTEGER NOT NULL,
+            PRIMARY KEY (series, key, day)
+        );
+        """)
+        try setSchemaVersion(6)
     }
 
     private func migrateToV3() throws {

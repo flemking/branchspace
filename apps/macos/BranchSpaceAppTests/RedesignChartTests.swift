@@ -30,3 +30,25 @@ struct RedesignChartTests {
         #expect(TreemapLayout.rects(for: [0, 0], in: CGRect(x: 0, y: 0, width: 10, height: 10)) == [.zero, .zero])
     }
 }
+
+@Suite("Free-space forecast")
+struct ForecastTests {
+    private func points(_ values: [Double]) -> [TrendPoint] {
+        values.enumerated().map { TrendPoint(date: Date(timeIntervalSince1970: Double($0.offset) * 86_400), value: $0.element) }
+    }
+
+    @Test("losing 2 GB a day with 20 GB left is full in 10 days, and the line ends at zero")
+    func filling() {
+        let gb = 1_000_000_000.0
+        let history = points([30, 28, 26, 24, 22, 20].map { $0 * gb })
+        #expect(Forecast.daysUntilFull(history) == 10)
+        #expect(Forecast.line(history).last?.value == 0)
+    }
+
+    @Test("free space that holds or grows has no forecast; fewer than 3 days has none either")
+    func notFilling() {
+        #expect(Forecast.daysUntilFull(points([20, 21, 22, 22])) == nil)
+        #expect(Forecast.daysUntilFull(points([20, 10])) == nil)
+        #expect(Forecast.line(points([20, 21, 22])).isEmpty)
+    }
+}

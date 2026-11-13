@@ -74,14 +74,14 @@ struct BranchSpacePersistenceTests {
 
     // MARK: - v3 open sequence
 
-    @Test("fresh database opens at schema version 5 with WAL, 0600 permissions, and every table/column")
+    @Test("fresh database opens at schema version 6 with WAL, 0600 permissions, and every table/column")
     func freshDatabaseOpensAtV3() throws {
         let url = temporaryDatabaseURL()
         defer { try? FileManager.default.removeItem(at: url) }
 
         let store = try SQLiteStore(url: url)
 
-        #expect(try rawSchemaVersion(url) == 5)
+        #expect(try rawSchemaVersion(url) == 6)
 
         let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
         #expect(permissions?.uint16Value == 0o600)
@@ -127,6 +127,24 @@ struct BranchSpacePersistenceTests {
         #expect(try store.devDataSizes(since: now.addingTimeInterval(-86_400)).map(\.targetID) == ["npm"])
     }
 
+    @Test("daily samples keep one value per series, key and day, and forget days older than 90")
+    func dailySamples() throws {
+        let url = temporaryDatabaseURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = try SQLiteStore(url: url)
+        let today = Date(timeIntervalSince1970: 200 * 86_400)
+        let day = { (offset: Int) in today.addingTimeInterval(Double(offset) * 86_400) }
+
+        try store.saveDailySamples([DailySampleRecord(series: "free", day: day(-120), value: 1)])
+        try store.saveDailySamples([DailySampleRecord(series: "free", day: day(-1), value: 50),
+                                    DailySampleRecord(series: "app-used", key: "/Applications/A.app", day: day(-1), value: 7)])
+        try store.saveDailySamples([DailySampleRecord(series: "free", day: today, value: 40),
+                                    DailySampleRecord(series: "free", day: today, value: 42)])
+
+        #expect(try store.dailySamples(series: "free", since: .distantPast).map(\.value) == [50, 42], "120-day-old gone, last write of a day wins")
+        #expect(try store.dailySamples(series: "app-used", since: .distantPast).map(\.key) == ["/Applications/A.app"])
+    }
+
     @Test("a hand-built v2 database upgrades in place to v3 with its receipt preserved")
     func v2DatabaseUpgradesToV3() throws {
         let url = temporaryDatabaseURL()
@@ -135,7 +153,7 @@ struct BranchSpacePersistenceTests {
         try buildHandRolledV2Database(at: url, receiptID: "legacy-receipt")
 
         let store = try SQLiteStore(url: url)
-        #expect(try rawSchemaVersion(url) == 5)
+        #expect(try rawSchemaVersion(url) == 6)
 
         let receipts = try store.receipts()
         #expect(receipts.count == 1)
@@ -236,7 +254,7 @@ struct BranchSpacePersistenceTests {
             group.wait()
 
             #expect(errorBox.errors.isEmpty)
-            #expect(try rawSchemaVersion(url) == 5)
+            #expect(try rawSchemaVersion(url) == 6)
         }
     }
 

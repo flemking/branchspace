@@ -93,6 +93,8 @@ final class AppModel {
     let diskWatcher = DiskWatcher()
     /// The "Free space now" sheet.
     let relief = ReliefController()
+    /// Daily histories for the charts: free space, Docker build cache, app launches (90 days, local).
+    let trends: TrendsStore
     /// What the last automatic prune did, for the menu bar and Settings.
     private(set) var lastAutoPrune: (outcome: AutoPruner.Outcome, at: Date)?
     /// Notifications need a real app bundle; a bare `swift run` binary has none.
@@ -118,6 +120,7 @@ final class AppModel {
         scanner = ScanController()
         #endif
         history = HistoryStore()
+        trends = TrendsStore(history: history)
         cleanup = CleanupController(history: history)
         settings = AppSettings()
         license = LicenseStore()
@@ -130,6 +133,7 @@ final class AppModel {
         scanner.canStartScan = { [weak self] in !(self?.cleanup.isExecuting ?? false) }
         cleanup.onEvent = { [weak self] event in self?.handle(event) }
         configureProactiveMode()
+        configureTrends()
         Task { @MainActor [weak self] in
             guard let self else { return }
             let wasPro = self.isPro
@@ -521,6 +525,7 @@ final class AppModel {
     func refreshDiskState() async {
         scanner.refreshVolumeStorage()
         diskWatcher.sample()
+        if let storage = volumeStorage { trends.record(freeBytes: storage.availableBytes) }
         let receipts = history.receipts.filter { $0.status != .reverted && $0.status != .emptied }
         let bytes = await Task.detached(priority: .utility) { TrashedData.bytesStillInTrash(receipts) }.value
         if bytes != trashedBytes { trashedBytes = bytes }
@@ -883,10 +888,21 @@ extension AppModel {
     }
 
     private func diskReading(_ reading: DiskWatcher.Reading) {
+        trends.record(freeBytes: reading.storage.availableBytes)
         if let alerts = diskAlerts { Task { await alerts.handle(reading) } }
         // The first time the disk gets low, look at what could be freed, so the answer is ready when it's wanted.
         if reading.level > reading.previousLevel, reading.level >= .low { warmReliefData() }
         if reading.level >= .critical { autoPruneIfDue() }
+    }
+
+    /// Loads the daily histories and records Docker's build cache and app launches whenever they're read.
+    private func configureTrends() {
+        docker.onLoaded = { [weak self] inventory in self?.trends.record(dockerCacheBytes: inventory.buildCache.totalBytes) }
+        mac.onAppsRead = { [weak self] inventory in
+            let used = Dictionary(inventory.apps.compactMap { app in app.lastUsed.map { (app.url.path, $0) } }, uniquingKeysWith: { first, _ in first })
+            self?.trends.record(appsLastUsed: used)
+        }
+        Task { await trends.reload() }
     }
 
     /// Measures Developer Data and Docker if they're stale, so "Free space now" has figures to show.

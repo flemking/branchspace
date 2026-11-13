@@ -47,6 +47,8 @@ final class MacOverviewController {
 
     /// Called when a walk of the disk finishes, so the badge and reminders can be updated.
     var onFinished: (() -> Void)?
+    /// Called after the apps are read (the app-usage history records their last-used days).
+    var onAppsRead: ((AppInventory) -> Void)?
     private var loopTask: Task<Void, Never>?
     private var scanTask: Task<Void, Never>?
     private var appsTask: Task<Void, Never>?
@@ -134,6 +136,7 @@ final class MacOverviewController {
             guard !Task.isCancelled else { return }
             owner.inventory = inventory
             owner.isReadingApps = false
+            owner.onAppsRead?(inventory)
         }
     }
 

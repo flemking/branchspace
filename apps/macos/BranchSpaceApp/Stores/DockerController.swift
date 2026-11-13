@@ -20,6 +20,8 @@ final class DockerController {
     }
 
     private(set) var inventory: DockerInventory?
+    /// Called after each successful read (the build-cache history records it).
+    @ObservationIgnored var onLoaded: ((DockerInventory) -> Void)?
     /// False once Docker was asked and didn't answer (not installed, or its engine isn't running).
     private(set) var isAvailable: Bool?
     private(set) var isLoading = false
@@ -47,6 +49,7 @@ final class DockerController {
             let inventory = await reader()
             owner.inventory = inventory
             owner.isAvailable = inventory != nil
+            if let inventory { owner.onLoaded?(inventory) }
             owner.lastLoadedAt = Date()
             owner.isLoading = false
             // Keep only selections that still exist and can be removed.

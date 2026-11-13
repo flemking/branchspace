@@ -132,3 +132,19 @@ public struct DevDataSizeRecord: Equatable, Sendable {
         self.bytes = bytes
     }
 }
+
+/// One value of a daily history. `day` is the start of the local day; `key` tells apart items in a series ("" when
+/// the series has one line).
+public struct DailySampleRecord: Equatable, Sendable {
+    public let series: String
+    public let key: String
+    public let day: Date
+    public let value: Int64
+
+    public init(series: String, key: String = "", day: Date, value: Int64) {
+        self.series = series
+        self.key = key
+        self.day = day
+        self.value = value
+    }
+}

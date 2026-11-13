@@ -59,6 +59,15 @@ final class HistoryStore {
         (try? await database.devDataSizes(since: date)) ?? []
     }
 
+    /// Daily histories (free space, Docker build cache, app launches), kept 90 days.
+    func saveDailySamples(_ samples: [DailySampleRecord]) async {
+        try? await database.saveDailySamples(samples)
+    }
+
+    func dailySamples(series: String, since date: Date) async -> [DailySampleRecord] {
+        (try? await database.dailySamples(series: series, since: date)) ?? []
+    }
+
     // MARK: - Receipt lifecycle
     //
     // Cleanup records a planned receipt before any file operation, appends each result as it happens,
@@ -161,6 +170,14 @@ private actor HistoryDatabase {
 
     func devDataSizes(since date: Date) throws -> [DevDataSizeRecord] {
         try requireStore().devDataSizes(since: date)
+    }
+
+    func saveDailySamples(_ samples: [DailySampleRecord]) throws {
+        try requireStore().saveDailySamples(samples)
+    }
+
+    func dailySamples(series: String, since date: Date) throws -> [DailySampleRecord] {
+        try requireStore().dailySamples(series: series, since: date)
     }
 
     func saveScanCache(_ result: ScanResult, savedAt: Date) throws {
