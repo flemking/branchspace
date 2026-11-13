@@ -142,3 +142,33 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 ### Not built — the mockups imply a behavior change
 
 None left: every one has an owner's call above.
+
+### Screen-by-screen check against the v2 boards (2026-11-14)
+
+Fixed: My Mac kind names ("Project builds", "Developer tools", "Music & photos", "Homebrew & libraries") and
+sentence-case buttons; green Smart Care switches; "Select all idle"; Docker subtitle running count; Apps subtitle
+copy and untruncated recency chips.
+
+Kept on purpose (safer, or real data):
+
+- My Mac's side card opens the review ("Review project builds") instead of the board's direct "Clean 18.7 GB from
+  idle projects". The Map/List switch, Full Disk Access banner and sticky Clean Up bar are app additions. A ring
+  slice with no data (Media without Full Disk Access) has no chip.
+- Smart Care shows the real low-space threshold and the system countdown format ("5 hrs, 47 min"); the Smart Scan
+  and Dock badge rules are extra.
+- Projects legend follows the 30-day idle call, not the board's 2 weeks / 2–6 weeks / 45+. "N paths couldn't be
+  read" is an app addition.
+- Developer Data matches; the inspector and swap-memory card are additions.
+- Apps hides the Leftovers and Installers cards when they're empty (always the case without Full Disk Access).
+- The menu bar and the Clean Up / done sheets were compared by copy only (opening them needs a clean); copy matches.
+
+Open — the boards differ and need an owner's call:
+
+- **Docker engine name** ("OrbStack · …" in the title): needs engine detection; not built.
+- **Docker "Every item" list view**: the board links to a full list; the app has none.
+- **Docker build-cache axis**: the board reads "2 weeks ago … Today"; the app labels dates.
+- **Apps default segment**: the board always has one selected (default "Not used 30+ days") plus an "All 67 as a
+  list" link; the app opens on "All apps". The segments differ too — board: Used this week / Used this month /
+  Not used 30+ days / Leftovers / Installers / N other apps; app: Used this week / Used this month / 1–2 months ago /
+  Not used in 2+ months / Never seen in use.
+- **Projects under the chart**: the board shows the selected projects; the app shows a "Largest projects" checklist.
