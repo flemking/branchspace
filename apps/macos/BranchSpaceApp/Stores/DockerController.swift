@@ -15,6 +15,8 @@ final class DockerController {
     private(set) var lastLoadedAt: Date?
     /// Safe-to-remove rows the user unticked (`DockerLanes.Row.id`). Everything else in that lane starts ticked.
     var deselected = Set<String>()
+    /// Volumes the user ticked in Check first. Starts empty: a volume is never ticked for you.
+    var tickedVolumes = Set<String>()
 
     private let reader: @Sendable () async -> DockerInventory?
 
@@ -43,8 +45,8 @@ final class DockerController {
     }
 }
 
-/// The Docker page from one inventory: what Docker uses split three ways, and a lane for each. Only "Safe to remove"
-/// can be cleaned; volumes are shown for review, containers and what they use are never touched.
+/// The Docker page from one inventory: what Docker uses split three ways, and a lane for each. "Safe to remove" starts
+/// ticked; unattached volumes can be ticked one by one; containers and what they use are never touched.
 struct DockerLanes: Equatable {
     struct Row: Identifiable, Equatable {
         /// `DockerLanes.buildCacheID`, an image ID, a volume name, or a kept group.
@@ -131,6 +133,9 @@ struct DockerLanes: Equatable {
     /// The ticked safe rows.
     func selected(excluding deselected: Set<String>) -> [Row] { safe.filter { !deselected.contains($0.id) } }
 
+    /// The ticked volume rows that still exist.
+    func selectedVolumes(_ ticked: Set<String>) -> [Row] { check.filter { ticked.contains($0.id) } }
+
     /// The build cache's change today against yesterday, in bytes; nil until both days have a sample.
     static func todayChange(_ points: [TrendPoint], now: Date = Date(), calendar: Calendar = .current) -> Double? {
         let today = calendar.startOfDay(for: now)
@@ -156,8 +161,9 @@ struct DockerLanes: Equatable {
 
 extension AppModel {
     /// Cleans the Docker page's selection in the Free Space sheet, the same steps Clean Up runs: the build-cache prune
-    /// that keeps what builds use, then `docker image rm` of the chosen unused images by every name.
-    func cleanUpDocker(imageIDs: Set<String>, buildCache: Bool) {
+    /// that keeps what builds use, `docker image rm` of the chosen unused images by every name, then `docker volume rm`
+    /// of the volumes the user ticked and confirmed (only ones no container is attached to).
+    func cleanUpDocker(imageIDs: Set<String>, buildCache: Bool, volumeNames: Set<String> = []) {
         guard let inventory = docker.inventory, relief.phase != .running else { return }
         var steps: [ReliefStep] = []
         if buildCache, inventory.buildCache.reclaimableBytes > 0 {
@@ -167,6 +173,9 @@ extension AppModel {
         if let plan = DevDataCleaningPlan.dockerImages(inventory.images.filter { imageIDs.contains($0.imageID) }) {
             steps.append(cleaningStep(plan, id: "docker-images"))
         }
+        if let plan = DevDataCleaningPlan.dockerVolumes(inventory.volumes.filter { volumeNames.contains($0.name) }) {
+            steps.append(cleaningStep(plan, id: "docker-volumes"))
+        }
         guard !steps.isEmpty, requirePro(.devData) else { return }
         relief.present()
         Task { @MainActor [weak self] in
@@ -174,6 +183,7 @@ extension AppModel {
             await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes, history: self.history)
             await self.history.reloadReceipts()
             self.docker.deselected = []
+            self.docker.tickedVolumes = []
             await self.refreshDiskState()
             self.updateDockBadge()
         }

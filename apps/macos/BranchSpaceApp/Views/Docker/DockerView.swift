@@ -2,9 +2,11 @@ import SwiftUI
 import DeveloperData
 
 /// Docker at a glance: what it uses split three ways, the build cache over time, and three lanes — Safe to remove
-/// (ticked for you), Check first (volumes, never ticked, never removed here) and Keeps running (never touched).
+/// (ticked for you), Check first (volumes, never ticked for you, removed only after a warning) and Keeps running
+/// (never touched).
 struct DockerView: View {
     @Environment(AppModel.self) private var model
+    @State private var confirmsVolumes = false
 
     var body: some View {
         let docker = model.docker
@@ -42,7 +44,9 @@ struct DockerView: View {
     private func content(_ lanes: DockerLanes) -> some View {
         let docker = model.docker
         let selected = lanes.selected(excluding: docker.deselected)
-        let bytes = selected.reduce(0) { $0 + $1.bytes }
+        let volumes = lanes.selectedVolumes(docker.tickedVolumes)
+        let count = selected.count + volumes.count
+        let bytes = (selected + volumes).reduce(0) { $0 + $1.bytes }
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top, spacing: 18) {
@@ -62,13 +66,34 @@ struct DockerView: View {
         }
         .bsPage()
         .bsActionBar(
-            count: selected.isEmpty ? "Nothing selected" : "\(selected.count) selected",
-            note: "Runs docker builder prune and docker image rm for exactly these.",
+            count: count == 0 ? "Nothing selected" : "\(count) selected",
+            note: volumes.isEmpty ? "Runs docker builder prune and docker image rm for exactly these."
+                : "\(volumes.count) volume\(volumes.count == 1 ? "" : "s") included — volumes are deleted, not moved to the Trash.",
             title: bytes > 0 ? "Clean \(branchSpaceFormatBytes(bytes))" : "Clean",
-            isEnabled: !selected.isEmpty && model.relief.phase != .running
+            isEnabled: count > 0 && model.relief.phase != .running
         ) {
-            model.cleanUpDocker(imageIDs: Set(selected.map(\.id)), buildCache: selected.contains { $0.id == DockerLanes.buildCacheID })
+            if volumes.isEmpty { clean(selected, volumes: []) } else { confirmsVolumes = true }
         }
+        .confirmationDialog(
+            "Remove \(volumes.count) Docker volume\(volumes.count == 1 ? "" : "s") for good?",
+            isPresented: $confirmsVolumes, titleVisibility: .visible
+        ) {
+            Button("Remove \(branchSpaceFormatBytes(volumes.reduce(0) { $0 + $1.bytes })) of Volumes", role: .destructive) {
+                clean(selected, volumes: volumes)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(DockerView.list(volumes.map(\.name))). Volumes can hold databases and uploads. They don't go to the Trash, so Put Back can't bring them back. Docker refuses any volume a container is using.")
+        }
+    }
+
+    private func clean(_ selected: [DockerLanes.Row], volumes: [DockerLanes.Row]) {
+        model.cleanUpDocker(imageIDs: Set(selected.map(\.id)), buildCache: selected.contains { $0.id == DockerLanes.buildCacheID },
+                            volumeNames: Set(volumes.map(\.id)))
+    }
+
+    private static func list(_ names: [String]) -> String {
+        names.count <= 3 ? names.joined(separator: ", ") : names.prefix(3).joined(separator: ", ") + " and \(names.count - 3) more"
     }
 
     // MARK: Lanes
@@ -87,14 +112,17 @@ struct DockerView: View {
     }
 
     private func checkLane(_ lanes: DockerLanes) -> some View {
-        DockerLane(title: "Check first", symbol: "exclamationmark.triangle.fill", tint: BSKindColor.warning,
-                   detail: "Volumes no container is attached to. They can hold old databases, so none is ticked for you.",
-                   footer: "BranchSpace doesn't remove volumes. Delete one you're sure about in Docker Desktop or with docker volume rm.",
-                   rows: lanes.check, empty: "Every volume is attached to a container.") { row in
-            Toggle(isOn: .constant(false)) { DockerRowLabel(row: row, monospaced: true) }
-                .toggleStyle(.checkbox)
-                .disabled(true)
-                .accessibilityHint("Remove volumes in Docker Desktop or with docker volume rm")
+        @Bindable var docker = model.docker
+        return DockerLane(title: "Check first", symbol: "exclamationmark.triangle.fill", tint: BSKindColor.warning,
+                          detail: "Volumes no container is attached to. They can hold old databases, so none is ticked for you.",
+                          footer: "Removed volumes don't go to the Trash. Tick only one you're sure about; you'll be asked again.",
+                          rows: lanes.check, empty: "Every volume is attached to a container.") { row in
+            Toggle(isOn: Binding(
+                get: { docker.tickedVolumes.contains(row.id) },
+                set: { on in if on { docker.tickedVolumes.insert(row.id) } else { docker.tickedVolumes.remove(row.id) } }
+            )) { DockerRowLabel(row: row, monospaced: true) }
+            .toggleStyle(.checkbox)
+            .accessibilityHint("Removing a volume can't be undone")
         }
     }
 

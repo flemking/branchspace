@@ -73,11 +73,11 @@ baseline in `457be5a`).
 ## Open questions — decisions taken (safer option)
 
 1. *Clean Up also empties the Trash?* **No.** Items stay in the Trash so Put Back works; the Done screen links to it.
-2. *Keep the 20/30/50 % free goal?* **Dropped from v2** (not in any v2 board); the warning level line uses the existing low-space threshold.
-3. *Dev Data rows get checkboxes (Clean Selected)?* **Yes** — the v2 treemap is selection-based; List mirrors it.
-4. *24 h Undo window vs Put Back?* **Rely on Put Back** (no new undo machinery).
-5. *Weekly autopilot clean scope?* **Tool prunes only** (AutoPruner-eligible caches). Never project folders, apps or Docker volumes. Off by default.
-6. *"Sample history" tag on charts* — shown only until 7 real days are recorded, then hidden.
+1. *Keep the 20/30/50 % free goal?* **Dropped from v2** (not in any v2 board); the warning level line uses the existing low-space threshold.
+2. *Dev Data rows get checkboxes (Clean Selected)?* **Yes** — the v2 treemap is selection-based; List mirrors it.
+3. *24 h Undo window vs Put Back?* **Rely on Put Back** (no new undo machinery).
+4. *Weekly autopilot clean scope?* **Tool prunes only** (AutoPruner-eligible caches). Never project folders, apps or Docker volumes. Off by default.
+5. *"Sample history" tag on charts* — shown only until 7 real days are recorded, then hidden.
 
 ## Steps
 
@@ -92,7 +92,7 @@ baseline in `457be5a`).
 
 ## Status log
 
-All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 192 tests green. The bundled app launches on a
+All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 193 tests green. The bundled app launches on a
 fixture workspace and stays up; **no screen has been checked visually yet**.
 
 | Commit | What | Real vs. stubbed |
@@ -103,7 +103,7 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 | `063fe4b` | Clean Up running + Done, one `cleanup:<id>` summary receipt per run | All real; running line shows the step's command, not live output |
 | `153ad50` | Developer Data (treemap + List, Clean Selected) | All real |
 | `b9e07a7` | Projects (Overview + Worktrees merged, bubble map, Folders card) | All real; "Not scanned" shows a folder count, not GB |
-| `5230958` | Docker (usage bar, build-cache history, three lanes) | All real; volumes shown, never removable |
+| `5230958` | Docker (usage bar, build-cache history, three lanes) | All real; volumes removable by hand (see below) |
 | `aeeb0d4` | Apps (recency bar, split rows, leftovers, installers, 12-week inspector) | All real; days-opened only as good as how often apps are read |
 | `3c06490` | Smart Care (status, recovered, weekly chart, Autopilot rules, Noticed) | All real |
 | `df3dd4a` | Menu bar extra | All real |
@@ -118,13 +118,16 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
 - Docker build cache uses the gentler prune; the v1 "clean everything" (`builder prune -a`) is gone from the page.
 - Project Clean, Dev Data Clean and Docker Clean all run through the Clean Up sheet (receipt + skipped reasons).
 - Smart Care's "safe to clean" insight opens My Mac rather than starting a clean without confirmation.
+- **Docker volumes are removable (owner's call).** Only unattached volumes, never ticked for you, never in Clean Up
+  or Autopilot. Ticking one adds `docker volume rm <name>` (unforced, one per volume, so Docker refuses one a container
+  uses; the run stops at the first refusal) to the Docker page's Clean, behind a destructive confirmation that says
+  they don't go to the Trash. Each run writes a `devdata:docker-volumes` receipt.
 
 ### Not built — the mockups imply a behavior change (needs your call)
 
-1. Docker **volume removal** (`docker volume rm`) — no code removes volumes today.
-2. **45-day** idle threshold instead of 30.
-3. Measuring **unscanned folders** to show "Not scanned · 70 GB".
-4. Homebrew **`brew cleanup`** as a My Mac action.
-5. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
-6. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
-7. 24 h Undo window (relying on Put Back).
+1. **45-day** idle threshold instead of 30.
+2. Measuring **unscanned folders** to show "Not scanned · 70 GB".
+3. Homebrew **`brew cleanup`** as a My Mac action.
+4. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
+5. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
+6. 24 h Undo window (relying on Put Back).

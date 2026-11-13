@@ -90,6 +90,24 @@ struct DevDataCleaningPlan {
         )
     }
 
+    /// Removing Docker volumes no container is attached to, one `docker volume rm` each, never forced, so Docker
+    /// refuses any volume a container started using since. Nothing is pre-ticked; the page warns before it runs.
+    static func dockerVolumes(_ volumes: [DockerInventory.Volume]) -> DevDataCleaningPlan? {
+        let removable = volumes.filter { !$0.isInUse }
+        guard !removable.isEmpty else { return nil }
+        let count = removable.count
+        return DevDataCleaningPlan(
+            receiptID: "docker-volumes", name: "Docker volumes",
+            title: "Remove \(count) volume\(count == 1 ? "" : "s")",
+            commands: removable.map { ToolCommand("docker", ["volume", "rm", $0.name]) },
+            estimatedBytes: removable.reduce(0) { $0 + $1.sizeBytes },
+            whySafe: "No container is attached to \(count == 1 ? "it" : "them"). You chose \(count == 1 ? "it" : "them") yourself.",
+            untouched: ["Volumes a container is attached to", "Containers — running or stopped — and their data"] + projectsAndSettings,
+            restore: "Volumes don't go to the Trash: what they held is gone.",
+            locations: [], guardNames: [], freed: .perCommand(removable.map(\.sizeBytes)), isDocker: true, remeasureTargetID: nil
+        )
+    }
+
     /// Pruning Docker's build cache.
     static func dockerBuildCache(everything: Bool, estimatedBytes: UInt64) -> DevDataCleaningPlan {
         DevDataCleaningPlan(

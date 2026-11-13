@@ -52,6 +52,18 @@ struct DockerLanesTests {
         #expect(lanes.check[1].name == "abab…abab")
     }
 
+    @Test("volumes are ticked only by hand, and only unattached ones are removed, one unforced rm each")
+    func volumeRemoval() throws {
+        let lanes = DockerLanes(inventory)
+        #expect(lanes.selectedVolumes([]).isEmpty, "nothing is pre-ticked")
+        #expect(lanes.selectedVolumes(["pgdata", "pgdata-old", "gone"]).map(\.id) == ["pgdata-old"], "attached or missing names drop out")
+
+        let plan = try #require(DevDataCleaningPlan.dockerVolumes(inventory.volumes))
+        #expect(plan.commands.map(\.display) == ["docker volume rm pgdata-old", "docker volume rm \(anonymous)"])
+        #expect(plan.estimatedBytes == 2_500_000_000)
+        #expect(DevDataCleaningPlan.dockerVolumes(inventory.volumes.filter(\.isInUse)) == nil)
+    }
+
     @Test("today's change needs both today and yesterday")
     func todayChange() {
         let calendar = Calendar(identifier: .gregorian)

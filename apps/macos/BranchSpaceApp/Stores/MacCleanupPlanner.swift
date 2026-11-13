@@ -258,7 +258,7 @@ enum MacCleanupPlanner {
         if volumeBytes > 0 {
             items.append(MacPlanItem(
                 id: "docker-volumes", tier: .review, title: "\(volumes.count) Docker volume\(volumes.count == 1 ? "" : "s") no container uses",
-                detail: "Volumes hold databases and uploads, so BranchSpace never removes them. Check which you still need with `docker volume ls`.",
+                detail: "Volumes hold databases and uploads, so none is ticked for you. Tick one you're sure about on the Docker page.",
                 bytes: volumeBytes, symbol: "cylinder.split.1x2", isUpperBound: false, action: .docker, actionTitle: "Show"))
         }
         return items
