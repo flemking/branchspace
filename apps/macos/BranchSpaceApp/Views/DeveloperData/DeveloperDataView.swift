@@ -2,50 +2,23 @@ import AppKit
 import SwiftUI
 import DeveloperData
 
-/// Everything developer tools keep outside your projects, measured honestly: what it is, what could come back, and how.
+/// Everything developer tools keep outside your projects, measured honestly. A map sized by disk use (or a list): pick
+/// what to clean, then Clean. "Your data" is shown, never offered.
 struct DeveloperDataView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var data = model.developerData
         @Bindable var model = model
-        List(selection: $data.selection) {
-            Section {
-                DevDataHero()
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: BSSpacing.l, leading: BSSpacing.l, bottom: BSSpacing.s, trailing: BSSpacing.l))
-                if let memory = data.memory, memory.onDiskBytes >= 1_000_000_000 {
-                    MemoryOnDiskCard(memory: memory)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: BSSpacing.s, leading: BSSpacing.l, bottom: BSSpacing.s, trailing: BSSpacing.l))
-                }
-                if model.trashedBytes > 0 {
-                    BranchSpaceTrashCard()
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: BSSpacing.s, leading: BSSpacing.l, bottom: BSSpacing.s, trailing: BSSpacing.l))
-                }
-            }
-
-            if data.measurements.isEmpty {
-                Section {
-                    PlaceholderRows(count: 6)
-                        .listRowSeparator(.hidden)
-                }
-            }
-
-            ForEach(data.sections, id: \.category) { section in
-                Section {
-                    ForEach(section.items) { measurement in
-                        DevDataRow(measurement: measurement)
-                            .tag(measurement.id)
-                    }
-                } header: {
-                    Label(section.category.displayName, systemImage: section.category.symbol)
-                }
+        let selection = data.cleanSelection
+        Group {
+            switch data.viewMode {
+            case .map: DevDataMapPage(selection: selection)
+            case .list: DevDataListPage(selection: selection)
             }
         }
-        .listStyle(.inset)
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        .bsPage()
+        .modifier(DevDataCleanBar(selection: selection))
         .inspector(isPresented: $model.isInspectorPresented) {
             Group {
                 if let measurement = data.selectedMeasurement {
@@ -57,6 +30,9 @@ struct DeveloperDataView: View {
             .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
         .toolbar {
+            ToolbarItem {
+                BSViewModePicker(mode: $data.viewMode)
+            }
             ToolbarItem {
                 Button {
                     data.refresh()
@@ -71,81 +47,332 @@ struct DeveloperDataView: View {
     }
 }
 
-// MARK: - Hero
+// MARK: - Pages
 
-/// The headline: what could come back, how much developer data there is, and where it sits.
-private struct DevDataHero: View {
+/// Map: the stat strip, the treemap and its legend.
+private struct DevDataMapPage: View {
+    @Environment(AppModel.self) private var model
+    let selection: Set<String>
+
+    var body: some View {
+        let data = model.developerData
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                DevDataStats()
+                DevDataAccessBanner()
+                if data.measurements.isEmpty {
+                    DevDataEmpty()
+                } else {
+                    DevDataMap(selection: selection)
+                        .frame(height: 440)
+                    DevDataLegend()
+                }
+                DevDataNotes()
+            }
+            .padding(24)
+            .frame(maxWidth: 980)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+}
+
+/// List: the same targets by category, each with a checkbox bound to the map's selection. Clicking a row shows it in
+/// the inspector.
+private struct DevDataListPage: View {
+    @Environment(AppModel.self) private var model
+    let selection: Set<String>
+
+    var body: some View {
+        @Bindable var data = model.developerData
+        List(selection: $data.selection) {
+            Section {
+                VStack(alignment: .leading, spacing: 18) {
+                    DevDataStats()
+                    DevDataAccessBanner()
+                    DevDataNotes()
+                }
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: BSSpacing.l, leading: BSSpacing.l, bottom: BSSpacing.s, trailing: BSSpacing.l))
+                if data.measurements.isEmpty {
+                    DevDataEmpty()
+                        .listRowSeparator(.hidden)
+                }
+            }
+
+            ForEach(data.sections, id: \.category) { section in
+                Section {
+                    ForEach(section.items) { measurement in
+                        DevDataRow(measurement: measurement, isSelected: selection.contains(measurement.id))
+                            .tag(measurement.id)
+                    }
+                } header: {
+                    Label(section.category.displayName, systemImage: section.category.symbol)
+                }
+            }
+        }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+}
+
+/// The sticky "N selected · Clean X" bar, once there's something measured.
+private struct DevDataCleanBar: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let selection: Set<String>
+
+    func body(content: Content) -> some View {
+        let data = model.developerData
+        if data.measurements.isEmpty {
+            content
+        } else {
+            let bytes = DevDataSelection.bytes(selection, in: data.measurements)
+            let hint = data.viewMode == .map ? "Click a block to add or remove it" : "Tick a row to add or remove it"
+            content.bsActionBar(
+                count: "\(selection.count) selected",
+                note: model.isPro ? hint : hint + " · Cleaning is part of Pro",
+                title: selection.isEmpty ? "Clean" : "Clean \(branchSpaceFormatBytes(bytes))",
+                isEnabled: !selection.isEmpty && !data.isScanning && model.relief.phase != .running
+            ) {
+                model.cleanDeveloperData(ids: selection)
+            }
+        }
+    }
+}
+
+// MARK: - Stats and states
+
+private struct DevDataStats: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let data = model.developerData
-        VStack(alignment: .leading, spacing: BSSpacing.l) {
-            HStack(alignment: .firstTextBaseline, spacing: BSSpacing.m) {
-                VStack(alignment: .leading, spacing: BSSpacing.xxs) {
-                    Text("Up to")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                    SizeLabel(bytes: data.cleanableBytes)
-                        .bsHeroNumeral()
-                        .foregroundStyle(BSColor.accent)
-                    Text(data.isScanning ? "in caches, models and tool data found so far" : "in caches, models and tool data you could clean")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                if data.isScanning {
-                    ProgressView().controlSize(.small)
-                }
-            }
-            Text(summary)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: BSSpacing.s) {
-                Button {
-                    model.cleanAllDeveloperData()
-                } label: {
-                    Text(keepInUse > 0 ? "Clean All \(branchSpaceFormatBytes(keepInUse))" : "Clean All")
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
-                        .padding(.horizontal, BSSpacing.s)
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .disabled(keepInUse == 0 || data.isScanning || model.relief.phase == .running)
-                .help("Clean every item below that can be cleaned, keeping what's in use, one after another.")
-                if !model.isPro { ProBadge() }
-                Text("Or use Clean… on a row to choose what goes.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            StorageBar(segments: segments, height: 10) { segment in
-                model.developerData.selection = model.developerData.sections
-                    .first { $0.category.rawValue == segment.id }?.items.first?.id
+        HStack(spacing: 12) {
+            StatTile(label: "On disk", value: branchSpaceFormatBytes(data.totalOnDiskBytes),
+                     footnote: data.isScanning ? "Measuring…" : "Outside your projects")
+            StatTile(label: "Can be cleaned", value: branchSpaceFormatBytes(data.cleanableBytes),
+                     footnote: "Keeps what's in use", color: BSColor.accent)
+            // Hidden until there's a scan from a few days ago to compare with.
+            if let growth = DevDataSelection.weeklyGrowth(data.growth) {
+                StatTile(label: "Grew this week",
+                         value: (growth < 0 ? "−" : "+") + branchSpaceFormatBytes(growth.magnitude),
+                         color: growth > 0 ? BSKindColor.warning : .secondary)
             }
         }
-        .bsGlassPanel()
-        .bsAnimation(BSMotion.hero, value: data.cleanableBytes)
     }
+}
 
-    /// What Clean All gives back: each target keeping what's in use.
-    private var keepInUse: UInt64 {
-        model.developerData.measurements.filter { $0.target.cleaning != .informational }.reduce(0) { $0 + $1.keepInUseBytes }
-    }
+/// Measuring, or nothing found.
+private struct DevDataEmpty: View {
+    @Environment(AppModel.self) private var model
 
-    private var summary: String {
+    var body: some View {
         let data = model.developerData
-        var parts = ["\(branchSpaceFormatBytes(data.totalOnDiskBytes)) of developer data outside your projects"]
-        if let storage = model.volumeStorage { parts.append("\(branchSpaceFormatBytes(storage.availableBytes)) free on this disk") }
-        return parts.joined(separator: " · ") + ". Cleaning keeps what's in use — your default versions, the newest browsers, recent sessions — so what comes back is usually less. Your settings and history are never touched."
+        if data.isScanning || data.lastScannedAt == nil {
+            VStack(spacing: BSSpacing.s) {
+                ProgressView()
+                Text("Measuring developer data…").font(BSType.meta).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 280)
+            .bsCard()
+        } else {
+            BSEmptyState(title: "No developer data found", systemImage: "internaldrive",
+                         detail: "No package caches, Xcode data, containers, toolchains or AI tool data are taking space outside your projects.",
+                         actionTitle: "Measure Again") { data.refresh() }
+                .frame(minHeight: 280)
+        }
+    }
+}
+
+/// Without Full Disk Access some folders can't be read, so their figures are low (or missing).
+private struct DevDataAccessBanner: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let data = model.developerData
+        // A note means a tool didn't answer (Docker, simctl), which Full Disk Access doesn't fix.
+        let unreadable = data.measurements.contains { $0.isPartial && $0.note == nil }
+        let foundNothing = !data.isScanning && data.lastScannedAt != nil && data.measurements.isEmpty
+        if !model.mac.hasFullDiskAccess, unreadable || foundNothing {
+            HStack(spacing: BSSpacing.m) {
+                IconTile(symbol: "lock.fill", color: BSKindColor.system, size: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Some folders couldn't be read").font(BSType.bodyMedium)
+                    Text("macOS protects some of the folders developer tools use. Allow Full Disk Access to measure them — BranchSpace only reads sizes.")
+                        .font(BSType.meta)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: BSSpacing.m)
+                Button("Allow…") { model.openFullDiskAccessSettings() }
+                    .controlSize(.small)
+            }
+            .bsCard(radius: BSRadiusV2.list, padding: 14)
+        }
+    }
+}
+
+/// Memory on disk and BranchSpace's own items in the Trash, when there's something to say.
+private struct DevDataNotes: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let memory = model.developerData.memory, memory.onDiskBytes >= 1_000_000_000 {
+            MemoryOnDiskCard(memory: memory)
+        }
+        if model.trashedBytes > 0 {
+            BranchSpaceTrashCard()
+        }
+    }
+}
+
+// MARK: - Map
+
+/// Every target as a block sized by what it takes on disk. Blocks that can be cleaned toggle in and out of the
+/// selection; "your data" is striped and only shown.
+private struct DevDataMap: View {
+    @Environment(AppModel.self) private var model
+    let selection: Set<String>
+
+    var body: some View {
+        let items = model.developerData.measurements.filter { $0.onDiskBytes > 0 }.sorted { $0.onDiskBytes > $1.onDiskBytes }
+        TreemapView(items: items, value: { Double($0.onDiskBytes) }) { measurement, size in
+            DevDataBlock(measurement: measurement, size: size, isSelected: selection.contains(measurement.id))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Developer data map")
+    }
+}
+
+private struct DevDataBlock: View {
+    @Environment(AppModel.self) private var model
+    let measurement: DevDataMeasurement
+    let size: CGSize
+    let isSelected: Bool
+
+    private var isCleanable: Bool { DevDataSelection.isCleanable(measurement) }
+    private var isYourData: Bool { measurement.target.cleaning == .informational }
+    private var sizeText: String { branchSpaceFormatBytes(measurement.onDiskBytes) }
+
+    var body: some View {
+        Group {
+            if isCleanable {
+                Button { model.developerData.toggleClean(measurement.id) } label: { face }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityHint("Adds it to, or removes it from, what Clean runs")
+            } else {
+                face.accessibilityElement(children: .ignore)
+            }
+        }
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAction(named: "Show Details", showDetails)
+        .help(helpText)
+        .contextMenu {
+            Button("Show Details", action: showDetails)
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(measurement.locations) }
+        }
     }
 
-    private var segments: [StorageSegment] {
-        let palette: [Color] = [BSColor.accent, BSColor.recent, BSColor.active, BSColor.warning, BSColor.hibernated, BSColor.protected, BSColor.kept, BSColor.danger]
-        return model.developerData.bytesByCategory.enumerated().map { index, entry in
-            StorageSegment(id: entry.category.rawValue, label: entry.category.displayName, bytes: entry.bytes, color: palette[index % palette.count], isSelectable: true)
+    private var face: some View {
+        let color = BSKindColor.color(for: measurement.target.category)
+        let shape = RoundedRectangle(cornerRadius: min(12, min(size.width, size.height) / 4), style: .continuous)
+        let text = DevDataSelection.blockText(for: size)
+        return ZStack(alignment: .topLeading) {
+            if isYourData {
+                shape.fill(color.opacity(0.16))
+                Stripes().fill(color.opacity(0.3)).clipShape(shape)
+            } else {
+                // Nothing to clean right now (all of it in use): quiet, like your data, but not striped.
+                shape.fill(color.opacity(isCleanable ? (isSelected ? 1 : 0.7) : 0.28))
+            }
+            if text != .none {
+                labels(text)
+                    .foregroundStyle(isCleanable ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            }
         }
+        .overlay { shape.strokeBorder(.white, lineWidth: isSelected ? 2 : 0) }
+        .contentShape(shape)
+    }
+
+    private func labels(_ text: DevDataSelection.BlockText) -> some View {
+        let (name, figure): (Font, Font) = switch text {
+        case .large: (BSType.section, BSType.lexend(30, .bold, relativeTo: .largeTitle))
+        case .medium: (BSType.lexend(13, .semibold), BSType.lexend(17, .bold, relativeTo: .title3))
+        case .small, .none: (BSType.captionBold, BSType.captionBold)
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(measurement.target.name).font(name).lineLimit(2)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                Text(sizeText).font(figure).monospacedDigit()
+                Spacer(minLength: 0)
+                if isSelected {
+                    Image(systemName: "checkmark").font(.caption.weight(.bold))
+                } else if isYourData {
+                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .minimumScaleFactor(0.7)
+        .padding(text == .small ? 6 : 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var accessibilityText: String {
+        if isCleanable { return "\(measurement.target.name), \(sizeText) on disk, cleaning frees about \(branchSpaceFormatBytes(measurement.keepInUseBytes))" }
+        if isYourData { return "\(measurement.target.name), \(sizeText), your data, shown only" }
+        return "\(measurement.target.name), \(sizeText), nothing to clean right now"
+    }
+
+    private var helpText: String {
+        let head = "\(measurement.target.name) · \(sizeText)"
+        if isCleanable {
+            return "\(head) · frees about \(branchSpaceFormatBytes(measurement.keepInUseBytes)) — " + (isSelected ? "selected, click to leave it" : "click to include")
+        }
+        if isYourData { return "\(head) — Your data — shown only" }
+        return "\(head) — \(measurement.note ?? "Nothing to clean while keeping what's in use")"
+    }
+
+    private func showDetails() {
+        model.developerData.selection = measurement.id
+        model.isInspectorPresented = true
+    }
+}
+
+/// Diagonal stripes for "your data" blocks.
+private struct Stripes: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        var x = rect.minX - rect.height
+        while x < rect.maxX {
+            path.move(to: CGPoint(x: x, y: rect.maxY))
+            path.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+            x += 12
+        }
+        return path.strokedPath(StrokeStyle(lineWidth: 5))
+    }
+}
+
+private struct DevDataLegend: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let data = model.developerData
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
+            ForEach(data.sections, id: \.category) { section in
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 2).fill(BSKindColor.color(for: section.category)).frame(width: 10, height: 10)
+                    Text(section.category.displayName)
+                }
+            }
+            if data.measurements.contains(where: { $0.target.cleaning == .informational }) {
+                Label("Striped = your data, shown only", systemImage: "lock.fill")
+            }
+        }
+        .font(BSType.meta)
+        .foregroundStyle(.secondary)
     }
 }
 
@@ -222,9 +449,23 @@ private struct BranchSpaceTrashCard: View {
 private struct DevDataRow: View {
     @Environment(AppModel.self) private var model
     let measurement: DevDataMeasurement
+    let isSelected: Bool
 
     var body: some View {
         HStack(spacing: BSSpacing.m) {
+            Group {
+                if DevDataSelection.isCleanable(measurement) {
+                    Toggle(isOn: Binding(get: { isSelected }, set: { _ in model.developerData.toggleClean(measurement.id) })) {
+                        Text("Clean \(measurement.target.name)")
+                    }
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .help(isSelected ? "Selected — untick to leave it" : "Tick to include it in Clean")
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: 18)
             VStack(alignment: .leading, spacing: BSSpacing.xxs) {
                 Text(measurement.target.name)
                     .font(.body.weight(.medium))

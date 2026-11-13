@@ -541,7 +541,7 @@ struct EmptyTrashTests {
 @MainActor
 @Suite("Developer Data map", .serialized)
 struct DeveloperDataMapTests {
-    @Test("the headline and the bar count only what can be cleaned, and agree")
+    @Test("what can be cleaned counts only cleanable targets, and is what the default selection frees")
     func totalsAgree() async throws {
         let home = try TemporaryFolder("devdata-map")
         defer { home.remove() }
@@ -560,8 +560,8 @@ struct DeveloperDataMapTests {
 
         let gemini = try #require(controller.measurements.first { $0.id == "gemini" })
         #expect(controller.totalOnDiskBytes >= gemini.onDiskBytes + 500_000, "the total includes everything found")
-        #expect(controller.cleanableBytes == controller.bytesByCategory.reduce(0) { $0 + $1.bytes }, "the bar sums to the headline")
-        #expect(!controller.bytesByCategory.contains { $0.category == .agentData }, "your settings and history never count as cleanable")
+        #expect(controller.cleanableBytes == DevDataSelection.bytes(controller.cleanSelection, in: controller.measurements), "Clean frees the headline")
+        #expect(!controller.cleanSelection.contains("gemini"), "your settings and history are never selected")
         #expect(controller.sections.map(\.category) == [.packageCaches, .testBrowsers, .agentData], "catalog order")
     }
 }

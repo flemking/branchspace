@@ -11,7 +11,7 @@ final class DeveloperDataController {
     private(set) var memory: SystemMemorySnapshot?
     private(set) var isScanning = false
     private(set) var lastScannedAt: Date?
-    /// The target shown in the inspector.
+    /// The target shown in the inspector (what gets cleaned is `cleanSelection`).
     var selection: DevDataTarget.ID?
     /// How much each target grew this week, in bytes on disk (negative when it shrank).
     var growth: [DevDataTarget.ID: Int64] = [:]
@@ -34,18 +34,21 @@ final class DeveloperDataController {
     /// Everything found, on disk.
     var totalOnDiskBytes: UInt64 { measurements.reduce(0) { $0 + $1.onDiskBytes } }
 
-    /// What cleaning could give back: freeable bytes of every target that can be cleaned (not the informational ones).
-    var cleanableBytes: UInt64 {
-        measurements.filter { $0.target.cleaning != .informational }.reduce(0) { $0 + $1.freeableBytes }
-    }
+    /// What cleaning everything would give back: each target that can be cleaned, keeping what's in use.
+    var cleanableBytes: UInt64 { DevDataSelection.bytes(DevDataSelection.defaultSelection(measurements), in: measurements) }
 
-    /// Cleanable bytes per category, largest first, for the map's bar — the same targets the headline counts, so
-    /// folders shown for information (your settings and history) never inflate it.
-    var bytesByCategory: [(category: DevDataCategory, bytes: UInt64)] {
-        Dictionary(grouping: measurements.filter { $0.target.cleaning != .informational }, by: \.target.category)
-            .map { ($0.key, $0.value.reduce(0) { $0 + $1.freeableBytes }) }
-            .filter { $0.1 > 0 }
-            .sorted { $0.1 > $1.1 }
+    // MARK: - Clean selection
+
+    /// Your own picks for "Clean", once you've changed them; nil means the default (everything that can be cleaned).
+    var cleanChoice: Set<DevDataTarget.ID>?
+    /// Map or List.
+    var viewMode: BSViewMode = .map
+
+    /// The targets "Clean" runs.
+    var cleanSelection: Set<DevDataTarget.ID> { DevDataSelection.effective(cleanChoice, in: measurements) }
+
+    func toggleClean(_ id: DevDataTarget.ID) {
+        cleanChoice = DevDataSelection.toggled(id, in: cleanSelection, measurements: measurements)
     }
 
     /// Measurements grouped by category, in catalog order, each group largest first.
@@ -127,5 +130,56 @@ final class DeveloperDataController {
         } else {
             measurements.append(measurement)
         }
+    }
+}
+
+/// What the Developer Data map and list can select and clean, and how the map presents it. Pure, so it's testable.
+enum DevDataSelection {
+    /// Whether a target can go in "Clean": a tool or the Trash cleans it, and keeping what's in use still leaves
+    /// something to give back. "Your data" (informational targets) never can.
+    static func isCleanable(_ measurement: DevDataMeasurement) -> Bool {
+        measurement.target.cleaning != .informational && measurement.keepInUseBytes > 0
+    }
+
+    /// Selected until you change it: every target that can be cleaned — the set "Clean All" always ran. Each one keeps
+    /// what's in use, and Docker only loses build cache and unused images, never containers or volumes.
+    static func defaultSelection(_ measurements: [DevDataMeasurement]) -> Set<DevDataTarget.ID> {
+        Set(measurements.filter(isCleanable).map(\.id))
+    }
+
+    /// Your picks (or the default), limited to what can be cleaned right now.
+    static func effective(_ choice: Set<DevDataTarget.ID>?, in measurements: [DevDataMeasurement]) -> Set<DevDataTarget.ID> {
+        let available = defaultSelection(measurements)
+        return (choice ?? available).intersection(available)
+    }
+
+    static func toggled(_ id: DevDataTarget.ID, in selection: Set<DevDataTarget.ID>, measurements: [DevDataMeasurement]) -> Set<DevDataTarget.ID> {
+        var next = selection
+        if next.contains(id) {
+            next.remove(id)
+        } else if measurements.contains(where: { $0.id == id && isCleanable($0) }) {
+            next.insert(id)
+        }
+        return next
+    }
+
+    /// What cleaning these targets gives back, keeping what's in use.
+    static func bytes(_ ids: Set<DevDataTarget.ID>, in measurements: [DevDataMeasurement]) -> UInt64 {
+        measurements.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.keepInUseBytes }
+    }
+
+    /// Net change on disk this week across every target; nil until there's a scan from a few days ago to compare with.
+    static func weeklyGrowth(_ deltas: [DevDataTarget.ID: Int64]) -> Int64? {
+        deltas.isEmpty ? nil : deltas.values.reduce(0, +)
+    }
+
+    enum BlockText { case none, small, medium, large }
+
+    /// How much text a map block has room for. Tiny blocks show none and rely on their tooltip and label.
+    static func blockText(for size: CGSize) -> BlockText {
+        if size.width < 60 || size.height < 38 { return .none }
+        if size.width >= 180 && size.height >= 120 { return .large }
+        if size.width >= 110 && size.height >= 64 { return .medium }
+        return .small
     }
 }

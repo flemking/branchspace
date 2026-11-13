@@ -182,7 +182,13 @@ extension AppModel {
 
     /// Runs every Developer Data target that can be cleaned, keeping what's in use, one after another (Pro).
     func cleanAllDeveloperData() {
-        let measurements = developerData.measurements.filter { $0.target.cleaning != .informational && $0.keepInUseBytes > 0 }
+        cleanDeveloperData(ids: DevDataSelection.defaultSelection(developerData.measurements))
+    }
+
+    /// Runs the chosen Developer Data targets, keeping what's in use, one after another in the Free Space sheet (Pro).
+    /// "Your data" is never run, whatever the ids say.
+    func cleanDeveloperData(ids: Set<String>) {
+        let measurements = developerData.measurements.filter { ids.contains($0.id) && DevDataSelection.isCleanable($0) }
         let steps = measurements.compactMap { measurement -> ReliefStep? in
             guard let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
             return cleaningStep(plan, id: "devdata-\(measurement.id)")
@@ -197,6 +203,7 @@ extension AppModel {
             guard let self else { return }
             await self.relief.run(steps, availableBefore: self.volumeStorage?.availableBytes, history: self.history)
             await self.history.reloadReceipts()
+            self.developerData.cleanChoice = nil
             await self.refreshDiskState()
             self.updateDockBadge()
         }
