@@ -159,6 +159,9 @@ Kept on purpose (safer, or real data):
 - Projects legend follows the 30-day idle call, not the board's 2 weeks / 2–6 weeks / 45+. "N paths couldn't be
   read" is an app addition.
 - Developer Data matches; the inspector and swap-memory card are additions.
+- **Apps opens on "Not used 30+ days" (owner's call)**, with an "All N apps" link back to the full list. That segment
+  replaces "1–2 months ago" and "Not used in 2+ months". My Mac's "Apps you may not need" still counts 60+ days, so
+  its link lands on a wider list.
 - Apps hides the Leftovers and Installers cards when they're empty (always the case without Full Disk Access).
 - The menu bar and the Clean Up / done sheets were compared by copy only (opening them needs a clean); copy matches.
 
@@ -167,8 +170,6 @@ Open — the boards differ and need an owner's call:
 - **Docker engine name** ("OrbStack · …" in the title): needs engine detection; not built.
 - **Docker "Every item" list view**: the board links to a full list; the app has none.
 - **Docker build-cache axis**: the board reads "2 weeks ago … Today"; the app labels dates.
-- **Apps default segment**: the board always has one selected (default "Not used 30+ days") plus an "All 67 as a
-  list" link; the app opens on "All apps". The segments differ too — board: Used this week / Used this month /
-  Not used 30+ days / Leftovers / Installers / N other apps; app: Used this week / Used this month / 1–2 months ago /
-  Not used in 2+ months / Never seen in use.
+- **Apps segments**: the board also has Leftovers, Installers and "N other apps" segments; the app keeps
+  "Never seen in use" and shows Leftovers and Installers as their own cards.
 - **Projects under the chart**: the board shows the selected projects; the app shows a "Largest projects" checklist.

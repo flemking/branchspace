@@ -15,15 +15,16 @@ struct AppsPageTests {
                      lastUsed: daysAgo.map { now.addingTimeInterval(-$0 * 86_400) }, lastUsedIsEstimate: estimate)
     }
 
-    @Test("apps fall into recency segments; 2+ months matches My Mac's idle rule")
+    @Test("apps fall into recency segments; 30+ days counts as not used")
     func segments() {
         #expect(AppsSegment.of(app("a", daysAgo: 0.5), now: now) == .week)
         #expect(AppsSegment.of(app("a", daysAgo: 6), now: now) == .week)
         #expect(AppsSegment.of(app("a", daysAgo: 7), now: now) == .month)
-        #expect(AppsSegment.of(app("a", daysAgo: 30), now: now) == .recent)
-        #expect(AppsSegment.of(app("a", daysAgo: Double(MacCleanupPlanner.idleDays)), now: now) == .stale)
+        #expect(AppsSegment.of(app("a", daysAgo: 29), now: now) == .month)
+        #expect(AppsSegment.of(app("a", daysAgo: 30), now: now) == .idle)
+        #expect(AppsSegment.of(app("a", daysAgo: Double(MacCleanupPlanner.idleDays)), now: now) == .idle)
         #expect(AppsSegment.of(app("a", daysAgo: nil), now: now) == .unknown)
-        #expect(AppsSegment(filter: .unused) == .stale)
+        #expect(AppsSegment(filter: .unused) == .idle)
         #expect(AppsSegment(filter: .leftovers) == .leftovers)
         #expect(AppsSegment(filter: .app("x")) == nil)
     }
@@ -35,7 +36,7 @@ struct AppsPageTests {
             leftovers: [AppLeftover(url: URL(fileURLWithPath: "/l"), kind: "Caches", bytes: 3, lastModified: nil)],
             installers: [], scannedAt: now)
         let parts = AppsPage.parts(inventory, now: now)
-        #expect(parts.map(\.id) == ["week", "stale", "leftovers"])
+        #expect(parts.map(\.id) == ["week", "idle", "leftovers"])
         #expect(parts.map(\.value) == [15, 7, 3])
     }
 

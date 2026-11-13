@@ -7,7 +7,8 @@ import DeveloperData
 /// Put Back restores it.
 struct AppsView: View {
     @Environment(AppModel.self) private var model
-    @State private var segment: AppsSegment?
+    /// Opens on "Not used 30+ days", as in the v2 board; "All N apps" clears it.
+    @State private var segment: AppsSegment? = .idle
     @State private var focusedID: String?
     @State private var confirming = false
 
@@ -151,6 +152,10 @@ struct AppsView: View {
         return VStack(alignment: .leading, spacing: BSSpacing.m) {
             HStack {
                 Text(segment?.label ?? "All apps").font(BSType.title)
+                if segment != nil, let count = model.mac.inventory?.apps.count {
+                    Button("All \(count) apps") { withAnimation(BSMotion.snappy) { segment = nil } }
+                        .buttonStyle(.link).font(BSType.meta)
+                }
                 Spacer()
                 legendDot("App", BSKindColor.apps)
                 legendDot("Its data", BSKindColor.appData)
@@ -189,7 +194,7 @@ struct AppsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name).font(BSType.bodyMedium).lineLimit(1)
                         Text(detail).font(BSType.meta).monospacedDigit()
-                            .foregroundStyle(!running && AppsSegment.of(app, now: Date()) == .stale ? BSKindColor.warning : .secondary)
+                            .foregroundStyle(!running && AppsSegment.of(app, now: Date()) == .idle ? BSKindColor.warning : .secondary)
                     }
                     Spacer(minLength: BSSpacing.m)
                     SplitBar(app: app.bundleBytes, data: app.dataBytes, largest: largest)
@@ -333,7 +338,7 @@ struct AppsView: View {
 
 /// The parts of the recency bar: apps by when they were last used, then leftovers and installers.
 enum AppsSegment: String, CaseIterable, Identifiable {
-    case week, month, recent, stale, unknown, leftovers, installers
+    case week, month, idle, unknown, leftovers, installers
 
     var id: String { rawValue }
     var isSection: Bool { self == .leftovers || self == .installers }
@@ -342,8 +347,7 @@ enum AppsSegment: String, CaseIterable, Identifiable {
         switch self {
         case .week: "Used this week"
         case .month: "Used this month"
-        case .recent: "1–2 months ago"
-        case .stale: "Not used in 2+ months"
+        case .idle: "Not used 30+ days"
         case .unknown: "Never seen in use"
         case .leftovers: "Leftovers"
         case .installers: "Installers"
@@ -354,29 +358,28 @@ enum AppsSegment: String, CaseIterable, Identifiable {
         switch self {
         case .week: BSKindColor.free
         case .month: BSKindColor.apps
-        case .recent: Color(nsColor: .systemYellow)
-        case .stale: BSKindColor.warning
+        case .idle: BSKindColor.warning
         case .unknown: BSKindColor.system
         case .leftovers: BSKindColor.devTools
         case .installers: BSKindColor.homebrew
         }
     }
 
-    /// "Not used in 2+ months" starts where My Mac's "Apps you may not need" does.
+    /// "Not used 30+ days" matches the 30-day idle used for projects. My Mac's "Apps you may not need" still starts
+    /// at `MacCleanupPlanner.idleDays` (60), so its link lands here on a wider list.
     static func of(_ app: InstalledApp, now: Date) -> AppsSegment {
         guard let days = app.idleDays(now: now) else { return .unknown }
         switch days {
         case ..<7: return .week
         case ..<30: return .month
-        case ..<MacCleanupPlanner.idleDays: return .recent
-        default: return .stale
+        default: return .idle
         }
     }
 
     /// Where a link from My Mac lands.
     init?(filter: AppsFilter) {
         switch filter {
-        case .unused: self = .stale
+        case .unused: self = .idle
         case .leftovers: self = .leftovers
         case .installers: self = .installers
         case .all, .app: return nil
