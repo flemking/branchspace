@@ -13,16 +13,18 @@ final class Updater {
     private var observation: NSKeyValueObservation?
 
     init() {
-        // Debug builds run from dist/ and would try to "update" themselves to the release; leave updates to real builds.
+        // Debug builds run from dist/ and would try to "update" themselves to the release; leave updates to real builds,
+        // unless BRANCHSPACE_UPDATES=1 asks for them to try the Updates settings (shares the installed app's defaults).
         #if DEBUG
-        controller = nil
+        let enabled = ProcessInfo.processInfo.environment["BRANCHSPACE_UPDATES"] == "1"
         #else
+        let enabled = true
+        #endif
         let hasFeed = (Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String).map { !$0.isEmpty } ?? false
         let hasKey = (Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String).map { !$0.isEmpty } ?? false
-        controller = hasFeed && hasKey
+        controller = enabled && hasFeed && hasKey
             ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
             : nil
-        #endif
         observation = controller?.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
             let canCheck = updater.canCheckForUpdates
             Task { @MainActor in self?.canCheckForUpdates = canCheck }

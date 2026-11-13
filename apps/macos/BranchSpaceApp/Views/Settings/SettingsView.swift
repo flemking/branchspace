@@ -447,7 +447,7 @@ private struct UpdatesSection: View {
         } footer: {
             Text(updater.isAvailable
                  ? "New versions are checked daily. Installing one is a single click, or happens by itself when BranchSpace quits if automatic install is on."
-                 : "Updates are off in development builds.")
+                 : "Updates are off in development builds. Run with BRANCHSPACE_UPDATES=1 to try them.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
