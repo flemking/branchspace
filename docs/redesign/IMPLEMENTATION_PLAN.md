@@ -137,7 +137,8 @@ fixture workspace and stays up; **no screen has been checked visually yet**.
   installed. It opens the existing Homebrew target's review (in-use check, receipt); no new cleaning code.
 - **"Not scanned · N GB" (owner's call).** Sized from My Mac's disk walk (no extra walk; nested folders once).
   Folders the walk didn't reach are counted as "not measured"; with no walk yet it shows the folder count.
+- **No 24 h Undo window (owner's call).** Put Back from the Trash is the way back; nothing new was built for it.
 
-### Not built — the mockups imply a behavior change (needs your call)
+### Not built — the mockups imply a behavior change
 
-1. 24 h Undo window (relying on Put Back).
+None left: every one has an owner's call above.
