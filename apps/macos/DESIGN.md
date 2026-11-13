@@ -75,6 +75,22 @@ glass to controls that float over content (the toolbar scan control, the cleanup
 Overview hero and metric tiles sit on accent-tinted glass cards that tilt a few degrees toward the pointer with a gliding
 highlight (`bsGlassPanel`, `bsTilt`; no tilt under Reduce Motion). Tables, the inspector, forms and sheets stay opaque.
 
+## My Mac
+
+My Mac is the first screen because the question people arrive with is "where did my disk go?", not "what can my
+projects give back?". It answers in this order, top to bottom: how full the disk is (hero numeral, breakdown bar), how
+what's ready to clean and how much will be free afterwards, then one primary action — Clean Up — then the rows in
+three tiers ordered by risk (Safe to clean, Worth a look, Apps you may not need), then the folder map, collapsed.
+
+- The hero is a storage ring with a legend, like macOS's own Storage settings, beside the volume name and one
+  extra-large capsule button. Once it scrolls away, the same action pins to a bar at the bottom.
+- Rows read like System Settings: a checkbox (only for what Clean Up can run), a white symbol on a colored rounded
+  tile, a one-line title and detail, the size, and a chevron that opens the screen showing exactly what would change.
+  Rows that can't run in Clean Up show their own small bordered button instead.
+- Storage kinds use system colors (blue apps, purple developer data, orange documents…), as macOS does for storage.
+  This is the one place colors stand for categories rather than state; the accent still marks what will be cleaned.
+- Clean Up runs in the Free Space sheet, step by step, with receipts; project folders always open their review.
+
 ## Colors
 
 - **One accent.** Brand purple, applied once with `.tint` at the window root. It marks primary actions, the

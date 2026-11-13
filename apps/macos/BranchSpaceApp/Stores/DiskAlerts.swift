@@ -12,6 +12,8 @@ struct DiskAlert: Equatable {
     let body: String
     /// The disk warnings offer "Free Space…" and "Snooze"; a plain report doesn't.
     let offersActions: Bool
+    /// A "ready to clean" reminder: it offers Clean Up…, and a click opens My Mac.
+    var isCleanupReminder = false
 }
 
 /// Where notifications go. The real one is the system's; tests use a recorder.
@@ -62,6 +64,17 @@ final class DiskAlerts {
         }
         log.notice("posting a disk warning at level \(reading.level.rawValue)")
         await notifier.post(Self.alert(for: reading, growth: growthSummary()))
+    }
+
+    /// Posts a "ready to clean" reminder, asking for notification permission the first time.
+    func remindToClean(_ alert: DiskAlert) async {
+        await refreshAuthorization()
+        if authorization == .notDetermined {
+            _ = await notifier.requestAuthorization()
+            await refreshAuthorization()
+        }
+        guard authorization == .authorized || authorization == .provisional else { return }
+        await notifier.post(alert)
     }
 
     /// "Snooze": no more warnings for `interval`.
@@ -120,10 +133,12 @@ final class SystemNotifier: NSObject, DiskNotifying, UNUserNotificationCenterDel
     enum Action: String {
         case freeSpace = "branchspace.free"
         case snooze = "branchspace.snooze"
+        case cleanUp = "branchspace.cleanup"
     }
 
     static let warningCategory = "branchspace.disk-warning"
     static let reportCategory = "branchspace.disk-report"
+    nonisolated static let cleanupCategory = "branchspace.cleanup-ready"
 
     var onAction: ((Action?) -> Void)?
     private let center: UNUserNotificationCenter
@@ -134,7 +149,9 @@ final class SystemNotifier: NSObject, DiskNotifying, UNUserNotificationCenterDel
         center.delegate = self
         let free = UNNotificationAction(identifier: Action.freeSpace.rawValue, title: "Free Space…", options: [.foreground])
         let snooze = UNNotificationAction(identifier: Action.snooze.rawValue, title: "Snooze 2 h", options: [])
+        let cleanUp = UNNotificationAction(identifier: Action.cleanUp.rawValue, title: "Clean Up…", options: [.foreground])
         center.setNotificationCategories([
+            UNNotificationCategory(identifier: Self.cleanupCategory, actions: [cleanUp], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.warningCategory, actions: [free, snooze], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.reportCategory, actions: [], intentIdentifiers: [])
         ])
@@ -152,8 +169,8 @@ final class SystemNotifier: NSObject, DiskNotifying, UNUserNotificationCenterDel
         let content = UNMutableNotificationContent()
         content.title = alert.title
         content.body = alert.body
-        content.categoryIdentifier = alert.offersActions ? Self.warningCategory : Self.reportCategory
-        content.interruptionLevel = alert.offersActions ? .timeSensitive : .active
+        content.categoryIdentifier = alert.isCleanupReminder ? Self.cleanupCategory : (alert.offersActions ? Self.warningCategory : Self.reportCategory)
+        content.interruptionLevel = alert.offersActions && !alert.isCleanupReminder ? .timeSensitive : .active
         content.threadIdentifier = "branchspace.disk"
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
@@ -168,7 +185,10 @@ final class SystemNotifier: NSObject, DiskNotifying, UNUserNotificationCenterDel
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        let action = Action(rawValue: response.actionIdentifier)
-        await MainActor.run { onAction?(action) }
+        var action = Action(rawValue: response.actionIdentifier)
+        // A click on a cleanup reminder itself opens My Mac, like its button.
+        if action == nil, response.notification.request.content.categoryIdentifier == Self.cleanupCategory { action = .cleanUp }
+        let chosen = action
+        await MainActor.run { onAction?(chosen) }
     }
 }

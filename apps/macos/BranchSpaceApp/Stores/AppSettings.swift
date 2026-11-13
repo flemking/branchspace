@@ -72,6 +72,9 @@ final class AppSettings {
     private static let lowThresholdKey = "BranchSpace.lowThresholdGB"
     private static let criticalThresholdKey = "BranchSpace.criticalThresholdGB"
     private static let pinsFreeSpaceKey = "BranchSpace.pinsFreeSpaceInMenuBar"
+    private static let smartScanKey = "BranchSpace.smartScan"
+    private static let cleanupRemindersKey = "BranchSpace.cleanupReminders"
+    private static let dockBadgeKey = "BranchSpace.dockBadge"
 
     static let defaultLowThresholdGB = 20.0
     static let defaultCriticalThresholdGB = 8.0
@@ -110,6 +113,33 @@ final class AppSettings {
         didSet {
             guard watchesDisk != oldValue else { return }
             defaults.set(watchesDisk, forKey: Self.watchesDiskKey)
+            onProactiveChange?()
+        }
+    }
+
+    /// Whether BranchSpace measures the whole Mac by itself — shortly after launch, then every few hours — so My Mac is
+    /// ready when you open it. On by default; it only reads sizes.
+    var smartScan: Bool {
+        didSet {
+            guard smartScan != oldValue else { return }
+            defaults.set(smartScan, forKey: Self.smartScanKey)
+            onProactiveChange?()
+        }
+    }
+
+    /// Whether a notification says when there's a lot that's safe to clean (at most every few days). On by default.
+    var cleanupReminders: Bool {
+        didSet {
+            guard cleanupReminders != oldValue else { return }
+            defaults.set(cleanupReminders, forKey: Self.cleanupRemindersKey)
+        }
+    }
+
+    /// Whether BranchSpace's Dock icon shows how much is safe to clean. On by default.
+    var showsCleanupBadge: Bool {
+        didSet {
+            guard showsCleanupBadge != oldValue else { return }
+            defaults.set(showsCleanupBadge, forKey: Self.dockBadgeKey)
             onProactiveChange?()
         }
     }
@@ -187,6 +217,9 @@ final class AppSettings {
         opensAtLogin = loginItem.isEnabled
         watchesDisk = defaults.object(forKey: Self.watchesDiskKey) as? Bool ?? true
         autoPrunes = defaults.object(forKey: Self.autoPrunesKey) as? Bool ?? true
+        smartScan = defaults.object(forKey: Self.smartScanKey) as? Bool ?? true
+        cleanupReminders = defaults.object(forKey: Self.cleanupRemindersKey) as? Bool ?? true
+        showsCleanupBadge = defaults.object(forKey: Self.dockBadgeKey) as? Bool ?? true
         let low = defaults.object(forKey: Self.lowThresholdKey) as? Double ?? Self.defaultLowThresholdGB
         let critical = defaults.object(forKey: Self.criticalThresholdKey) as? Double ?? Self.defaultCriticalThresholdGB
         lowThresholdGB = max(low, critical)

@@ -59,13 +59,31 @@ struct MenuBarContent: View {
 
             VStack(spacing: BSSpacing.s) {
                 let low = model.diskWatcher.level != .ok
-                Button {
-                    model.openRelief()
-                } label: {
-                    Text(freeSpaceTitle).frame(maxWidth: .infinity)
+                let ready = model.readyToCleanBytes
+                if ready > 0 {
+                    Button {
+                        model.openMyMac()
+                        model.cleanUpMac()
+                    } label: {
+                        Text("Clean Up \(branchSpaceFormatBytes(ready))").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(low ? BSColor.danger : BSColor.accent)
+                    .help("Clean everything that rebuilds by itself — caches, old builds, Docker leftovers")
+                    Button {
+                        model.openRelief()
+                    } label: {
+                        Text(freeSpaceTitle).frame(maxWidth: .infinity)
+                    }
+                } else {
+                    Button {
+                        model.openRelief()
+                    } label: {
+                        Text(freeSpaceTitle).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(low ? BSColor.danger : BSColor.accent)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(low ? BSColor.danger : BSColor.accent)
                 Button {
                     openMainWindow()
                 } label: {

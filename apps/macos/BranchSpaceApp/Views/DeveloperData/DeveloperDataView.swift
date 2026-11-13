@@ -101,6 +101,25 @@ private struct DevDataHero: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: BSSpacing.s) {
+                Button {
+                    model.cleanAllDeveloperData()
+                } label: {
+                    Text(keepInUse > 0 ? "Clean All \(branchSpaceFormatBytes(keepInUse))" : "Clean All")
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .padding(.horizontal, BSSpacing.s)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .disabled(keepInUse == 0 || data.isScanning || model.relief.phase == .running)
+                .help("Clean every item below that can be cleaned, keeping what's in use, one after another.")
+                if !model.isPro { ProBadge() }
+                Text("Or use Clean… on a row to choose what goes.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             StorageBar(segments: segments, height: 10) { segment in
                 model.developerData.selection = model.developerData.sections
                     .first { $0.category.rawValue == segment.id }?.items.first?.id
@@ -108,6 +127,11 @@ private struct DevDataHero: View {
         }
         .bsGlassPanel()
         .bsAnimation(BSMotion.hero, value: data.cleanableBytes)
+    }
+
+    /// What Clean All gives back: each target keeping what's in use.
+    private var keepInUse: UInt64 {
+        model.developerData.measurements.filter { $0.target.cleaning != .informational }.reduce(0) { $0 + $1.keepInUseBytes }
     }
 
     private var summary: String {
@@ -220,9 +244,25 @@ private struct DevDataRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Group {
+                if measurement.target.cleaning == .informational {
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting(measurement.locations)
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .help("Show in Finder")
+                } else {
+                    Button("Clean…") { model.cleanDeveloperData(measurement, level: .keepInUse) }
+                        .disabled(measurement.keepInUseBytes == 0 && measurement.freeableBytes == 0)
+                        .help("Review exactly what this cleans, then run it")
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(width: 70, alignment: .trailing)
         }
         .padding(.vertical, BSSpacing.xxs)
-        .accessibilityElement(children: .combine)
     }
 
     private var caption: String {

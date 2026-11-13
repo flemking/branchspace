@@ -76,7 +76,8 @@ struct SidebarView: View {
 
     private func badge(for item: NavigationItem) -> Int {
         switch item {
-        case .overview: return 0
+        case .overview, .myMac: return 0
+        case .apps: return model.mac.inventory.map { $0.leftovers.count } ?? 0
         case .worktrees: return model.presenter.sidebarBadge
         case .activity: return ReceiptPresentation.attentionCount(model.receipts)
         case .developerData, .docker: return 0

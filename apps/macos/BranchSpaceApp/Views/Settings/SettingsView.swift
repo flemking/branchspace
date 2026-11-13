@@ -78,6 +78,10 @@ private struct DiskSettingsTab: View {
                 .disabled(!model.isPro || !settings.watchesDisk)
                 Toggle("Show free space in the menu bar all the time", isOn: $settings.pinsFreeSpaceInMenuBar)
                     .disabled(!settings.watchesDisk)
+                Toggle("Measure my whole Mac in the background", isOn: $settings.smartScan)
+                Toggle("Tell me when there's a lot that's safe to clean", isOn: $settings.cleanupReminders)
+                    .disabled(!settings.smartScan)
+                Toggle("Show what's safe to clean on the Dock icon", isOn: $settings.showsCleanupBadge)
             } header: {
                 Text("Automatic")
             } footer: {

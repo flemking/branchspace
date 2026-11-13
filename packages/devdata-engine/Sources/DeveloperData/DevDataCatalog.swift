@@ -10,6 +10,7 @@ public enum DevDataCategory: String, CaseIterable, Codable, Sendable, Comparable
     case mlModels
     case agentData
     case editors
+    case appCaches
 
     public var displayName: String {
         switch self {
@@ -21,6 +22,7 @@ public enum DevDataCategory: String, CaseIterable, Codable, Sendable, Comparable
         case .mlModels: "AI models"
         case .agentData: "AI agent data"
         case .editors: "Editors"
+        case .appCaches: "Browser & app caches"
         }
     }
 
@@ -34,6 +36,7 @@ public enum DevDataCategory: String, CaseIterable, Codable, Sendable, Comparable
         case .mlModels: "brain"
         case .agentData: "cpu"
         case .editors: "chevron.left.forwardslash.chevron.right"
+        case .appCaches: "globe"
         }
     }
 
@@ -509,6 +512,92 @@ public enum DevDataCatalog {
             cleaning: .trash(DevDataTrashRule()),
             whySafe: "Cursor rebuilds its caches. Quit it first.", restore: "Cursor recreates them on launch.",
             inUseProcesses: ["Cursor"]),
+
+        // MARK: More package caches and toolchains
+        DevDataTarget(
+            id: "node-gyp", name: "node-gyp headers", category: .packageCaches, paths: ["Library/Caches/node-gyp"],
+            summary: "Node.js headers node-gyp downloaded to build native modules, one folder per Node version.",
+            cleaning: .trash(DevDataTrashRule(keepNewest: 1, allowsEverything: true)),
+            whySafe: "The newest version's headers are kept; node-gyp downloads the others again when a native module builds.",
+            restore: redownload),
+        DevDataTarget(
+            id: "uv-python", name: "Python versions (uv)", category: .toolchains, paths: [".local/share/uv/python"],
+            summary: "Python interpreters uv downloaded for your environments.",
+            cleaning: .informational,
+            whySafe: "Removing an interpreter an environment uses would break it, so BranchSpace only shows its size. Use `uv python uninstall <version>`.", restore: "—"),
+        DevDataTarget(
+            id: "uv-tools", name: "uv tools", category: .toolchains, paths: [".local/share/uv/tools"],
+            summary: "Command-line tools installed with `uv tool install`, each in its own environment.",
+            cleaning: .informational,
+            whySafe: "They're tools you installed, so BranchSpace only shows their size. Use `uv tool uninstall <name>`.", restore: "—"),
+        DevDataTarget(
+            id: "android-sdk", name: "Android SDK", category: .toolchains, paths: ["Library/Android/sdk"], environmentOverride: "ANDROID_HOME",
+            summary: "Android platforms, build tools, emulator system images and NDKs.",
+            cleaning: .informational,
+            whySafe: "Builds need the parts they target, so BranchSpace only shows its size. Remove old system images and NDKs in Android Studio → SDK Manager.", restore: "—",
+            inUseProcesses: ["studio", "emulator", "adb"]),
+        DevDataTarget(
+            id: "android-avd", name: "Android emulators", category: .toolchains, paths: [".android/avd"],
+            summary: "The disks of the Android emulators you created.",
+            cleaning: .informational,
+            whySafe: "Each emulator's disk holds the apps and data installed on it, so BranchSpace only shows the size. Delete unused ones in Android Studio → Device Manager.", restore: "—",
+            inUseProcesses: ["emulator", "qemu-system-aarch64"]),
+
+        // MARK: More AI models
+        DevDataTarget(
+            id: "u2net", name: "rembg models", category: .mlModels, paths: [".u2net"],
+            summary: "Background-removal models rembg downloaded.",
+            cleaning: .trash(DevDataTrashRule(allowsEverything: true)),
+            whySafe: "rembg downloads a model again the next time it's used.", restore: redownload),
+        DevDataTarget(
+            id: "bark", name: "Bark voice models", category: .mlModels, paths: [".cache/bark"],
+            summary: "Text-to-speech models Bark downloaded.",
+            cleaning: .trash(DevDataTrashRule(allowsEverything: true)),
+            whySafe: "Bark downloads its models again the next time it runs.", restore: redownload),
+        DevDataTarget(
+            id: "unsloth", name: "Unsloth", category: .mlModels, paths: [".unsloth"],
+            summary: "Unsloth's models, fine-tuning runs and settings.",
+            cleaning: .informational,
+            whySafe: "It can hold models you trained, so BranchSpace only shows its size.", restore: "—"),
+
+        // MARK: More AI agent data
+        DevDataTarget(
+            id: "codex-generated-images", name: "Codex generated images", category: .agentData, paths: [".codex/generated_images"],
+            summary: "Images Codex generated in past sessions.",
+            cleaning: .informational,
+            whySafe: "They're things you made, so BranchSpace only shows their size. Keep the ones you want, then delete the folder in Finder.", restore: "—"),
+        DevDataTarget(
+            id: "superpowers-worktrees", name: "Superpowers worktrees", category: .agentData, paths: [".config/superpowers/worktrees"],
+            summary: "Git worktrees Superpowers created for Claude Code branches, with their dependencies.",
+            cleaning: .informational,
+            whySafe: "Worktrees can hold work that isn't committed, so they're cleaned from Worktrees after a Git check, never from here. Add this folder in Worktrees to see each one.", restore: "—"),
+        DevDataTarget(
+            id: "opencode", name: "opencode", category: .agentData, paths: [".local/share/opencode"],
+            summary: "opencode's sessions, snapshots and logs.",
+            cleaning: .informational,
+            whySafe: "It holds your session history, so BranchSpace only shows its size.", restore: "—"),
+
+        // MARK: Browser & app caches
+        DevDataTarget(
+            id: "chrome-cache", name: "Chrome cache", category: .appCaches, paths: ["Library/Caches/Google/Chrome"],
+            summary: "Web pages, images and scripts Chrome cached. Not your history, passwords or tabs.",
+            cleaning: .trash(DevDataTrashRule(allowsEverything: true)),
+            whySafe: "It's a cache: Chrome downloads what a page needs again. Quit Chrome first.", restore: "Chrome rebuilds it as you browse.",
+            inUseProcesses: ["Google Chrome"]),
+        DevDataTarget(
+            id: "claude-desktop-cache", name: "Claude desktop app caches", category: .appCaches,
+            paths: ["Library/Application Support/Claude/Cache", "Library/Application Support/Claude/Code Cache", "Library/Application Support/Claude/GPUCache"],
+            summary: "Web content and compiled code the Claude desktop app caches.",
+            cleaning: .trash(DevDataTrashRule(allowsEverything: true)),
+            whySafe: "Caches the app rebuilds; your chats live online. Quit Claude first.", restore: "The app recreates them on launch.",
+            inUseProcesses: ["Claude"]),
+        DevDataTarget(
+            id: "slack-cache", name: "Slack caches", category: .appCaches,
+            paths: ["Library/Application Support/Slack/Cache", "Library/Application Support/Slack/Code Cache", "Library/Application Support/Slack/Service Worker/CacheStorage"],
+            summary: "Images, files and code Slack cached.",
+            cleaning: .trash(DevDataTrashRule(allowsEverything: true)),
+            whySafe: "Caches Slack downloads again; messages live in Slack. Quit Slack first.", restore: "Slack recreates them on launch.",
+            inUseProcesses: ["Slack"]),
     ]
 
     public static func target(id: String) -> DevDataTarget? { targets.first { $0.id == id } }

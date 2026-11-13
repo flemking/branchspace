@@ -20,9 +20,9 @@ import ScannerCore
 final class AppModel {
     /// The sidebar's selection, stored as the optional `List(selection:)` expects so the sidebar binds to it directly.
     /// Deselecting isn't a state the app understands, so reads fall back to Overview.
-    var sidebarSelection: NavigationItem? = .overview
+    var sidebarSelection: NavigationItem? = .myMac
     var selection: NavigationItem {
-        get { sidebarSelection ?? .overview }
+        get { sidebarSelection ?? .myMac }
         set { sidebarSelection = newValue }
     }
     /// The worktrees selected in the Worktrees table, by project id.
@@ -85,6 +85,8 @@ final class AppModel {
     let developerData = DeveloperDataController()
     /// Docker's images, build cache, containers and volumes.
     let docker = DockerController()
+    /// The whole Mac: where the disk's space goes, rebuildable folders wherever they are, and installed apps.
+    let mac = MacOverviewController()
     /// True while BranchSpace's own items are being deleted from the Trash.
     private(set) var isEmptyingTrash = false
     /// Free space on the disk your work lives on, watched in the background (free).
@@ -94,7 +96,7 @@ final class AppModel {
     /// What the last automatic prune did, for the menu bar and Settings.
     private(set) var lastAutoPrune: (outcome: AutoPruner.Outcome, at: Date)?
     /// Notifications need a real app bundle; a bare `swift run` binary has none.
-    private var diskAlerts: DiskAlerts?
+    var diskAlerts: DiskAlerts?
     private let autoPruner = AutoPruner()
     /// A Developer Data cleanup on screen: reviewing, running or finished.
     var devDataCleaning: DevDataCleaningSession?
@@ -844,6 +846,7 @@ extension AppModel {
             notifier.onAction = { [weak self] action in
                 switch action {
                 case .snooze: self?.diskAlerts?.snooze()
+                case .cleanUp: self?.openMyMac()
                 case .freeSpace, nil: self?.openRelief()
                 }
             }
@@ -876,6 +879,7 @@ extension AppModel {
         diskWatcher.lowGB = settings.lowThresholdGB
         diskWatcher.criticalGB = settings.criticalThresholdGB
         if settings.watchesDisk { diskWatcher.start() } else { diskWatcher.stop() }
+        configureSmartScan()
     }
 
     private func diskReading(_ reading: DiskWatcher.Reading) {
@@ -998,7 +1002,7 @@ extension AppModel {
 
     /// One Developer Data cleanup as a step: run without its sheet (the caller already showed what it does), through
     /// the same session as everywhere — receipt first, in-use check, measured afterwards.
-    private func cleaningStep(_ plan: DevDataCleaningPlan, id: String) -> ReliefStep {
+    func cleaningStep(_ plan: DevDataCleaningPlan, id: String) -> ReliefStep {
         ReliefStep(id: id, title: plan.name) { [weak self] in
             guard let self else { return .failed("BranchSpace was closed.") }
             let session = DevDataCleaningSession(plan: plan, history: self.history) { [weak self] finished in

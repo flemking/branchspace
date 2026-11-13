@@ -108,6 +108,8 @@ private struct DetailRouter: View {
     @ViewBuilder
     private var content: some View {
         switch model.selection {
+        case .myMac: MyMacView()
+        case .apps: AppsView()
         case .overview: OverviewView()
         case .worktrees: WorktreesView()
         case .activity: ActivityView()
@@ -126,6 +128,18 @@ private struct DetailRouter: View {
             if data.isScanning && data.measurements.isEmpty { return "Measuring…" }
             let found = "\(branchSpaceFormatBytes(data.totalOnDiskBytes)) outside your projects"
             return data.isScanning ? "\(found) · measuring…" : found
+        }
+        if model.selection == .myMac {
+            let mac = model.mac
+            if mac.isScanning {
+                return mac.progress.map { "Measuring… \(branchSpaceFormatBytes($0.bytes)) so far" } ?? "Measuring your Mac…"
+            }
+            guard let storage = model.volumeStorage else { return "" }
+            return "\(branchSpaceFormatBytes(storage.availableBytes)) free of \(branchSpaceFormatBytes(storage.totalBytes))"
+        }
+        if model.selection == .apps {
+            guard let inventory = model.mac.inventory else { return "Reading your apps…" }
+            return "\(inventory.apps.count) apps · \(branchSpaceFormatBytes(inventory.appBytes)) with their data"
         }
         if model.selection == .activity {
             let count = model.receipts.count

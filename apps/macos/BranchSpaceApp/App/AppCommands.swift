@@ -33,7 +33,7 @@ struct BranchSpaceCommands: Commands {
 
         CommandGroup(after: .textEditing) {
             Button("Find…") {
-                if model.selection == .overview { model.selection = .worktrees }
+                if model.selection == .overview || model.selection == .myMac { model.selection = .worktrees }
                 model.searchFocusRequest &+= 1
             }
             .keyboardShortcut("f", modifiers: .command)
@@ -50,7 +50,7 @@ struct BranchSpaceCommands: Commands {
                 model.isInspectorPresented.toggle()
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
-            .disabled(model.selection == .overview)
+            .disabled(model.selection == .overview || model.selection == .myMac)
             Button(model.worktreeGrouping == .repository ? "Stop Grouping by Repository" : "Group by Repository") {
                 model.worktreeGrouping = model.worktreeGrouping == .repository ? .none : .repository
             }
