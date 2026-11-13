@@ -340,10 +340,10 @@ private struct KindCard: View {
                     ready > 0 && !running ? { model.cleanUpMac() } : nil)
         }
         switch kind {
-        case .rebuildable: return ("Review Project Builds", true, { model.perform(.worktrees) })
+        case .rebuildable: return ("Review project builds", true, { model.perform(.worktrees) })
         case .developer: return ("Open Developer Data", true, { model.selection = .developerData })
-        case .apps: return ("Review Unused Apps", false, { model.perform(.apps(.unused)) })
-        case .appData: return ("Review Leftovers", false, { model.perform(.apps(.leftovers)) })
+        case .apps: return ("Review unused apps", false, { model.perform(.apps(.unused)) })
+        case .appData: return ("Review leftovers", false, { model.perform(.apps(.leftovers)) })
         case .trash: return ("Open Trash", false, { model.perform(.openTrash) })
         case .systemTools where Self.hasHomebrew:
             // The Homebrew target's own prune, reviewed first like any Developer Data cleanup.

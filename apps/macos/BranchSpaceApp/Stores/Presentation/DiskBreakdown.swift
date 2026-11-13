@@ -9,14 +9,14 @@ struct DiskBreakdown: Equatable {
 
         var label: String {
             switch self {
-            case .rebuildable: "Rebuildable project data"
-            case .developer: "Developer tools & caches"
+            case .rebuildable: "Project builds"
+            case .developer: "Developer tools"
             case .apps: "Apps"
             case .appData: "App data"
-            case .documents: "Documents & files"
-            case .media: "Music, photos & video"
+            case .documents: "Documents"
+            case .media: "Music & photos"
             case .trash: "Trash"
-            case .systemTools: "Homebrew & shared libraries"
+            case .systemTools: "Homebrew & libraries"
             case .other: "macOS & other"
             }
         }
