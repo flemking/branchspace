@@ -326,8 +326,13 @@ private struct InsightRow: View {
 
     private var isPrimary: Bool { insight.kind == .diskFilling || insight.kind == .readyToClean }
 
-    private var color: Color {
-        switch insight.kind {
+    private var color: Color { insight.kind.color }
+}
+
+extension CareInsight.Kind {
+    /// The insight's dot (Smart Care's feed, the menu bar's latest insight).
+    var color: Color {
+        switch self {
         case .diskFilling: BSKindColor.danger
         case .readyToClean, .idleProjects: BSKindColor.builds
         case .dockerCacheGrew: BSKindColor.docker

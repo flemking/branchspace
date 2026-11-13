@@ -182,21 +182,28 @@ struct TrendChart: View {
     }
 }
 
-/// A small line with no axes, for the menu bar and summary cards.
+/// A small line with no axes, for the menu bar and summary cards. With a selection, hovering marks the day.
 struct Sparkline: View {
     let points: [TrendPoint]
     var color: Color = BSKindColor.free
     var height: CGFloat = 36
+    var selection: Binding<Date?>?
 
     var body: some View {
-        Chart(points) { point in
-            AreaMark(x: .value("Day", point.date), y: .value("Value", point.value))
-                .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), color.opacity(0)], startPoint: .top, endPoint: .bottom))
-                .interpolationMethod(.monotone)
-            LineMark(x: .value("Day", point.date), y: .value("Value", point.value))
-                .foregroundStyle(color)
-                .interpolationMethod(.monotone)
+        Chart {
+            ForEach(points) { point in
+                AreaMark(x: .value("Day", point.date), y: .value("Value", point.value))
+                    .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.monotone)
+                LineMark(x: .value("Day", point.date), y: .value("Value", point.value))
+                    .foregroundStyle(color)
+                    .interpolationMethod(.monotone)
+            }
+            if let day = selection?.wrappedValue {
+                RuleMark(x: .value("Day", day)).foregroundStyle(Color.primary.opacity(0.25))
+            }
         }
+        .chartXSelection(value: selection ?? .constant(nil))
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .chartYScale(domain: .automatic(includesZero: false))

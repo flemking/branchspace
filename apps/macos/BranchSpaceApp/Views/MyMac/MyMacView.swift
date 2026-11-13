@@ -134,12 +134,14 @@ private func diskShare(_ bytes: UInt64, of total: UInt64) -> String {
 
 // MARK: - Toolbar
 
-/// "Smart Care on · scanned 12 min ago", or a neutral "Smart Care off".
+/// "Smart Care on · scanned 12 min ago", or a neutral "Smart Care off". Opens Smart Care.
 private struct SmartCarePill: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Group {
+        Button {
+            model.selection = .smartCare
+        } label: {
             if model.settings.smartScan {
                 TimelineView(.everyMinute) { context in
                     StatusPill(text: text(now: context.date))
@@ -148,9 +150,12 @@ private struct SmartCarePill: View {
                 StatusPill(text: "Smart Care off", color: .secondary)
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(model.settings.smartScan ? "Smart Care on" : "Smart Care off")
+        .accessibilityHint("Opens Smart Care")
         .help(model.settings.smartScan
-              ? "BranchSpace measures your Mac in the background every 6 hours. Change it in Settings."
-              : "Background measuring is off. Turn on Smart Scan in Settings.")
+              ? "BranchSpace measures your Mac in the background every 6 hours. Click to open Smart Care."
+              : "Background measuring is off. Click to open Smart Care.")
     }
 
     private func text(now: Date) -> String {
