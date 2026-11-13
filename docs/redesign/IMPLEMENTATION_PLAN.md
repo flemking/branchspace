@@ -92,4 +92,39 @@ baseline in `457be5a`).
 
 ## Status log
 
-(updated as work lands — see the bottom of this file)
+All on `redesign-v2`, not pushed. `swift build` clean, `swift test` 192 tests green. The bundled app launches on a
+fixture workspace and stays up; **no screen has been checked visually yet**.
+
+| Commit | What | Real vs. stubbed |
+|---|---|---|
+| `013d072` | Foundation: Lexend, palette, cards, charts, grouped sidebar | — |
+| `45bb741` | `daily_samples` (V6), `TrendsStore`, `Forecast` | Free space recorded on each disk reading (≤ hourly), Docker cache on each read, app last-used days on each apps read |
+| `1b214bd` | My Mac | All real. "macOS & other" has no breakdown (no data source) |
+| `063fe4b` | Clean Up running + Done, one `cleanup:<id>` summary receipt per run | All real; running line shows the step's command, not live output |
+| `153ad50` | Developer Data (treemap + List, Clean Selected) | All real |
+| `b9e07a7` | Projects (Overview + Worktrees merged, bubble map, Folders card) | All real; "Not scanned" shows a folder count, not GB |
+| `5230958` | Docker (usage bar, build-cache history, three lanes) | All real; volumes shown, never removable |
+| `aeeb0d4` | Apps (recency bar, split rows, leftovers, installers, 12-week inspector) | All real; days-opened only as good as how often apps are read |
+| `3c06490` | Smart Care (status, recovered, weekly chart, Autopilot rules, Noticed) | All real |
+| `df3dd4a` | Menu bar extra | All real |
+
+### Decisions taken while building (safer option)
+
+- Idle threshold is the scanner's existing **30 days**, not the mockup's 45 (changing it would change scanner behavior).
+- Weekly safe clean = existing automatable tool prunes only, on the first Smart Scan ≥ 7 days after the last run (no
+  "Sunday 03:00 when idle"). Autopilot prunes are marked `devdata:auto:<target>` to chart them apart.
+- Recovered totals skip `cleanup:` summary receipts (each step keeps its own receipt), so nothing counts twice.
+- Apple's own apps outside the App Store are never offered (Apps page and My Mac planner).
+- Docker build cache uses the gentler prune; the v1 "clean everything" (`builder prune -a`) is gone from the page.
+- Project Clean, Dev Data Clean and Docker Clean all run through the Clean Up sheet (receipt + skipped reasons).
+- Smart Care's "safe to clean" insight opens My Mac rather than starting a clean without confirmation.
+
+### Not built — the mockups imply a behavior change (needs your call)
+
+1. Docker **volume removal** (`docker volume rm`) — no code removes volumes today.
+2. **45-day** idle threshold instead of 30.
+3. Measuring **unscanned folders** to show "Not scanned · 70 GB".
+4. Homebrew **`brew cleanup`** as a My Mac action.
+5. Scheduled Autopilot time + idle detection, monthly report, dismissable feed items, "Pause 1 h" in the menu bar.
+6. Age-based Docker build cache ("layers older than 7 days") — `docker system df` doesn't give ages.
+7. 24 h Undo window (relying on Put Back).
