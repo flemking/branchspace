@@ -360,6 +360,8 @@ enum MacCleanupPlanner {
         return inventory.apps
             .filter { app in
                 guard app.totalBytes >= appMinimumBytes, !inputs.runningApps.contains(app.url.path) else { return false }
+                // Same rule as the Apps page: Apple's own apps outside the App Store are part of macOS, never offered.
+                guard !app.isApple || app.isAppStore else { return false }
                 guard let idle = app.idleDays(now: inputs.now) else { return true }
                 return idle >= idleDays
             }

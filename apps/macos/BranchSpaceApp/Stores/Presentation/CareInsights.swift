@@ -127,7 +127,7 @@ enum CareRecovery {
     /// Bytes recovered this calendar month and how many cleanups that was. Sums with `ReceiptPresentation.recoveredBytes`.
     static func month(_ receipts: [CleanupReceipt], now: Date, calendar: Calendar = .current) -> (bytes: UInt64, count: Int) {
         let mine = receipts.filter { calendar.isDate($0.createdAt, equalTo: now, toGranularity: .month) }
-        return (ReceiptPresentation.recoveredBytes(mine), mine.filter { $0.status != .reverted && $0.estimatedBytes > 0 }.count)
+        return (ReceiptPresentation.recoveredBytes(mine), mine.filter { $0.status != .reverted && !$0.isCleanUpSummary && $0.estimatedBytes > 0 }.count)
     }
 
     /// The last `count` weeks, oldest first, this week last.
