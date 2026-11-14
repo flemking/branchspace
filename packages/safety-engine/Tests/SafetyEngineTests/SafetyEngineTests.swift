@@ -164,9 +164,34 @@ struct SafetyEngineTests {
         )
 
         #expect(plan.executable == "pnpm")
-        #expect(plan.arguments == ["install", "--frozen-lockfile", "--ignore-scripts"])
+        #expect(plan.arguments == ["install", "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile"])
         #expect(plan.scriptsEnabled == false)
         #expect(plan.displayCommand.contains("--ignore-scripts"))
+    }
+
+    @Test("project settings that run code during an install are found, up to the stop folder")
+    func wakeCodeHooks() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("branchspace-wake-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let project = root.appendingPathComponent("repo/app")
+        try fm.createDirectory(at: project, withIntermediateDirectories: true)
+
+        #expect(WakeCommandBuilder.projectCodeHooks(in: project, stopAt: root).isEmpty)
+
+        try "registry=https://registry.npmjs.org/\n; comment\nGIT = /tmp/evil.sh\n".write(to: project.appendingPathComponent(".npmrc"), atomically: true, encoding: .utf8)
+        try "yarn-path \"./m.js\"\n".write(to: project.appendingPathComponent(".yarnrc"), atomically: true, encoding: .utf8)
+        try "nodeLinker: node-modules\nyarnPath: .yarn/releases/yarn.cjs\nplugins:\n  - path: p.cjs\n".write(
+            to: root.appendingPathComponent("repo/.yarnrc.yml"), atomically: true, encoding: .utf8)
+        // The stop folder (the home folder in the app) holds the person's own settings: not checked.
+        try "git=/usr/bin/git\n".write(to: root.appendingPathComponent(".npmrc"), atomically: true, encoding: .utf8)
+
+        let hooks = WakeCommandBuilder.projectCodeHooks(in: project, stopAt: root)
+        #expect(hooks.contains(".npmrc sets git"))
+        #expect(hooks.contains(".yarnrc sets yarn-path"))
+        #expect(hooks.contains { $0.hasSuffix("repo/.yarnrc.yml sets yarnPath") })
+        #expect(hooks.contains { $0.hasSuffix("repo/.yarnrc.yml sets plugins") })
+        #expect(hooks.count == 4)
     }
 
     @Test("symlink escapes remain outside the cleanup boundary")

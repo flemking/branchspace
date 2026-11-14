@@ -205,10 +205,20 @@ struct WakeSheet: View {
                 Text("Wake \(session.projectName)")
                     .font(.title2.weight(.semibold))
                     .bsRounded()
-                Text("Reinstalls dependencies from the lockfile, with install scripts disabled. Nothing else changes.")
+                Text("Reinstalls dependencies from the lockfile, with install scripts disabled.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if !session.codeHooks.isEmpty {
+                    Label {
+                        Text("This project's settings can still run code during the install: \(session.codeHooks.joined(separator: ", ")). Only wake it if you trust where it came from.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                    }
+                    .font(.callout)
+                    .foregroundStyle(BSColor.warning)
+                }
                 CommandField(command: session.plan.displayCommand)
                 Text(branchSpaceCompactPath(session.plan.workingDirectory))
                     .bsPath()
@@ -239,7 +249,7 @@ struct WakeSheet: View {
                     Button("Stop") { session.cancel() }
                 case .ready:
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("Wake") { session.start() }
+                    Button(session.codeHooks.isEmpty ? "Wake" : "Wake Anyway") { session.start() }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 case .failed, .cancelled:

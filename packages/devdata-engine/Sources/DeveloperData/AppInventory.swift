@@ -185,9 +185,13 @@ public struct AppInventoryScanner: Sendable {
             let bundleID = info["CFBundleIdentifier"] as? String
             let name = (info["CFBundleDisplayName"] as? String) ?? (info["CFBundleName"] as? String) ?? bundle.deletingPathExtension().lastPathComponent
             let fileName = bundle.deletingPathExtension().lastPathComponent
+            let apple = bundleID?.hasPrefix("com.apple.") ?? false
             var data: [AppDataLocation] = []
             for (kind, folder, names) in entries {
                 for entry in names where Self.belongs(entry: entry, bundleID: bundleID, names: [name, fileName]) {
+                    // macOS's and shared vendor folders (com.apple.*, Google, JetBrains…) never go with one app, except
+                    // an Apple app's folders named by its own identifier.
+                    if Self.isSystem(entry), !(apple && Self.belongs(entry: entry, bundleID: bundleID, names: [])) { continue }
                     let url = folder.appendingPathComponent(entry)
                     guard !claimed.contains(url.path) else { continue }
                     claimed.insert(url.path)
@@ -200,7 +204,7 @@ public struct AppInventoryScanner: Sendable {
             apps.append(InstalledApp(
                 url: bundle, name: name, bundleID: bundleID, version: info["CFBundleShortVersionString"] as? String,
                 bundleBytes: measure(bundle), dataLocations: data.sorted { $0.bytes > $1.bytes },
-                isApple: bundleID?.hasPrefix("com.apple.") ?? false,
+                isApple: apple,
                 isAppStore: FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Contents/_MASReceipt").path),
                 lastUsed: opened ?? estimate, lastUsedIsEstimate: opened == nil && estimate != nil
             ))
@@ -275,7 +279,13 @@ public struct AppInventoryScanner: Sendable {
             : entry
         let lowered = base.lowercased()
         if let bundleID = bundleID?.lowercased(), !bundleID.isEmpty {
-            if lowered == bundleID || lowered.hasPrefix(bundleID + ".") || lowered.hasSuffix("." + bundleID) { return true }
+            // The identifier comes from the app's own Info.plist. A short one ("com", "com.google") would claim a whole
+            // vendor's or macOS's folders, so it needs two parts to match at all and three to claim `id.something`.
+            let parts = bundleID.split(separator: ".", omittingEmptySubsequences: false)
+            if parts.count >= 2, !parts.contains(where: \.isEmpty) {
+                if lowered == bundleID || lowered.hasSuffix("." + bundleID) { return true }
+                if parts.count >= 3, lowered.hasPrefix(bundleID + ".") { return true }
+            }
             if loose {
                 let parts = bundleID.split(separator: ".").map(String.init).filter { $0.count >= 4 && !["com", "org", "net", "app", "mac", "macos", "desktop"].contains($0) }
                 let entryKey = normalized(base)

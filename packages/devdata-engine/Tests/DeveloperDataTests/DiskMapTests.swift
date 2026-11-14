@@ -96,6 +96,31 @@ struct AppInventoryTests {
         #expect(!AppInventoryScanner.belongs(entry: "Citro Labs", bundleID: "com.citrolabs.ego", names: ["ego lite"]))
     }
 
+    @Test("a short bundle identifier or a vendor name doesn't claim other apps' folders")
+    func shortIdentifiers() throws {
+        #expect(!AppInventoryScanner.belongs(entry: "com.apple.Safari.plist", bundleID: "com", names: ["X"]))
+        #expect(!AppInventoryScanner.belongs(entry: "com.google.Chrome", bundleID: "com.google", names: ["X"]))
+        #expect(!AppInventoryScanner.belongs(entry: "com.other.app", bundleID: "com..", names: ["X"]))
+
+        // An app whose Info.plist says "com" and whose name is "Google" claims nothing of anyone else's.
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("apps-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let fm = FileManager.default
+        let app = home.appendingPathComponent("Applications/Google.app/Contents")
+        try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        let plist: [String: Any] = ["CFBundleIdentifier": "com", "CFBundleName": "Google"]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: app.appendingPathComponent("Info.plist"))
+        for path in ["Library/Preferences/com.apple.dock.plist", "Library/Preferences/com.other.app.plist",
+                     "Library/Application Support/com.other.app/a", "Library/Application Support/Google/Chrome/b"] {
+            let url = home.appendingPathComponent(path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 1, count: 16).write(to: url)
+        }
+        let inventory = AppInventoryScanner(home: home, applicationFolders: [home.appendingPathComponent("Applications")],
+                                            lastOpened: { _ in nil }, protected: []).scan()
+        #expect(try #require(inventory.apps.first).dataLocations.isEmpty)
+    }
+
     @Test("macOS's own folders are never leftovers")
     func system() {
         #expect(AppInventoryScanner.isSystem("com.apple.Safari"))

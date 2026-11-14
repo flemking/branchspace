@@ -293,6 +293,9 @@ public enum BranchSpaceCLICore {
             for project in result.projects {
                 do {
                     plans.append(try WakeCommandBuilder().make(for: project.packageManager, workingDirectory: project.path, scriptsEnabled: scriptsEnabled))
+                    for hook in WakeCommandBuilder.projectCodeHooks(in: project.path) {
+                        deps.io.stderr("warning: \(Self.label(for: project)): \(hook), which runs code during the install even with --ignore-scripts")
+                    }
                 } catch {
                     deps.io.stderr("skipped \(Self.label(for: project)): no lockfile-compatible install command")
                 }

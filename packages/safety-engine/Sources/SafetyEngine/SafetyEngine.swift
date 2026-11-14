@@ -326,13 +326,62 @@ public struct WakeCommandBuilder: Sendable {
         let arguments: [String]
         switch packageManager {
         case .npm: arguments = ["ci"] + (scriptsEnabled ? [] : ["--ignore-scripts"])
-        case .pnpm: arguments = ["install", "--frozen-lockfile"] + (scriptsEnabled ? [] : ["--ignore-scripts"])
+        // `--ignore-pnpmfile`: a project's .pnpmfile.cjs is code pnpm would otherwise load.
+        case .pnpm: arguments = ["install", "--frozen-lockfile"] + (scriptsEnabled ? [] : ["--ignore-scripts", "--ignore-pnpmfile"])
         case .yarn: arguments = ["install", "--frozen-lockfile"] + (scriptsEnabled ? [] : ["--ignore-scripts"])
         case .bun: arguments = ["install", "--frozen-lockfile"] + (scriptsEnabled ? [] : ["--ignore-scripts"])
         case .unknown: throw SafetyEngineError.noWakeCommand(packageManager)
         }
         let executable = packageManager == .npm ? "npm" : packageManager.rawValue
         return WakePlan(executable: executable, arguments: arguments, workingDirectory: workingDirectory, scriptsEnabled: scriptsEnabled)
+    }
+
+    /// Package-manager settings in `directory` or a folder above it (up to, not including, `stopAt`) that make an
+    /// install run a program the project names, which `--ignore-scripts` doesn't stop. One line per setting, such as
+    /// ".yarnrc.yml sets yarnPath". Empty when there are none.
+    public static func projectCodeHooks(in directory: URL,
+                                        stopAt: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
+        let stop = stopAt.standardizedFileURL.path
+        var folder = directory.standardizedFileURL
+        var hooks: [String] = []
+        while folder.path != stop, folder.path != "/" {
+            for (file, keys) in Self.codeSettings {
+                guard let text = try? String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8) else { continue }
+                let shown = folder.path == directory.standardizedFileURL.path ? file : folder.appendingPathComponent(file).path
+                for key in Self.settingKeys(in: text, file: file) where keys.contains(key) {
+                    hooks.append("\(shown) sets \(key)")
+                }
+            }
+            folder = folder.deletingLastPathComponent()
+        }
+        return hooks
+    }
+
+    /// Config files npm, pnpm and yarn read from the project, and the keys in each that name a program to run.
+    static let codeSettings: [(file: String, keys: Set<String>)] = [
+        (".npmrc", ["git", "node-gyp", "script-shell", "shell", "onload-script", "globalconfig", "userconfig"]),
+        (".yarnrc", ["yarn-path"]),
+        (".yarnrc.yml", ["yarnPath", "plugins"]),
+    ]
+
+    /// Top-level keys of an .npmrc (`key=value`), .yarnrc (`key value`) or .yarnrc.yml (`key:`). npm keys are
+    /// case-insensitive; yarn's YAML keys are not.
+    static func settingKeys(in text: String, file: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), !trimmed.hasPrefix(";") else { return nil }
+            switch file {
+            case ".yarnrc.yml":
+                guard line.first?.isWhitespace == false, let colon = trimmed.firstIndex(of: ":") else { return nil }
+                return trimmed[..<colon].trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+            case ".yarnrc":
+                let key = trimmed.prefix { !$0.isWhitespace && $0 != "=" }
+                return key.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")).lowercased()
+            default:
+                guard let equals = trimmed.firstIndex(of: "=") else { return nil }
+                return trimmed[..<equals].trimmingCharacters(in: .whitespaces).lowercased()
+            }
+        }
     }
 }
 

@@ -5,7 +5,8 @@ import SafetyEngine
 import DeveloperData
 
 /// One Wake: reinstalling a worktree's dependencies from its lockfile, with the package manager's output streaming
-/// into view. Scripts stay disabled (`--ignore-scripts`), the same command the receipt and inspector show.
+/// into view. Scripts stay disabled (`--ignore-scripts`), the same command the receipt and inspector show. Settings
+/// that still run project code (`codeHooks`) are shown before the person confirms.
 @MainActor
 @Observable
 final class WakeSession: Identifiable {
@@ -20,20 +21,24 @@ final class WakeSession: Identifiable {
     let id = UUID()
     let projectName: String
     let plan: WakePlan
+    /// Project settings that make the install run a program the project names (`--ignore-scripts` doesn't stop them).
+    let codeHooks: [String]
     private(set) var state: State = .ready
     private(set) var log = ""
     private var process: Process?
     private static let logLimit = 200_000
 
-    init(projectName: String, plan: WakePlan) {
+    init(projectName: String, plan: WakePlan, codeHooks: [String] = []) {
         self.projectName = projectName
         self.plan = plan
+        self.codeHooks = codeHooks
     }
 
     /// A session for `project`, or nil when it has no lockfile to wake from.
     convenience init?(project: ProjectRecord) {
         guard let plan = try? WakeCommandBuilder().make(for: project.packageManager, workingDirectory: project.path) else { return nil }
-        self.init(projectName: project.branchName.isEmpty ? project.repositoryName : project.branchName, plan: plan)
+        self.init(projectName: project.branchName.isEmpty ? project.repositoryName : project.branchName, plan: plan,
+                  codeHooks: WakeCommandBuilder.projectCodeHooks(in: project.path))
     }
 
     var isRunning: Bool { state == .running }
