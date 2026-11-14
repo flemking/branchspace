@@ -167,12 +167,16 @@ Kept on purpose (safer, or real data):
 
 Built from the boards (owner's call, 2026-11-14):
 
+- **Apps segments as on the board**: Used this week, Used this month, Not used 30+ days, Leftovers, Installers and a
+  locked "N other apps", plus the board's "All N as a list" in the toolbar (it replaces the "All N apps" link).
+  "Other" is Apple's own apps and apps under 300 MB (`MacCleanupPlanner.appMinimumBytes`), the same rule as My Mac's
+  suggestions, so "Not used 30+ days" matches them. "Never seen in use" folds into "Not used 30+ days" (the board
+  files apps not opened in 12 weeks there, and the planner already counted them as unused). Leftovers and Installers
+  are always in the bar, even empty; an empty one without Full Disk Access says so, with Open Settings. Their cards
+  stay, under any app segment when they have items, as on the board. Nothing is pre-ticked; open apps can't be ticked.
 - **Docker "Every item"** (toolbar, beside Refresh) switches the page to a list with Images, Containers, Volumes and Build cache tabs, each row with a status chip. Ticks are the lanes' own, so both views clean the same selection: unused images and 7+ day cache start ticked, unattached volumes only by hand, containers and anything in use are locked. Build cache is listed by group (7+ days, recent, in use), not per layer.
 - **Docker build-cache axis** reads "2 weeks ago … Today": the card draws the last 14 days of history; until history covers them the left end says how far back it goes ("Yesterday", "5 days ago").
 - **Docker engine name** in the title ("OrbStack · 20 images · …"), from a read-only `docker info --format '{{.OperatingSystem}}|{{.Name}}'`: OrbStack, Docker Desktop, Colima or Rancher Desktop; hidden for anything else.
 - **Projects: "Selected projects" under the chart**, one row per selected project with × to drop it, as on the board. The old checklist stays, folded, as "All N projects on the map": the bubbles can't be reached by keyboard or VoiceOver, so it is the way to select without a mouse.
 
-Open — the boards differ and need an owner's call:
-
-- **Apps segments**: the board also has Leftovers, Installers and "N other apps" segments; the app keeps
-  "Never seen in use" and shows Leftovers and Installers as their own cards.
+Open — the boards differ and need an owner's call: none left.

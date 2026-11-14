@@ -44,6 +44,13 @@ struct AppsView: View {
             .task { model.mac.inventory == nil ? model.mac.refreshApps() : model.mac.refreshRunningApps() }
             .onChange(of: model.mac.appsFilter, initial: true) { _, filter in open(filter) }
             .toolbar {
+                if let count = model.mac.inventory?.apps.count {
+                    ToolbarItem {
+                        Button("All \(count) as a list") { withAnimation(BSMotion.snappy) { segment = nil } }
+                            .disabled(segment == nil)
+                            .help("Every app, largest first")
+                    }
+                }
                 ToolbarItem {
                     Button { model.mac.refreshApps() } label: { Label("Read Again", systemImage: "arrow.clockwise") }
                         .disabled(model.mac.isReadingApps)
@@ -78,8 +85,8 @@ struct AppsView: View {
                         if !model.mac.hasFullDiskAccess { accessCard }
                         recencyCard(inventory)
                         if showsApps { appsCard }
-                        if segment == .leftovers || (segment == nil && !inventory.leftovers.isEmpty) { leftoversCard(inventory.leftovers) }
-                        if segment == .installers || (segment == nil && !inventory.installers.isEmpty) { installersCard(inventory.installers) }
+                        if segment == .leftovers || (showsApps && !inventory.leftovers.isEmpty) { leftoversCard(inventory.leftovers) }
+                        if segment == .installers || (showsApps && !inventory.installers.isEmpty) { installersCard(inventory.installers) }
                     }
                     .frame(maxWidth: 980)
                     .padding(24)
@@ -110,18 +117,25 @@ struct AppsView: View {
     private func recencyCard(_ inventory: AppInventory) -> some View {
         let parts = AppsPage.parts(inventory, now: Date())
         let total = parts.reduce(0) { $0 + $1.value }
-        let selection = Binding<String?>(get: { segment?.rawValue }, set: { segment = $0.flatMap(AppsSegment.init(rawValue:)) })
+        // "Other apps" is locked, as on the board: "All N as a list" shows them.
+        let selection = Binding<String?>(get: { segment?.rawValue }, set: { id in
+            let picked = id.flatMap(AppsSegment.init(rawValue:))
+            if picked != .other { segment = picked }
+        })
         return VStack(alignment: .leading, spacing: BSSpacing.m) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) { recencyTitle(total); Spacer(); recencyHint }
                 VStack(alignment: .leading, spacing: 4) { recencyTitle(total); recencyHint }
             }
-            ProportionBar(parts: parts, height: 26, selection: selection)
+            ProportionBar(parts: parts.filter { $0.value > 0 }, height: 26, selection: selection)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: BSSpacing.s, alignment: .leading)], alignment: .leading, spacing: BSSpacing.s) {
                 ForEach(parts) { part in
                     BSChip(title: "\(part.label)  \(branchSpaceFormatBytes(UInt64(part.value)))", color: part.color, isOn: selection.wrappedValue == part.id) {
                         withAnimation(BSMotion.snappy) { selection.wrappedValue = selection.wrappedValue == part.id ? nil : part.id }
                     }
+                    .disabled(part.id == AppsSegment.other.rawValue)
+                    .help(part.id == AppsSegment.other.rawValue
+                          ? "Apps that come with macOS and apps under \(branchSpaceFormatBytes(MacCleanupPlanner.appMinimumBytes)). \"All as a list\" shows them." : "")
                     .monospacedDigit()
                 }
             }
@@ -152,10 +166,6 @@ struct AppsView: View {
         return VStack(alignment: .leading, spacing: BSSpacing.m) {
             HStack {
                 Text(segment?.label ?? "All apps").font(BSType.title)
-                if segment != nil, let count = model.mac.inventory?.apps.count {
-                    Button("All \(count) apps") { withAnimation(BSMotion.snappy) { segment = nil } }
-                        .buttonStyle(.link).font(BSType.meta)
-                }
                 Spacer()
                 legendDot("App", BSKindColor.apps)
                 legendDot("Its data", BSKindColor.appData)
@@ -222,7 +232,11 @@ struct AppsView: View {
                 Text("Library folders no installed app claims. They go to the Trash, with Put Back.").font(BSType.meta).foregroundStyle(.secondary)
             }
             if leftovers.isEmpty {
-                Text("Every big folder in your Library belongs to an app that's installed.").font(BSType.meta).foregroundStyle(.secondary)
+                if model.mac.hasFullDiskAccess {
+                    Text("Every big folder in your Library belongs to an app that's installed.").font(BSType.meta).foregroundStyle(.secondary)
+                } else {
+                    needsAccess("None found, but without Full Disk Access BranchSpace can't see most of your Library.")
+                }
             } else {
                 BSList {
                     ForEach(leftovers) { item in
@@ -245,7 +259,7 @@ struct AppsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Installers").font(BSType.title)
                     Text(installers.isEmpty
-                         ? "No disk images or packages in Downloads, or BranchSpace can't read Downloads."
+                         ? "No disk images or packages in Downloads."
                          : "\(installers.count) disk image\(installers.count == 1 ? "" : "s") and package\(installers.count == 1 ? "" : "s") in Downloads. Once an app is installed, its installer only takes space.")
                         .font(BSType.meta).foregroundStyle(.secondary).monospacedDigit()
                 }
@@ -256,6 +270,9 @@ struct AppsView: View {
                     }
                     .buttonBorderShape(.capsule)
                 }
+            }
+            if installers.isEmpty && !model.mac.hasFullDiskAccess {
+                needsAccess("None found, but without Full Disk Access BranchSpace can't read Downloads.")
             }
             if !installers.isEmpty {
                 BSList {
@@ -268,6 +285,15 @@ struct AppsView: View {
             }
         }
         .bsCard()
+    }
+
+    private func needsAccess(_ text: String) -> some View {
+        HStack(spacing: BSSpacing.m) {
+            Image(systemName: "lock.shield").foregroundStyle(BSKindColor.warning)
+            Text(text).font(BSType.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: BSSpacing.s)
+            Button("Open Settings") { model.openFullDiskAccessSettings() }
+        }
     }
 
     private func fileRow(id: String, url: URL, name: String, symbol: String, detail: String, bytes: UInt64, largest: UInt64) -> some View {
@@ -338,7 +364,7 @@ struct AppsView: View {
 
 /// The parts of the recency bar: apps by when they were last used, then leftovers and installers.
 enum AppsSegment: String, CaseIterable, Identifiable {
-    case week, month, idle, unknown, leftovers, installers
+    case week, month, idle, leftovers, installers, other
 
     var id: String { rawValue }
     var isSection: Bool { self == .leftovers || self == .installers }
@@ -348,8 +374,8 @@ enum AppsSegment: String, CaseIterable, Identifiable {
         case .week: "Used this week"
         case .month: "Used this month"
         case .idle: "Not used 30+ days"
-        case .unknown: "Never seen in use"
         case .leftovers: "Leftovers"
+        case .other: "Other apps"
         case .installers: "Installers"
         }
     }
@@ -359,15 +385,18 @@ enum AppsSegment: String, CaseIterable, Identifiable {
         case .week: BSKindColor.free
         case .month: BSKindColor.apps
         case .idle: BSKindColor.warning
-        case .unknown: BSKindColor.system
         case .leftovers: BSKindColor.devTools
         case .installers: BSKindColor.homebrew
+        case .other: BSKindColor.system
         }
     }
 
     /// "Not used 30+ days" starts where My Mac's "Apps you may not need" does (`MacCleanupPlanner.idleDays`).
     static func of(_ app: InstalledApp, now: Date) -> AppsSegment {
-        guard let days = app.idleDays(now: now) else { return .unknown }
+        // As on the board and My Mac's suggestions: Apple's own apps and small ones aren't in the recency segments.
+        guard AppsPage.isOffered(app), app.totalBytes >= MacCleanupPlanner.appMinimumBytes else { return .other }
+        // Never seen in use counts as not used, as in `MacCleanupPlanner.unusedApps`.
+        guard let days = app.idleDays(now: now) else { return .idle }
         switch days {
         case ..<7: return .week
         case ..<MacCleanupPlanner.idleDays: return .month
@@ -387,13 +416,20 @@ enum AppsSegment: String, CaseIterable, Identifiable {
 }
 
 enum AppsPage {
-    /// Bytes per segment, in bar order, without the empty ones.
+    /// Bytes per segment, in bar order, without empty app segments.
     static func parts(_ inventory: AppInventory, now: Date) -> [ChartPart] {
         var bytes: [AppsSegment: UInt64] = [.leftovers: inventory.leftoverBytes, .installers: inventory.installerBytes]
-        for app in inventory.apps { bytes[AppsSegment.of(app, now: now), default: 0] += app.totalBytes }
+        var others = 0
+        for app in inventory.apps {
+            let segment = AppsSegment.of(app, now: now)
+            bytes[segment, default: 0] += app.totalBytes
+            if segment == .other { others += 1 }
+        }
         return AppsSegment.allCases.compactMap { segment in
-            guard let value = bytes[segment], value > 0 else { return nil }
-            return ChartPart(id: segment.rawValue, label: segment.label, value: Double(value), color: segment.color)
+            // Leftovers and Installers stay, as on the board, even empty: their cards say why.
+            guard let value = bytes[segment], value > 0 || segment.isSection else { return nil }
+            let label = segment == .other ? "\(others) other app\(others == 1 ? "" : "s")" : segment.label
+            return ChartPart(id: segment.rawValue, label: label, value: Double(value), color: segment.color)
         }
     }
 

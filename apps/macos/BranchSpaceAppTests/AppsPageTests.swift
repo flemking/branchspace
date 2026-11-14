@@ -8,35 +8,40 @@ struct AppsPageTests {
     let now = Date(timeIntervalSince1970: 2_000_000_000)
     let calendar = Calendar.current
 
-    private func app(_ name: String, daysAgo: Double?, bytes: UInt64 = 1_000, apple: Bool = false, appStore: Bool = false,
+    private func app(_ name: String, daysAgo: Double?, bytes: UInt64 = MacCleanupPlanner.appMinimumBytes, apple: Bool = false, appStore: Bool = false,
                      estimate: Bool = false) -> InstalledApp {
         InstalledApp(url: URL(fileURLWithPath: "/Applications/\(name).app"), name: name, bundleID: apple ? "com.apple.\(name)" : "dev.\(name)",
                      version: nil, bundleBytes: bytes, dataLocations: [], isApple: apple, isAppStore: appStore,
                      lastUsed: daysAgo.map { now.addingTimeInterval(-$0 * 86_400) }, lastUsedIsEstimate: estimate)
     }
 
-    @Test("apps fall into recency segments; 30+ days counts as not used")
+    @Test("apps fall into the board's segments; 30+ days or never seen counts as not used; small and macOS apps are other")
     func segments() {
         #expect(AppsSegment.of(app("a", daysAgo: 0.5), now: now) == .week)
         #expect(AppsSegment.of(app("a", daysAgo: 6), now: now) == .week)
         #expect(AppsSegment.of(app("a", daysAgo: 7), now: now) == .month)
         #expect(AppsSegment.of(app("a", daysAgo: Double(MacCleanupPlanner.idleDays) - 1), now: now) == .month)
         #expect(AppsSegment.of(app("a", daysAgo: Double(MacCleanupPlanner.idleDays)), now: now) == .idle)
-        #expect(AppsSegment.of(app("a", daysAgo: nil), now: now) == .unknown)
+        #expect(AppsSegment.of(app("a", daysAgo: nil), now: now) == .idle)
+        #expect(AppsSegment.of(app("a", daysAgo: 100, bytes: MacCleanupPlanner.appMinimumBytes - 1), now: now) == .other)
+        #expect(AppsSegment.of(app("Safari", daysAgo: 100, apple: true), now: now) == .other)
+        #expect(AppsSegment.of(app("iMovie", daysAgo: 100, apple: true, appStore: true), now: now) == .idle)
         #expect(AppsSegment(filter: .unused) == .idle)
         #expect(AppsSegment(filter: .leftovers) == .leftovers)
         #expect(AppsSegment(filter: .app("x")) == nil)
     }
 
-    @Test("bar parts sum apps by segment, then leftovers and installers, and drop empty ones")
+    @Test("bar parts sum apps by segment, then leftovers and installers (kept even empty), then other apps")
     func parts() {
         let inventory = AppInventory(
-            apps: [app("a", daysAgo: 1, bytes: 10), app("b", daysAgo: 2, bytes: 5), app("c", daysAgo: 100, bytes: 7)],
+            apps: [app("a", daysAgo: 1, bytes: 1_000_000_000), app("b", daysAgo: 2, bytes: 500_000_000), app("c", daysAgo: 100, bytes: 700_000_000),
+                   app("d", daysAgo: 1, bytes: 2), app("e", daysAgo: 1, bytes: 1)],
             leftovers: [AppLeftover(url: URL(fileURLWithPath: "/l"), kind: "Caches", bytes: 3, lastModified: nil)],
             installers: [], scannedAt: now)
         let parts = AppsPage.parts(inventory, now: now)
-        #expect(parts.map(\.id) == ["week", "idle", "leftovers"])
-        #expect(parts.map(\.value) == [15, 7, 3])
+        #expect(parts.map(\.id) == ["week", "idle", "leftovers", "installers", "other"])
+        #expect(parts.map(\.value) == [1_500_000_000, 700_000_000, 3, 0, 3])
+        #expect(parts.last?.label == "2 other apps")
     }
 
     @Test("weekly days count distinct days per week, oldest first, last 12 weeks only")
