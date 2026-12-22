@@ -62,7 +62,7 @@ export default function Hero({ seasonal }: { seasonal: boolean }) {
               playsInline
               preload="metadata"
               poster="/app/hero-poster.webp"
-              aria-label="BranchSpace scanning a folder of projects, cleaning up 16 dormant worktrees in one click, then putting them back with Command-Z"
+              aria-label="BranchSpace scanning a Mac, reviewing 18 GB in 13 idle projects, moving it to the Trash, then putting it all back"
             >
               <source src="/app/hero.webm" type="video/webm" />
               <source src="/app/hero.mp4" type="video/mp4" />

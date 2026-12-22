@@ -45,7 +45,7 @@ export const steps = [
     headline: "It checks the whole Mac.",
     body: "BranchSpace looks through your home folder, finds every Git repository and worktree, and measures what each one really occupies. Caches, Docker, apps and the rest of the disk are measured too, sizes only. Rather keep it to a few folders? Choose them instead.",
     image: "/app/01-scanning.webp",
-    alt: "BranchSpace scanning a folder of repositories, with a live progress pill in the toolbar",
+    alt: "My Mac during a scan: a ring of what fills the disk, what is safe to clean, and live scan progress in the toolbar",
   },
   {
     id: "review",
@@ -53,7 +53,7 @@ export const steps = [
     headline: "One click. One honest review.",
     body: "Clean Up gathers every dormant worktree's rebuildable folders into a single review that answers what changes, why it's safe, what stays untouched, and how to restore.",
     image: "/app/04-review.webp",
-    alt: "The cleanup review sheet listing 20 GB across 16 worktrees and why it is safe",
+    alt: "The cleanup review sheet listing 18 GB across 13 worktrees and why it is safe",
   },
   {
     id: "reclaim",
@@ -61,7 +61,7 @@ export const steps = [
     headline: "Space back in seconds.",
     body: "Approved folders move to the Trash — never deleted outright. The numbers settle, and your source, Git history and uncommitted work never move.",
     image: "/app/05-reclaimed.webp",
-    alt: "Overview after a cleanup, with a notice saying 20 GB moved to the Trash and a Put Back button",
+    alt: "Projects after a cleanup, with a notice saying 18 GB moved to the Trash and a Put Back button",
   },
   {
     id: "restore",

@@ -247,7 +247,10 @@ struct ProcessPipeTests {
                 _ = try ProcessLauncher.run(
                     executableURL: URL(fileURLWithPath: "/bin/echo"), arguments: ["x"], directory: nil, environment: [:], timeout: 30)
             }
-            // An app gets 256 open files; a whole-Mac scan runs hundreds of Git commands. Other tests' pipes may come and go.
+            // An app gets 256 open files; a whole-Mac scan runs hundreds of Git commands. Other tests' pipes come and go,
+            // so give them time to; ones leaked here stay open until the pool ends.
+            let deadline = Date().addingTimeInterval(10)
+            while Self.openPipes() - before >= 30, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
             #expect(Self.openPipes() - before < 30)
         }
     }

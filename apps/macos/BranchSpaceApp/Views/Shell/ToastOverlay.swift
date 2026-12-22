@@ -16,7 +16,7 @@ struct ToastOverlay: View {
             }
         }
         .padding(.horizontal, BSSpacing.xl)
-        .padding(.bottom, BSSpacing.l)
+        .padding(.bottom, BSSpacing.l + 56) // Clears the bottom bar that My Mac, Projects and others keep there.
         .bsAnimation(BSMotion.celebrate, value: model.toast?.id)
     }
 }

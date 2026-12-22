@@ -16,12 +16,15 @@ struct VolumeStorage: Equatable {
     static func read(from root: URL) -> VolumeStorage? {
         guard let values = try? root.resourceValues(forKeys: [
             .volumeTotalCapacityKey,
+            .volumeAvailableCapacityKey,
             .volumeAvailableCapacityForImportantUsageKey
         ]),
         let total = values.volumeTotalCapacity,
         let available = values.volumeAvailableCapacityForImportantUsage else {
             return nil
         }
-        return VolumeStorage(totalBytes: UInt64(max(total, 0)), availableBytes: UInt64(max(available, 0)))
+        // macOS reports 0 "important usage" space for external drives and disk images; the plain figure is right there.
+        let free = max(available, Int64(values.volumeAvailableCapacity ?? 0), 0)
+        return VolumeStorage(totalBytes: UInt64(max(total, 0)), availableBytes: UInt64(free))
     }
 }

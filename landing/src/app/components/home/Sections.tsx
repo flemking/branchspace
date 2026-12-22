@@ -90,7 +90,7 @@ export function Trust() {
             <img
               className={styles.shot}
               src="/app/03-worktrees-inspector.webp"
-              alt="The Worktrees table with the inspector open, showing a worktree's storage, why it is safe to clean, and its restore command"
+              alt="The Projects list with the inspector open, showing a worktree's storage, why it is safe to clean, and its restore command"
               width="2000"
               height="1350"
               loading="lazy"
