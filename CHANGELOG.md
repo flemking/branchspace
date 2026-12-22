@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.1
 
 - **External drives show their real free space.** macOS reports none for external drives and disk images in the way BranchSpace asked, so it said "0 KB left". Fixed.
 - **The cleanup notice no longer covers the button bar.**
