@@ -354,9 +354,9 @@ export function FinalCta() {
           <img
             className={styles.finalShot}
             src="/app/00-onboarding.webp"
-            alt="BranchSpace's welcome screen asking which folders to scan"
+            alt="BranchSpace's welcome screen, with one button that checks the whole Mac"
             width="2000"
-            height="1350"
+            height="1355"
             loading="lazy"
             decoding="async"
           />

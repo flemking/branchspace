@@ -106,6 +106,9 @@ private final class PipeReader: @unchecked Sendable {
     init(_ handle: FileHandle) {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             result = Result { try handle.readToEnd() ?? Data() }
+            // Closed now, not when the object is released: a scan is one long task, so that would be at its end, and a
+            // whole-Mac scan runs more Git commands than an app may have files open (256).
+            try? handle.close()
             finished.signal()
         }
     }

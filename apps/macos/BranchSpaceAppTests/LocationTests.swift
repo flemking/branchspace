@@ -56,6 +56,19 @@ struct LocationSetTests {
     }
 }
 
+@Suite("Checking the whole Mac")
+struct WholeMacTests {
+    private let home = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
+
+    @Test("the home folder reads as Your Mac, and agents' hidden worktree folders are still scanned")
+    func wholeMac() {
+        #expect(AgentWorktrees.displayName(for: home, home: home) == "Your Mac")
+        #expect(AgentWorktrees.displayName(for: home.appendingPathComponent("Developer"), home: home) == "Developer")
+        let hidden = AgentWorktrees.known.map(\.path).filter { $0.hasPrefix(".") }
+        #expect(Set(hidden) == Set(ScanSkipList.agentWorktreeFolders), "a new agent folder must be added to both lists")
+    }
+}
+
 @MainActor
 @Suite("Scanning several locations", .serialized)
 struct MultiLocationScanTests {

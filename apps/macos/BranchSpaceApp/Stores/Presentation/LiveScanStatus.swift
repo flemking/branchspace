@@ -4,7 +4,7 @@ import ScannerCore
 /// The status line for a scan's progress. These are the exact sentences the app has always shown; they live here
 /// so `AppModel.statusMessage` and the toolbar scan control share one source.
 enum ScanStatusText {
-    static let broadRoot = "Scanning a very broad folder can take a long time — choose your projects folder for faster, focused results."
+    static let broadRoot = "Looking for projects across your whole Mac. The first time can take a few minutes."
 
     /// The message for `progress`, or nil in the completed phase (the caller keeps whatever it last showed).
     static func message(for progress: ScanProgress, rootName: String, isBroadRoot: Bool) -> String? {

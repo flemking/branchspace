@@ -78,6 +78,9 @@ struct DiskMapTests {
         #expect(paths.contains("/Users/test/Library/Containers"))
         #expect(!paths.contains("/Users/test/Documents"))
         #expect(DiskMapScanner.privacyProtectedPaths(home: home, hasFullDiskAccess: true).isEmpty)
+        let wholeMac = DiskMapScanner.privacyProtectedPaths(home: home, allowed: [home], hasFullDiskAccess: false)
+        #expect(!wholeMac.contains(home.appendingPathComponent("Documents").path))
+        #expect(wholeMac.contains(home.appendingPathComponent("Library/Messages").path))
     }
 }
 

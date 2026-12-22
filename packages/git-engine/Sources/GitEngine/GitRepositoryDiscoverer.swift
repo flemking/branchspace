@@ -176,7 +176,7 @@ public struct GitRepositoryDiscoverer: Sendable {
         guard (try? root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
             throw GitEngineError.unreadableRoot(root)
         }
-        if fileManager.fileExists(atPath: root.appendingPathComponent(".git").path) {
+        if !skipList.isHome(root), fileManager.fileExists(atPath: root.appendingPathComponent(".git").path) {
             roots.append(root.standardizedFileURL)
         }
         let failures = EnumerationFailures()
@@ -208,7 +208,7 @@ public struct GitRepositoryDiscoverer: Sendable {
 
                 if item.lastPathComponent == ".git" {
                     let repository = item.deletingLastPathComponent().standardizedFileURL
-                    if !roots.contains(repository) { roots.append(repository) }
+                    if !roots.contains(repository), !skipList.isHome(repository) { roots.append(repository) }
                     enumerator.skipDescendants()
                     return
                 }

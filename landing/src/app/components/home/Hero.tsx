@@ -5,12 +5,15 @@ import * as m from "motion/react-m";
 import { useReducedMotion, useScroll, useTransform } from "motion/react";
 import { hero } from "../../content/home";
 import { site } from "../../content/site";
+import { season } from "../../content/season";
+import { useSeason } from "./YearEnd";
 import styles from "./home.module.css";
 
 // The entrance is plain CSS so the headline paints before hydration (it's the LCP element).
 const rise = (delay: number) => ({ className: styles.rise, style: { "--d": `${delay}s` } as React.CSSProperties });
 
-export default function Hero() {
+export default function Hero({ seasonal }: { seasonal: boolean }) {
+  const inSeason = useSeason() && seasonal;
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const reduceMotion = useReducedMotion();
@@ -28,6 +31,7 @@ export default function Hero() {
       <div className={`${styles.shell} ${styles.heroCopy}`}>
         <div {...rise(0)}>
           <span className={styles.kicker}><span className={styles.kickerDot} aria-hidden="true" />{hero.kicker}</span>
+          {inSeason && <a className={styles.kickerLink} href="#new-year">{season.link}</a>}
         </div>
         <h1 {...rise(0.06)} className={`${styles.heroTitle} ${styles.rise}`}>
           <span>{hero.titleLines[0]}</span>

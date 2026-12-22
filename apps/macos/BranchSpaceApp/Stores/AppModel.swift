@@ -57,7 +57,7 @@ final class AppModel {
     /// The receipt selected in Activity.
     var activitySelection: CleanupReceipt.ID?
     var errorMessage: String?
-    var statusMessage = "Select a project folder to begin."
+    var statusMessage = "Ready to check your Mac."
     /// The toast at the bottom of the main window, after a cleanup or a Put Back.
     var toast: CleanupToast?
     /// The cleanup sheet: a prepared review and, after a run that needs attention, its results.
@@ -177,7 +177,7 @@ final class AppModel {
             if self.isPro != wasPro { self.editionChanged() }
         }
         if let root = scanner.root {
-            statusMessage = "Ready to scan \(root.lastPathComponent)."
+            statusMessage = "Ready to scan \(AgentWorktrees.displayName(for: root))."
             Task { @MainActor [weak self] in
                 await self?.showCachedResultsThenRefresh(root: root)
             }
@@ -253,7 +253,6 @@ final class AppModel {
     var projects: [ProjectRecord] { scanner.projects }
     var isScanning: Bool { scanner.isScanning }
     var lastScannedAt: Date? { scanner.lastScannedAt }
-    var suggestedLocations: [SuggestedLocation] { scanner.suggestedLocations }
     var volumeStorage: VolumeStorage? { scanner.volumeStorage }
     /// The last process sweep for each displayed project, keyed by project id.
     var projectUsage: [String: ProjectUsage] { scanner.projectUsage }
@@ -348,6 +347,12 @@ final class AppModel {
     func chooseRoot(startingAt suggestedURL: URL? = nil) {
         scanner.chooseRoot(startingAt: suggestedURL)
     }
+
+    /// Looks for projects everywhere in the home folder, instead of in chosen folders.
+    func checkWholeMac() { scanner.selectRoot(FileManager.default.homeDirectoryForCurrentUser) }
+
+    /// Whether projects are looked for everywhere, not only in chosen folders.
+    var checksWholeMac: Bool { locations.contains { LocationSet.path($0, contains: FileManager.default.homeDirectoryForCurrentUser) } }
 
     /// Every folder BranchSpace scans, primary first.
     var locations: [URL] { scanner.locations }
@@ -699,8 +704,8 @@ final class AppModel {
         case .started(let root):
             errorMessage = nil
             isScanningBroadRoot = false
-            statusMessage = "Scanning \(root.lastPathComponent)…"
-            AccessibilityNotification.Announcement("Scanning \(root.lastPathComponent).").post()
+            statusMessage = "Scanning \(AgentWorktrees.displayName(for: root))…"
+            AccessibilityNotification.Announcement("Scanning \(AgentWorktrees.displayName(for: root)).").post()
         case .broadRoot:
             isScanningBroadRoot = true
             statusMessage = ScanStatusText.broadRoot
@@ -727,7 +732,7 @@ final class AppModel {
             Task { @MainActor [weak self] in self?.addAgentLocationsIfNeeded() }
             if result.projects.isEmpty {
                 statusMessage = result.issues.isEmpty
-                    ? "No projects found in \(root.lastPathComponent). Choose a focused repository folder to scan."
+                    ? "No projects found in \(AgentWorktrees.displayName(for: root)). Add the folder that holds them in Settings."
                     : "No readable projects found. \(result.issues.count) path\(result.issues.count == 1 ? " needs" : "s need") attention."
             } else if result.issues.isEmpty {
                 statusMessage = "Scanned \(result.projects.count) project\(result.projects.count == 1 ? "" : "s")."
@@ -747,13 +752,13 @@ final class AppModel {
             break
         case .locationAlreadyIncluded(let folder, let covering):
             toast = CleanupToast.message(folder == covering
-                ? "\(folder.lastPathComponent) is already scanned."
-                : "\(folder.lastPathComponent) is already scanned as part of \(covering.lastPathComponent).")
+                ? "\(AgentWorktrees.displayName(for: folder)) is already scanned."
+                : "\(AgentWorktrees.displayName(for: folder)) is already scanned as part of \(AgentWorktrees.displayName(for: covering)).")
         }
     }
 
     private func statusMessage(for progress: ScanProgress) -> String {
-        ScanStatusText.message(for: progress, rootName: root?.lastPathComponent ?? "selected folder", isBroadRoot: isScanningBroadRoot)
+        ScanStatusText.message(for: progress, rootName: root.map { AgentWorktrees.displayName(for: $0) } ?? "selected folder", isBroadRoot: isScanningBroadRoot)
             ?? statusMessage
     }
 

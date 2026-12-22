@@ -12,6 +12,7 @@ The safety engine never creates a cleanup candidate from:
 - the selected project root;
 - symlink paths, or paths that escape the project boundary;
 - any path outside the selected root.
+- tools' own hidden folders in the home folder (`~/.nvm`, `~/.pyenv`, `~/.oh-my-zsh`…), and the home folder itself even when it is a dotfiles repository. Several are Git repositories that ignore what they install, so a project scan would mistake it for rebuildable data. Agents' worktree folders (`~/.codex/worktrees`…) are the exception.
 
 A candidate must also be a real directory (`lstat`, no symlink follow) — a file that happens to share a generated-data name (a Bazel `BUILD` file lowercasing to `build`, for example) can never qualify.
 

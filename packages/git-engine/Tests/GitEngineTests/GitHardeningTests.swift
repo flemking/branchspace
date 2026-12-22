@@ -235,3 +235,27 @@ private struct CanaryFixture {
         try? FileManager.default.removeItem(at: root)
     }
 }
+
+@Suite("Open files", .serialized)
+struct ProcessPipeTests {
+    @Test("finished commands leave no pipes open, however many run in one go")
+    func pipesAreClosed() throws {
+        // One autorelease pool around it all, like a scan's single long task: nothing is freed until the end.
+        try autoreleasepool {
+            let before = Self.openPipes()
+            for _ in 0..<40 {
+                _ = try ProcessLauncher.run(
+                    executableURL: URL(fileURLWithPath: "/bin/echo"), arguments: ["x"], directory: nil, environment: [:], timeout: 30)
+            }
+            // An app gets 256 open files; a whole-Mac scan runs hundreds of Git commands. Other tests' pipes may come and go.
+            #expect(Self.openPipes() - before < 30)
+        }
+    }
+
+    private static func openPipes() -> Int {
+        (0..<Int32(getdtablesize())).prefix(4096).count { descriptor in
+            var info = stat()
+            return fstat(descriptor, &info) == 0 && info.st_mode & S_IFMT == S_IFIFO
+        }
+    }
+}

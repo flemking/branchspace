@@ -27,6 +27,25 @@ struct ScanSkipListTests {
         #expect(skipList.shouldSkip(home.appendingPathComponent("Library/Mobile Documents")) == false)
     }
 
+    @Test("scanning the home folder leaves tools' hidden folders alone but finds agents' worktrees")
+    func homeScanSkipsToolFolders() {
+        for root in [home, URL(fileURLWithPath: "/Users"), URL(fileURLWithPath: "/")] {
+            let skipList = ScanSkipList(scanRoot: root, homeDirectory: home)
+            for tool in [".nvm", ".nvm/versions/node", ".oh-my-zsh", ".pyenv", ".codex/plugins", ".cursor/extensions", ".config/nvim"] {
+                #expect(skipList.shouldSkip(home.appendingPathComponent(tool)), "\(tool) should be skipped")
+            }
+            for kept in [".codex", ".codex/worktrees", ".codex/worktrees/6362/app", ".cursor/worktrees/x", ".config/superpowers", "Developer", "Developer/app/.claude/worktrees"] {
+                #expect(!skipList.shouldSkip(home.appendingPathComponent(kept)), "\(kept) should be scanned")
+            }
+            #expect(skipList.isHome(home))
+            #expect(!skipList.isHome(home.appendingPathComponent("Developer")))
+        }
+        // Choosing a tool's folder yourself still works, and a project scan elsewhere is unchanged.
+        let chosen = ScanSkipList(scanRoot: home.appendingPathComponent(".nvm"), homeDirectory: home)
+        #expect(!chosen.shouldSkip(home.appendingPathComponent(".nvm/versions")))
+        #expect(!chosen.isHome(home))
+    }
+
     @Test("scanning / skips the system folders and mounted volumes")
     func rootScanSkipsSystemFolders() {
         let skipList = ScanSkipList(scanRoot: URL(fileURLWithPath: "/"), homeDirectory: home)

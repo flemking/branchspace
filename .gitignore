@@ -41,3 +41,7 @@ node_modules/
 
 # Personal documents that don't belong to the project
 /*.docx
+
+# Launch notes and marketing plans stay on the maintainer's Mac
+docs/marketing/
+docs/GO_LIVE.md

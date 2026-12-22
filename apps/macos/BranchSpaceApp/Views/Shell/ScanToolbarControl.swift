@@ -45,7 +45,7 @@ struct ScanToolbarControl: View {
         .buttonStyle(.glassProminent)
         .glassEffectID("scan", in: glass)
         .disabled(model.root == nil)
-        .help("Scan \(model.root?.lastPathComponent ?? "the chosen folder") again (⌘R)")
+        .help("Scan \(model.root.map { AgentWorktrees.displayName(for: $0) } ?? "the chosen folder") again (⌘R)")
         .accessibilityIdentifier("toolbar-scan")
     }
 

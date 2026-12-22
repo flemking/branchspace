@@ -6,7 +6,7 @@ BranchSpace watches your disk in the background and gives back the space that pa
 
 ## What it does
 
-- **My Mac:** measures the whole disk and cleans what is safe in one click.
+- **My Mac:** checks the whole Mac with no setup and cleans what is safe in one click.
 - **Runs by itself:** opens at login if you say yes, stays in the menu bar, warns you before the disk fills, and prunes caches on Sundays while the Mac is idle.
 - **Developer data and Docker:** cleans with each tool's own command and keeps what is in use.
 - **Projects and worktrees:** moves rebuildable folders to the Trash, with Put Back.
@@ -19,7 +19,12 @@ Get **[BranchSpace.dmg](https://branchspace.flemking.com/download/BranchSpace.dm
 
 ## Releasing
 
-Bump `CFBundleShortVersionString` in `apps/macos/BranchSpaceApp/Info.plist`, add a `## <version>` section to `CHANGELOG.md`, then push a matching tag (`git tag v0.9.0 && git push origin v0.9.0`). The Release workflow tests, builds a universal DMG and attaches it to a GitHub release. Publish it on the site with `script/deploy_site.sh <dmg>`. Add the `APPLE_*` secrets to sign with Developer ID and notarize.
+Maintainers release from a Mac that holds the Developer ID certificate:
+
+1. Bump `CFBundleShortVersionString` in `apps/macos/BranchSpaceApp/Info.plist`, add a `## <version>` section to `CHANGELOG.md`, and commit.
+2. Run `script/release.sh <version>`. It tests, builds a universal DMG, signs and notarizes it, tags, deploys the site with the signed update feed, and creates the GitHub release. Nothing is published unless notarization succeeds.
+
+Updates are signed with an EdDSA key kept in the maintainer's login keychain (account `branchspace`); its public half is `SUPublicEDKey` in `Info.plist`. Your own builds are signed ad hoc and need none of this.
 
 ## Local development
 

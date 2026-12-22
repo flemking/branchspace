@@ -158,7 +158,7 @@ private struct DetailRouter: View {
             return "\(count) cleanup\(count == 1 ? "" : "s") · \(branchSpaceFormatBytes(ReceiptPresentation.recoveredBytes(model.receipts))) recovered"
         }
         let locations = model.locations
-        let rootName = locations.count > 1 ? "\(locations.count) locations" : (model.root?.lastPathComponent ?? "")
+        let rootName = locations.count > 1 ? "\(locations.count) locations" : (model.root.map { AgentWorktrees.displayName(for: $0) } ?? "")
         if model.isScanning { return "Scanning \(rootName)…" }
         guard let scannedAt = model.lastScannedAt else { return rootName }
         return "\(rootName) · Scanned \(scannedAt.formatted(.relative(presentation: .named)))"

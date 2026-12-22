@@ -151,12 +151,15 @@ private struct GeneralSettingsTab: View {
                 Text("Locations")
             } footer: {
                 HStack {
-                    Text(model.isPro
-                        ? "BranchSpace scans these folders and nothing else."
-                        : "Free scans the first folder. Pro scans them all.")
+                    Text(model.checksWholeMac
+                        ? "BranchSpace looks for projects everywhere in your home folder, except Library, the Trash and tools' own hidden folders."
+                        : "BranchSpace looks for projects in these folders only.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
+                    if !model.checksWholeMac {
+                        Button("Check Whole Mac") { model.checkWholeMac() }.disabled(model.isScanning)
+                    }
                     Button("Add Folder…") { model.chooseAdditionalLocations() }
                         .disabled(!model.isPro)
                 }

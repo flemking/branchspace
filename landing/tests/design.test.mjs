@@ -49,3 +49,14 @@ test("the hero recording and product shots ship with the site", async () => {
   assert.match(hero, /muted/);
   assert.match(hero, /poster="\/app\/hero-poster\.webp"/);
 });
+
+test("the end-of-year piece hides itself, works without a pointer and never sweeps your work", async () => {
+  const [yearEnd, { season, pile }] = await Promise.all([
+    read("../src/app/components/home/YearEnd.tsx"), import("../src/app/content/season.ts"),
+  ]);
+  assert.ok(season.ends > Date.UTC(2026, 11, 31) && season.ends < Date.UTC(2027, 1, 1));
+  assert.match(yearEnd, /if \(!inSeason\) return null/);
+  assert.match(yearEnd, /Sweep it all/);
+  assert.match(yearEnd, /role="status"/);
+  for (const name of ["src", ".git", "uncommitted work", ".env.local"]) assert.ok(pile.find((item) => item.name === name)?.keep, `${name} stays`);
+});

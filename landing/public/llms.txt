@@ -4,7 +4,7 @@
 
 ## What it does
 
-- Finds every Git repository and worktree in the folders you choose and measures what each really occupies (allocated, APFS-clone-aware bytes, not logical folder size).
+- Finds every Git repository and worktree in your home folder (or only the folders you choose) and measures what each really occupies (allocated, APFS-clone-aware bytes, not logical folder size).
 - One reviewed Clean Up moves only rebuildable folders of dormant worktrees — node_modules, build output, framework caches — to the Trash. Source code, Git history, branches, lockfiles, environment files and uncommitted work are never touched. Put Back and receipts for every cleanup; one-click Wake reinstalls dependencies from the lockfile.
 - Developer Data: maps package caches (uv, npm, pnpm, Yarn, Bun, pip, Homebrew, Go, Cargo, Gradle, Maven, CocoaPods, SwiftPM), Xcode data, Docker/OrbStack, toolchains (nvm, pyenv, rustup), Playwright browsers, AI models (Hugging Face, Whisper, Ollama), and AI agent logs; cleans caches with each tool's own command (uv cache prune, npm cache verify, pnpm store prune, brew cleanup…), keeping what's in use first, and never while the tool is running.
 - Docker: lists images with what removing each frees, build cache, containers and volumes; removes selected unused images and unused build cache with Docker's own commands. Containers are never removed, volumes are never selected for you, and Docker is never forced.

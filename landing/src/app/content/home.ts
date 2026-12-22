@@ -1,5 +1,5 @@
 // Copy and data for the homepage. Every number here is either measured on a real Mac (and labeled so) or quoted from a
-// linked public source. Never add a figure that isn't one of those. See docs/marketing/LANDING_BRIEF.md.
+// linked public source. Never add a figure that isn't one of those.
 
 export const hero = {
   kicker: "Free and open source, for developers’ Macs",
@@ -42,8 +42,8 @@ export const steps = [
   {
     id: "scan",
     title: "Scan",
-    headline: "Point it at your projects.",
-    body: "BranchSpace walks the folders you choose, finds every Git repository and worktree, and measures what each one really occupies on disk. My Mac measures the rest of the disk, sizes only.",
+    headline: "It checks the whole Mac.",
+    body: "BranchSpace looks through your home folder, finds every Git repository and worktree, and measures what each one really occupies. Caches, Docker, apps and the rest of the disk are measured too, sizes only. Rather keep it to a few folders? Choose them instead.",
     image: "/app/01-scanning.webp",
     alt: "BranchSpace scanning a folder of repositories, with a live progress pill in the toolbar",
   },

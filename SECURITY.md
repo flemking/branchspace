@@ -4,7 +4,7 @@ BranchSpace operates on developer source trees, so security and safety are produ
 
 ## Reporting a vulnerability
 
-Please report security issues privately through the repository’s security advisory mechanism when available. Do not publish exploit details or attach real project data to a public issue.
+Please report security issues privately: on GitHub, open the **Security** tab and choose **Report a vulnerability**, or email jb@webxify.com. Do not publish exploit details or attach real project data to a public issue.
 
 Include:
 
@@ -17,7 +17,7 @@ Include:
 ## Security boundaries
 
 - Core scanning is local-first and does not upload project data or filenames; there is no telemetry.
-- BranchSpace ships Developer ID–signed and notarized, with the hardened runtime, and without the App Sandbox — it relies on the user's own choice of folder, not a sandbox boundary, so the checks below carry more weight than they would in a sandboxed app. It does not request administrator privileges as part of normal operation.
+- BranchSpace ships Developer ID–signed and notarized, with the hardened runtime, and without the App Sandbox — it can read what the signed-in user can read, so the checks below carry more weight than they would in a sandboxed app. It does not request administrator privileges as part of normal operation.
 - Every Git command runs with config-driven code execution neutralized (filter drivers, `core.fsmonitor`, `core.hooksPath`, submodule transports disabled) and a sanitized environment — see `docs/SAFETY.md`.
 - A process working inside a project blocks cleanup of that project; a check that can't be completed blocks it too (fail-closed), never assumes "not in use."
 - Cleanup candidates are Git-aware and tiered (see `docs/SAFETY.md`); tracked files, nested repositories, and anything outside the selected root are never candidates, and protected paths cannot be overridden by custom rules.

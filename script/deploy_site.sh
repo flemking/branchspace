@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the landing site and deploys it to Cloudflare (branchspace.flemking.com) with the release DMG and the
-# Sparkle update feed. The repository is private, so downloads and updates are served from the site, not GitHub.
+# Sparkle update feed. Downloads and updates are served from the site; GitHub releases carry the same DMG.
 #   script/deploy_site.sh [path/to/BranchSpace.dmg]     (default: dist/BranchSpace.dmg; DRY_RUN=1 builds without deploying)
 #
 # Publishes:

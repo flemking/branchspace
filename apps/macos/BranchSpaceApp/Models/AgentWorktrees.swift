@@ -44,8 +44,10 @@ enum AgentWorktrees {
         }
     }
 
-    /// What to call a location in the sidebar: "Codex" rather than the folder's own name, "worktrees".
+    /// What to call a location in the sidebar: "Codex" rather than the folder's own name, "worktrees",
+    /// and "Your Mac" rather than the home folder's.
     static func displayName(for location: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
+        if location.standardizedFileURL.path == home.standardizedFileURL.path { return "Your Mac" }
         guard let agent = agent(for: location, home: home),
               location.standardizedFileURL.path == home.appendingPathComponent(agent.path).standardizedFileURL.path
         else { return location.lastPathComponent }

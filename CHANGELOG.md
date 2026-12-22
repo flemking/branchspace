@@ -1,14 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - **Free and open source.** Every feature is free, under the MIT license. There is nothing left to buy.
+- **It checks the whole Mac.** There is no folder to choose any more: BranchSpace looks for projects everywhere in your home folder. Tools' own hidden folders (`~/.nvm`, `~/.pyenv`…), Library and the Trash are left alone. Already using it? Settings → Locations → **Check Whole Mac**. You can still keep it to a few folders.
+- **Big scans finish.** Scanning many repositories could run out of open files partway and skip the rest. Fixed.
 - **It works by itself.** One switch, **Keep It Running**, opens BranchSpace at login, keeps it in the menu bar and turns on the weekly clean. The menu bar is for everyone, ⌘Q closes the window and keeps watching (⌥⌘Q quits completely), and BranchSpace tells you when macOS is blocking its notifications.
 - **The number you see is the number you get.** My Mac counts only what one click gives back. What an open app holds, what only a full wipe would remove ("up to") and what waits in the Trash are listed apart.
 - **It says why.** After a cleanup, **Still here, and why** lists what stayed and what to do about it: quit the app and clean, clear it all, or empty the Trash. Before a cleanup, rows blocked by an open app name it and offer to quit it.
 - **One item in use no longer stops the rest.** Only the item something is running from is kept.
 - **Docker, the same everywhere.** My Mac, Free Space Now and the Docker page now agree on unused build cache; recent cache has its own row you can untick.
-- **Easier pages.** Inspectors open only when something is selected, My Mac asks for one thing at a time, Activity groups by day with totals, and onboarding starts with the whole Mac.
+- **Easier pages.** Inspectors open only when something is selected, My Mac asks for one thing at a time, Activity groups by day with totals.
 
 ## 1.2.0
 

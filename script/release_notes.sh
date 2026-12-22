@@ -17,7 +17,7 @@ cat <<'NOTES'
 
 1. Download **BranchSpace.dmg** below and open it.
 2. Drag **BranchSpace** into **Applications**.
-3. Open BranchSpace and choose the folders that hold your projects.
+3. Open BranchSpace and click **Check My Mac**.
 
 Requires macOS 26 or later, on Apple silicon or Intel. Nothing leaves your Mac.
 NOTES

@@ -285,7 +285,7 @@ struct MenuBarContent: View {
     private var companionLine: some View {
         HStack(spacing: 8) {
             if model.root == nil {
-                Text("Choose your projects folder to get started.")
+                Text("Open BranchSpace to check your Mac.")
             } else {
                 Text("\(branchSpaceFormatBytes(model.presenter.snapshot.totals.reclaimableBytes)) in worktrees · \(lastScanLine)")
                     .lineLimit(1)

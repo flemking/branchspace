@@ -152,6 +152,7 @@ public struct DiskMapScanner: Sendable {
     ) -> Set<String> {
         guard !hasFullDiskAccess else { return [] }
         let allowedPaths = allowed.map { $0.standardizedFileURL.path }
+        let projectHolders = ["Desktop", "Documents", "Downloads"].map { home.appendingPathComponent($0).standardizedFileURL.path }
         let relative = [
             "Music", "Pictures", "Movies", "Desktop", "Documents", "Downloads", "Public",
             "Library/Containers", "Library/Group Containers", "Library/Daemon Containers", "Library/Mail", "Library/Messages",
@@ -164,8 +165,10 @@ public struct DiskMapScanner: Sendable {
             "Library/Application Support/CloudDocs", "Library/Application Support/com.apple.sharedfilelist", ".Trash"
         ]
         return Set(relative.map { home.appendingPathComponent($0).standardizedFileURL.path }.filter { path in
-            // A folder you chose to scan, or one inside it, was allowed already.
+            // A folder you chose to scan, or one inside it, was allowed already. Choosing the whole home folder allows
+            // the three places people keep projects in, which the project scan reads too.
             !allowedPaths.contains { $0 == path || $0.hasPrefix(path + "/") }
+                && !(allowedPaths.contains(home.standardizedFileURL.path) && projectHolders.contains(path))
         })
     }
 

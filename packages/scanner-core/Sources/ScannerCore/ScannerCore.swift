@@ -188,7 +188,7 @@ public struct ProjectScanner: Sendable {
             }
         }
 
-        if projects.isEmpty, isProjectRoot(root) {
+        if projects.isEmpty, !ScanSkipList(scanRoot: root).isHome(root), isProjectRoot(root) {
             do {
                 projects.append(try projectRecord(path: root, repositoryName: root.lastPathComponent, branchName: "Local project", isGitWorktree: false, gitState: Self.notAGitWorkingTree, isCancelled: isCancelled))
             } catch is CancellationError {
