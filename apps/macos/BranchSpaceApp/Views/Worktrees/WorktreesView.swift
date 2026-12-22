@@ -69,7 +69,7 @@ struct WorktreesView: View {
             }
         }
         .toolbar { WorktreesToolbar() }
-        .inspector(isPresented: $model.isInspectorPresented) {
+        .inspector(isPresented: model.inspectorBinding(hasSelection: !model.worktreeSelection.isEmpty)) {
             WorktreeInspector()
                 .inspectorColumnWidth(min: 270, ideal: 310, max: 400)
         }
@@ -421,6 +421,7 @@ private struct WorktreesToolbar: ToolbarContent {
             } label: {
                 Label("Inspector", systemImage: "sidebar.trailing")
             }
+            .disabled(model.worktreeSelection.isEmpty)
             .help(model.isInspectorPresented ? "Hide the inspector (⌥⌘I)" : "Show the inspector (⌥⌘I)")
         }
     }

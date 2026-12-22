@@ -74,11 +74,11 @@ enum ReliefPlanner {
 
         // Cache prunes that keep what's in use. Docker has its own rows, from Docker itself.
         for measurement in inputs.measurements
-        where measurement.target.automatable && measurement.target.probe == nil && measurement.freeableBytes >= minimumBytes {
+        where measurement.target.automatable && measurement.target.probe == nil && measurement.oneClickBytes >= minimumBytes {
             actionable.append(ReliefSuggestion(
                 id: "prune-\(measurement.target.id)", kind: .prune(targetID: measurement.target.id),
                 title: "Prune the \(measurement.target.name)", detail: measurement.target.whySafe,
-                bytes: measurement.freeableBytes, isUpperBound: true, isPermanent: true, caution: nil
+                bytes: measurement.oneClickBytes, isUpperBound: measurement.oneClickIsUpperBound, isPermanent: true, caution: nil
             ))
         }
 
@@ -211,11 +211,11 @@ enum ReliefPlanner {
         }.map(\.id))
     }
 
-    /// What the selected suggestions could return. What moves to the Trash only counts when the Trash is emptied too.
+    /// What the selected suggestions are sure to return: a prune's "up to" isn't counted. What moves to the Trash only counts when the Trash is emptied too.
     static func selectedBytes(_ suggestions: [ReliefSuggestion], selection: Set<String>) -> UInt64 {
         let empties = suggestions.contains { $0.kind == .emptyTrash && selection.contains($0.id) }
         return suggestions.filter { suggestion in
-            guard selection.contains(suggestion.id), suggestion.runsInBatch else { return false }
+            guard selection.contains(suggestion.id), suggestion.runsInBatch, !suggestion.isUpperBound else { return false }
             if case .trash = suggestion.kind { return empties }
             return true
         }.reduce(0) { $0 + $1.bytes }

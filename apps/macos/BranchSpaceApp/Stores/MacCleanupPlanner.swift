@@ -67,11 +67,16 @@ struct MacPlanItem: Identifiable, Equatable {
     let action: MacPlanAction
     /// What the button says ("Review", "Clean…", "Show").
     let actionTitle: String
+    /// Cleaning it moves it to the Trash, so the space only comes back once the Trash is emptied.
+    var movesToTrash = false
+    /// Why it can't be cleaned right now ("Google Chrome is open"): it's left out of Clean Up until that's over.
+    var blocked: TargetInUse?
 
     /// Whether Clean Up can run it with the rest. Caches and Docker run their own prunes; apps, leftovers and
     /// installers move to the Trash; idle projects' folders open their review last. Everything else only shows.
     var runsInOneClick: Bool {
-        switch action {
+        guard blocked == nil else { return false }
+        return switch action {
         case .cleanDeveloperData: true
         case .docker: id == "docker-cleanable"
         case .worktrees: id == "projects-idle"
@@ -79,6 +84,10 @@ struct MacPlanItem: Identifiable, Equatable {
         case .addLocations, .showDeveloperData, .openTrash, .reveal: false
         }
     }
+
+    /// Whether its size is what Clean Up is sure to clean. Not a prune's "up to", nor idle projects (their review comes
+    /// after, and you decide there).
+    var countsInTotal: Bool { runsInOneClick && !isUpperBound && action != .worktrees }
 
     /// Chosen for Clean Up unless you change it: only what rebuilds by itself.
     var isSelectedByDefault: Bool { tier == .safe && runsInOneClick }
@@ -89,15 +98,58 @@ struct MacPlan: Equatable {
     var items: [MacPlanItem] = []
 
     func items(in tier: MacPlanTier) -> [MacPlanItem] { items.filter { $0.tier == tier } }
-    func bytes(in tier: MacPlanTier) -> UInt64 { items(in: tier).reduce(0) { $0 + $1.bytes } }
-    var totalBytes: UInt64 { items.reduce(0) { $0 + $1.bytes } }
+    func bytes(in tier: MacPlanTier) -> UInt64 { items(in: tier).filter { !$0.isUpperBound }.reduce(0) { $0 + $1.bytes } }
     var isEmpty: Bool { items.isEmpty }
 
     var defaultSelection: Set<String> { Set(items.filter(\.isSelectedByDefault).map(\.id)) }
 
     /// What Clean Up would run for `selection`, and how much it gives back.
     func selectedItems(_ selection: Set<String>) -> [MacPlanItem] { items.filter { selection.contains($0.id) && $0.runsInOneClick } }
-    func selectedBytes(_ selection: Set<String>) -> UInt64 { selectedItems(selection).reduce(0) { $0 + $1.bytes } }
+    func selectedBytes(_ selection: Set<String>) -> UInt64 { selectedItems(selection).filter(\.countsInTotal).reduce(0) { $0 + $1.bytes } }
+    /// The part of `selectedBytes` that comes back only once the Trash is emptied.
+    func selectedTrashBytes(_ selection: Set<String>) -> UInt64 {
+        selectedItems(selection).filter { $0.countsInTotal && $0.movesToTrash }.reduce(0) { $0 + $1.bytes }
+    }
+
+    /// The figure for safe rows: what they're sure to give back or, when only "up to" sizes are left, "Up to 3 GB", so a
+    /// ticked row never reads as nothing. Nil when there's nothing to clean.
+    static func figure(_ items: [MacPlanItem]) -> String? {
+        let sure = items.filter(\.countsInTotal)
+        if !sure.isEmpty { return size(sure) }
+        let upTo = items.filter { $0.runsInOneClick && $0.isUpperBound }
+        return upTo.isEmpty ? nil : "Up to \(size(upTo))"
+    }
+
+    /// The safe rows Clean Up's figure leaves out, each with why, so the figure is never a surprise.
+    var notCounted: [String] {
+        let safe = items(in: .safe)
+        var lines: [String] = []
+        let blocked = safe.filter { $0.blocked != nil }
+        if !blocked.isEmpty {
+            let names = Array(Set(blocked.compactMap { $0.blocked?.name })).sorted()
+            lines.append("\(Self.size(blocked)) more once \(names.formatted(.list(type: .and))) \(names.count == 1 ? "isn't" : "aren't") running")
+        }
+        if let idle = safe.first(where: { $0.action == .worktrees }) { lines.append("\(branchSpaceFormatBytes(idle.bytes)) in idle projects, which you review first") }
+        let upTo = safe.filter { $0.isUpperBound && $0.blocked == nil }
+        if !upTo.isEmpty {
+            lines.append("Up to \(Self.size(upTo)) in \(upTo.map(\.title).formatted(.list(type: .and))): each tool decides what it still needs")
+        }
+        if let outside = safe.first(where: { $0.id == "projects-outside" }) { lines.append("\(branchSpaceFormatBytes(outside.bytes)) in projects BranchSpace doesn't scan yet") }
+        if let trash = safe.first(where: { $0.action == .openTrash }) { lines.append("\(branchSpaceFormatBytes(trash.bytes)) already in the Trash") }
+        return lines
+    }
+
+    private static func size(_ items: [MacPlanItem]) -> String { branchSpaceFormatBytes(items.reduce(0) { $0 + $1.bytes }) }
+}
+
+/// What keeps a Developer Data target from being cleaned right now.
+struct TargetInUse: Equatable {
+    /// The app or tool ("Google Chrome", "uv").
+    let name: String
+    /// It's an app with windows, so BranchSpace can ask it to quit. A command-line tool ends by itself.
+    let canQuit: Bool
+
+    var reason: String { canQuit ? "\(name) is open" : "\(name) is running, maybe started by another app" }
 }
 
 /// What the planner looks at — everything already measured, so building the plan costs nothing.
@@ -111,6 +163,8 @@ struct MacPlanInputs {
     var locations: [URL] = []
     /// Apps running right now, by bundle path: never suggested.
     var runningApps: Set<String> = []
+    /// Developer Data targets something is using, by id: shown, but left out of Clean Up.
+    var inUse: [String: TargetInUse] = [:]
     var home: URL = FileManager.default.homeDirectoryForCurrentUser
     var now = Date()
 }
@@ -234,11 +288,12 @@ enum MacCleanupPlanner {
                     bytes: measurement.onDiskBytes, symbol: target.category.symbol, isUpperBound: false,
                     action: .showDeveloperData(targetID: target.id), actionTitle: "Show")
             }
-            let bytes = measurement.freeableBytes
-            return MacPlanItem(
+            var item = MacPlanItem(
                 id: "devdata-\(target.id)", tier: .safe, title: target.name, detail: target.whySafe,
-                bytes: bytes, symbol: target.category.symbol, isUpperBound: measurement.keepInUseBytes < bytes,
-                action: .cleanDeveloperData(targetID: target.id), actionTitle: "Clean…")
+                bytes: measurement.oneClickBytes, symbol: target.category.symbol, isUpperBound: measurement.oneClickIsUpperBound,
+                action: .cleanDeveloperData(targetID: target.id), actionTitle: "Clean…", blocked: inputs.inUse[target.id])
+            if case .trash = target.cleaning { item.movesToTrash = true }
+            return item
         }
     }
 
@@ -335,14 +390,14 @@ enum MacCleanupPlanner {
                 id: "apps-leftovers", tier: .apps,
                 title: "Data left by \(inventory.leftovers.count) app\(inventory.leftovers.count == 1 ? "" : "s") that aren't installed",
                 detail: "Folders in your Library no installed app claims, like \(names). Check each one; they move to the Trash, with Put Back.",
-                bytes: inventory.leftoverBytes, symbol: "questionmark.folder", isUpperBound: false, action: .apps(.leftovers), actionTitle: "Review"))
+                bytes: inventory.leftoverBytes, symbol: "questionmark.folder", isUpperBound: false, action: .apps(.leftovers), actionTitle: "Review", movesToTrash: true))
         }
         if inventory.installerBytes > 0 {
             items.append(MacPlanItem(
                 id: "apps-installers", tier: .apps,
                 title: "\(inventory.installers.count) installer\(inventory.installers.count == 1 ? "" : "s") in Downloads",
                 detail: "Disk images and packages you already installed from. They move to the Trash, with Put Back.",
-                bytes: inventory.installerBytes, symbol: "opticaldiscdrive", isUpperBound: false, action: .apps(.installers), actionTitle: "Review"))
+                bytes: inventory.installerBytes, symbol: "opticaldiscdrive", isUpperBound: false, action: .apps(.installers), actionTitle: "Review", movesToTrash: true))
         }
         for app in unusedApps(inputs) {
             let idle = app.idleDays(now: inputs.now)
@@ -350,7 +405,7 @@ enum MacCleanupPlanner {
             items.append(MacPlanItem(
                 id: "app-\(app.id)", tier: .apps, title: app.name,
                 detail: "\(when). App \(branchSpaceFormatBytes(app.bundleBytes)), its data \(branchSpaceFormatBytes(app.dataBytes)).",
-                bytes: app.totalBytes, symbol: "app.dashed", isUpperBound: false, action: .apps(.app(app.id)), actionTitle: "Review"))
+                bytes: app.totalBytes, symbol: "app.dashed", isUpperBound: false, action: .apps(.app(app.id)), actionTitle: "Review", movesToTrash: true))
         }
         return items
     }

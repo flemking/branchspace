@@ -19,12 +19,11 @@ const [page, hero, home, sections, howItWorks, content, mobileMenu, brandMark, b
 ]);
 
 test("landing keeps the exact BranchSpace promise and actions", () => {
-  assert.match(home, /Hibernate inactive worktrees/);
-  assert.match(home, /Recover the space they actually occupy/);
-  assert.match(home, /Free forever/);
-  assert.match(home, /Pro \$7\.99 once/);
+  assert.match(home, /Mac cleaner that knows what a developer’s disk is full of/);
+  assert.match(home, /what it freed, what it left, and why/);
+  assert.match(home, /Every feature free/);
   assert.match(hero, /Download for macOS/);
-  assert.match(hero, /See how it works/);
+  assert.match(hero, /View on GitHub/);
   assert.match(sections, /Download for macOS/);
 });
 
@@ -44,18 +43,12 @@ test("every number on the page is measured or sourced", () => {
   assert.match(hero, /illustrative workspace/);
 });
 
-test("pricing only claims what ships", () => {
-  assert.match(sections, /Coming soon/);
-  assert.match(sections, /No subscription/);
-  assert.match(sections, /every feature is free until Pro launches/);
-});
-
-test("BranchSpace is not presented as open source, and the private repository is never linked", async () => {
-  const [site, pricing, llms] = await Promise.all([read("../src/app/content/site.ts"), read("../src/app/pricing/page.tsx"), read("../public/llms.txt")]);
-  for (const source of [home, hero, sections, content, site, pricing, llms]) {
-    assert.doesNotMatch(source, /open source|open-source|Apache/i);
-    assert.doesNotMatch(source, /github\.com\/flemking/);
-  }
+test("BranchSpace is presented as free and open source, with nothing left to buy", async () => {
+  const [site, pricing, llms, privacy] = await Promise.all(["../src/app/content/site.ts", "../src/app/pricing/page.tsx", "../public/llms.txt", "../src/app/privacy/page.tsx"].map(read));
+  for (const source of [sections, content, pricing, llms, privacy]) assert.match(source, /open source/i);
+  assert.match(site, /github\.com\/flemking\/branchspace/);
+  assert.match(sections, /href=\{site\.repo\}/);
+  for (const source of [home, hero, sections, content, site, pricing, llms, privacy]) assert.doesNotMatch(source, /7\.99|lemon|\bPro\b|license key/i);
 });
 
 test("navigation, FAQ and the product walkthrough are keyboard accessible", () => {
@@ -87,13 +80,7 @@ test("download goes straight to the notarized release DMG", async () => {
   for (const source of [home, hero, sections, content]) assert.doesNotMatch(source, /Open Anyway/, "the build is notarized: no Gatekeeper workaround");
 });
 
-test("one value takes Pro on sale, and until then the site says early access", async () => {
-  const [site, privacy] = await Promise.all([read("../src/app/content/site.ts"), read("../src/app/privacy/page.tsx")]);
-  assert.match(site, /export const checkoutURL: string = "(https:\/\/[^"]+)?";/);
-  assert.match(site, /isProOnSale = checkoutURL\.length > 0/);
-  assert.match(sections, /isProOnSale\s*\?\s*<a[^>]+href=\{checkoutURL\}/);
-  assert.match(sections, /Early access: every feature is free until Pro launches/);
+test("the privacy copy names the only network request", async () => {
   assert.match(content, /What does BranchSpace send over the network\?/);
-  assert.match(privacy, /The only network requests/);
-  assert.match(privacy, /Lemon Squeezy/);
+  assert.match(await read("../src/app/privacy/page.tsx"), /The only network request</);
 });

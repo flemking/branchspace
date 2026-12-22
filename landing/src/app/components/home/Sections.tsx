@@ -1,6 +1,6 @@
-import { agentBranches, comparison, developerData, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
+import { agentBranches, byItself, comparison, developerData, problemStats, protectedItems, realScan, trustQuestions } from "../../content/home";
 import { faqItems } from "../../content/product";
-import { checkoutURL, isProOnSale, productEditions, site } from "../../content/site";
+import { site } from "../../content/site";
 import CountUp from "./CountUp";
 import Reveal from "./Reveal";
 import SpaceMap from "./SpaceMap";
@@ -173,7 +173,7 @@ export function DeveloperData() {
       <div className={styles.shell}>
         <div className={styles.devIntro}>
           <Reveal>
-            <span className={styles.eyebrow}>Beyond your projects · New in 0.11</span>
+            <span className={styles.eyebrow}>Beyond your projects</span>
             <h2 className={styles.sectionTitle} id="devdata-title">Caches, models, Docker. The rest of your disk, explained.</h2>
             <p className={styles.sectionLead}>
               Package caches, Xcode data, AI models, agent logs and Docker images pile up outside every project. BranchSpace
@@ -213,7 +213,7 @@ export function DeveloperData() {
                 ))}
               </ul>
               <code className={styles.dockerCommand}>docker builder prune -f</code>
-              <p className={styles.dockerNote}>Only images no container uses and unused build cache. Containers and volumes hold your data, so they’re never touched, and Docker is never forced.</p>
+              <p className={styles.dockerNote}>Only images no container uses and unused build cache. Containers and volumes hold your data, so they’re never selected for you, and Docker is never forced.</p>
             </section>
           </Reveal>
         </div>
@@ -271,60 +271,46 @@ export function Comparison() {
   );
 }
 
-export function Pricing() {
-  const basic = [
-    "Scan a project folder as often as you like",
-    "Every repository and worktree, measured honestly",
-    "Pick worktrees and clean them — no size limit",
-    "Trash first, Put Back with ⌘Z, receipts",
-    "Reinstall commands for every cleanup",
-    "Map every cache, model and Docker image",
-    "Low-disk warnings before the disk fills, with how long it will last",
-    "Rust, Python, Swift and Gradle build folders found too, even inside sub-projects",
-  ];
-  const pro = [
-    "One-click Clean Up of every dormant worktree",
-    "Clean caches and Docker with each tool’s own command",
-    "Unlimited folders, scanned together",
-    "One-click Wake: reinstall with visible logs",
-    "Merged-branch and agent-workspace detection",
-    "“Free space now”: one click frees the safe caches, unused Docker images and the Trash",
-    "Safe cache prunes that run by themselves when the disk is almost full",
-    "Menu bar extra with free space and the recoverable total",
-    "Every 1.x update, including the ones still coming",
-  ];
+export function ByItself() {
   return (
-    <section className={`${styles.section} ${styles.centered}`} id="pricing" aria-labelledby="pricing-title">
+    <section className={styles.section} id="by-itself" aria-labelledby="by-itself-title">
       <div className={styles.shell}>
         <Reveal>
-          <span className={styles.eyebrow}>Pricing</span>
-          <h2 className={styles.sectionTitle} id="pricing-title">Free forever. Pro once, if you want it.</h2>
-          {!isProOnSale && <p className={styles.sectionLead}>Early access: every feature is free until Pro launches.</p>}
+          <span className={styles.eyebrow}>In the background</span>
+          <h2 className={styles.sectionTitle} id="by-itself-title">It works while you work.</h2>
+          <p className={styles.sectionLead}>
+            A cleaner you have to remember to open doesn’t keep a disk clean. Switch it on once and BranchSpace does the watching.
+          </p>
         </Reveal>
-        <div className={styles.pricing}>
-          <Reveal>
-            <article className={styles.priceCard}>
-              <span className={styles.priceName}>Basic</span>
-              <p className={styles.price}>Free<small>forever</small></p>
-              <p className={styles.priceSummary}>Everything you need to find the space and take it back safely.</p>
-              <ul className={styles.features}>{basic.map((item) => <li key={item}><Check />{item}</li>)}</ul>
-              <a className={`${styles.button} ${styles.buttonPrimary}`} href={site.download}><AppIcon />Download for macOS</a>
-            </article>
-          </Reveal>
-          <Reveal delay={0.08}>
-            <article className={`${styles.priceCard} ${styles.priceCardFeatured}`}>
-              <span className={styles.priceName}>Pro {isProOnSale ? <span className={styles.soon}>Early-adopter price</span> : <span className={styles.soon}>Coming soon</span>}</span>
-              <p className={styles.price}>$7.99<small>once</small></p>
-              <p className={styles.priceSummary}>{productEditions.pro.summary}</p>
-              <ul className={styles.features}>{pro.map((item) => <li key={item}><Check />{item}</li>)}</ul>
-              {isProOnSale
-                ? <a className={`${styles.button} ${styles.buttonPrimary}`} href={checkoutURL}>Buy Pro — $7.99</a>
-                : <a className={`${styles.button} ${styles.buttonSecondary}`} href="/pricing/">What's in Pro</a>}
-            </article>
-          </Reveal>
-        </div>
-        {isProOnSale && <p className={styles.priceFootnote}>$7.99 is the early-adopter price. It may go up later, and everyone who buys now keeps every 1.x update.</p>}
-        <p className={styles.priceFootnote}>No subscription. No account. Nothing leaves your Mac.</p>
+        <dl className={styles.byItself}>
+          {byItself.map(([title, body], index) => (
+            <Reveal className={styles.byItselfItem} key={title} delay={index * 0.06}>
+              <dt>{title}</dt>
+              <dd>{body}</dd>
+            </Reveal>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+export function OpenSource() {
+  return (
+    <section className={`${styles.section} ${styles.centered}`} id="open-source" aria-labelledby="open-source-title">
+      <div className={styles.shell}>
+        <Reveal>
+          <span className={styles.eyebrow}>Open source</span>
+          <h2 className={styles.sectionTitle} id="open-source-title">An app that deletes files should show its code.</h2>
+          <p className={styles.sectionLead}>
+            Every feature is free: no paid version, no account, no telemetry. The rules that decide what is safe are in the repository, with their tests. Read them, build the app yourself, or send a fix.
+          </p>
+          <div className={styles.buttons} style={{ marginTop: 34 }}>
+            <a className={`${styles.button} ${styles.buttonPrimary}`} href={site.download}><AppIcon />Download for macOS</a>
+            <a className={`${styles.button} ${styles.buttonSecondary}`} href={site.repo}>View on GitHub</a>
+          </div>
+          <p className={styles.caption}>{site.license} license · Swift and SwiftUI</p>
+        </Reveal>
       </div>
     </section>
   );
@@ -362,7 +348,7 @@ export function FinalCta() {
             <a className={`${styles.button} ${styles.buttonPrimary}`} href={site.download}><AppIcon />Download for macOS</a>
             <a className={`${styles.button} ${styles.buttonSecondary}`} href="#how-it-works">See how it works</a>
           </div>
-          <p className={styles.caption}>{site.platform} · Free forever · No account</p>
+          <p className={styles.caption}>{site.platform} · Free and open source · No account</p>
         </Reveal>
         <Reveal delay={0.1}>
           <img
@@ -389,7 +375,7 @@ export function Footer() {
           <a href="/safety/">Safety</a>
           <a href="/privacy/">Privacy</a>
           <a href="/guides/">Guides</a>
-          <a href="/pricing/">Pricing</a>
+          <a href={site.repo}>GitHub</a>
           <a href={site.feedback}>Feedback</a>
         </nav>
         <p className={styles.footerCredit}>

@@ -38,7 +38,7 @@ final class LicenseStore {
         return license != nil || isEarlyAccess
     }
 
-    /// Every feature unlocked because Pro isn't on sale yet (see `LicenseConfiguration.isSelling`).
+    /// Every feature unlocked because nothing is sold (see `LicenseConfiguration.isSelling`).
     var isEarlyAccess: Bool { !configuration.isSelling }
 
     /// Whether a one-click Clean Up can start now: always with Pro, once without.
@@ -145,7 +145,7 @@ final class LicenseStore {
     /// Re-checks the key when the last check is older than a month. Only a definite answer changes anything: a
     /// refunded or disabled key reverts to Free; no connection keeps Pro.
     func revalidateIfDue() async {
-        guard let license, now().timeIntervalSince(license.lastValidatedAt) >= Self.revalidationInterval else { return }
+        guard configuration.isSelling, let license, now().timeIntervalSince(license.lastValidatedAt) >= Self.revalidationInterval else { return }
         guard let reply = try? await api.validate(key: license.key, instanceID: license.instanceID) else { return }
         if reply.succeeded, reply.status != "disabled", reply.status != "expired" {
             var refreshed = license

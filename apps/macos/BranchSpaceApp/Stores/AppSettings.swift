@@ -66,7 +66,7 @@ final class AppSettings {
     private static let terminalBundleIDKey = "BranchSpace.terminalBundleID"
     private static let scanOnLaunchKey = "BranchSpace.scanOnLaunch"
     private static let appearanceKey = "BranchSpace.appearance"
-    private static let showsMenuBarExtraKey = "BranchSpace.showsMenuBarExtra"
+    static let showsMenuBarExtraKey = "BranchSpace.showsMenuBarExtra"
     static let watchesDiskKey = "BranchSpace.watchesDisk"
     private static let autoPrunesKey = "BranchSpace.autoPrunes"
     private static let lowThresholdKey = "BranchSpace.lowThresholdGB"
@@ -101,7 +101,7 @@ final class AppSettings {
         }
     }
 
-    /// Whether BranchSpace also lives in the menu bar, with its recoverable total and Scan Now. Off by default.
+    /// Whether BranchSpace also lives in the menu bar: free space, what's ready to clean, and Clean Up. On by default.
     var showsMenuBarExtra: Bool {
         didSet {
             guard showsMenuBarExtra != oldValue else { return }
@@ -251,7 +251,7 @@ final class AppSettings {
         pinsFreeSpaceInMenuBar = defaults.bool(forKey: Self.pinsFreeSpaceKey)
         terminalBundleID = defaults.string(forKey: Self.terminalBundleIDKey) ?? Self.defaultTerminalBundleID
         scanOnLaunch = defaults.object(forKey: Self.scanOnLaunchKey) as? Bool ?? true
-        showsMenuBarExtra = defaults.bool(forKey: Self.showsMenuBarExtraKey)
+        showsMenuBarExtra = defaults.object(forKey: Self.showsMenuBarExtraKey) as? Bool ?? true
         let savedAppearance = defaults.string(forKey: Self.appearanceKey).flatMap(Appearance.init(rawValue:))
         appearance = savedAppearance ?? .system
     }

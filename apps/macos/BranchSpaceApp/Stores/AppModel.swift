@@ -1,5 +1,6 @@
 import Accessibility
 import AppKit
+import SwiftUI
 import Foundation
 import Observation
 import BranchSpaceModels
@@ -37,6 +38,11 @@ final class AppModel {
     var worktreeSelection = Set<String>()
     /// Whether the trailing inspector shows, in Worktrees and in Activity.
     var isInspectorPresented = true
+
+    /// The inspector shows only when there's something to inspect: an empty panel just takes a third of the window.
+    func inspectorBinding(hasSelection: Bool) -> Binding<Bool> {
+        Binding(get: { self.isInspectorPresented && hasSelection }, set: { if hasSelection { self.isInspectorPresented = $0 } })
+    }
     /// How the Worktrees table groups rows; remembered across launches.
     var worktreeGrouping: WorktreeGrouping = WorktreeGrouping(rawValue: UserDefaults.standard.string(forKey: AppModel.groupingKey) ?? "") ?? .none {
         didSet { UserDefaults.standard.set(worktreeGrouping.rawValue, forKey: Self.groupingKey) }
@@ -151,6 +157,12 @@ final class AppModel {
         applyEdition()
         #if DEBUG
         paywall = ScanDebugOptions.paywall
+        if ScanDebugOptions.showsCleanUpDemo {
+            Task { @MainActor [weak self] in
+                self?.relief.present()
+                await self?.relief.run(ScanDebugOptions.cleanUpDemoSteps, availableBefore: 9_000_000_000)
+            }
+        }
         #endif
         scanner.onEvent = { [weak self] event in self?.handle(event) }
         scanner.canStartScan = { [weak self] in !(self?.cleanup.isExecuting ?? false) }
@@ -294,10 +306,9 @@ final class AppModel {
         editionChanged()
     }
 
-    /// Applies what the edition allows: how many folders a scan covers, and whether the menu bar extra can show.
+    /// Applies what the edition allows: how many folders a scan covers, without rescanning.
     private func applyEdition() {
         scanner.locationLimit = isPro ? nil : 1
-        if !isPro, settings.showsMenuBarExtra { settings.showsMenuBarExtra = false }
     }
 
     /// After a license change: apply the new limits and rescan when the set of scanned folders changed.
@@ -315,7 +326,7 @@ final class AppModel {
 
     /// Opens a feedback email draft in the person's mail app; nothing is sent unless they send it.
     func sendFeedback() {
-        workspace.open(Feedback.mailURL(isPro: isPro))
+        workspace.open(Feedback.mailURL())
     }
 
     func openWebsite() {
@@ -883,7 +894,16 @@ extension AppModel {
         }
         diskWatcher.onReading = { [weak self] reading in self?.diskReading(reading) }
         if settings.watchesDisk { diskWatcher.start() }
-        developerData.onScanned = { [weak self] measurements in self?.recordDeveloperDataSizes(measurements) }
+        developerData.onScanned = { [weak self] measurements in
+            self?.recordDeveloperDataSizes(measurements)
+            Task { await self?.refreshInUse() }
+        }
+        // An app that opens or quits changes what can be cleaned, and the plan says so right away.
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in await self?.refreshInUse() }
+            }
+        }
         diskAlerts?.growthSummary = { [weak self] in
             guard let self else { return nil }
             let names = Dictionary(self.developerData.measurements.map { ($0.id, $0.target.name) }, uniquingKeysWith: { first, _ in first })
@@ -937,10 +957,10 @@ extension AppModel {
 
     // MARK: Menu bar
 
-    /// Whether the menu bar item shows: Pro's companion when it's on, and a small free-space readout while the disk is
-    /// low (or always, when pinned) — the warning needs somewhere to live even for Free.
+    /// Whether the menu bar item shows: when it's switched on, and whenever the disk is low (or free space is pinned),
+    /// because the warning needs somewhere to live.
     var showsMenuBarItem: Bool {
-        (isPro && settings.showsMenuBarExtra)
+        settings.showsMenuBarExtra
             || (settings.watchesDisk && (diskWatcher.level != .ok || settings.pinsFreeSpaceInMenuBar))
     }
 
@@ -1052,11 +1072,11 @@ extension AppModel {
             if case .review(let reason?) = session.state { return .skipped(reason) }
             await session.runAndWait()
             switch session.state {
-            case .finished(let moved, _) where plan.isTrash:
+            case .finished(let bytes, let problem):
                 // The Empty Trash step that may follow must see this run's receipt.
-                await self.history.reloadReceipts()
-                return .moved(moved)
-            case .finished(let freed, _): return .freed(freed)
+                if plan.isTrash { await self.history.reloadReceipts() }
+                if let problem { return .partly(bytes: bytes, moved: plan.isTrash, reason: problem) }
+                return plan.isTrash ? .moved(bytes) : .freed(bytes)
             case .failed(let message): return .failed(message)
             default: return .failed("It didn't finish.")
             }
@@ -1084,6 +1104,10 @@ extension AppModel {
     }
 
     private func runAutoPrune() async {
+        #if DEBUG
+        // A QA run against a fixture never cleans this Mac's real caches by itself.
+        if ScanDebugOptions.rootOverride != nil { return }
+        #endif
         // The map is only measured when someone looks at it; measure it now so the prunes are worth their while.
         await developerData.refreshAndWait()
         let candidates = developerData.measurements.map(ReliefCandidate.init)

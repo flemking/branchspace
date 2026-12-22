@@ -1,11 +1,14 @@
 export const site = {
   name: "BranchSpace",
   origin: "https://branchspace.flemking.com",
-  title: "BranchSpace — Hibernate worktrees. Reclaim developer storage.",
+  title: "BranchSpace — The free, open source Mac cleaner for developers",
   description:
-    "BranchSpace is the local-first storage lifecycle manager for Git worktrees and developer projects on macOS.",
+    "BranchSpace watches your Mac’s disk in the background and gives back the space caches, Docker, old builds and idle Git worktrees take. Free and open source.",
   /** The DMG of the latest release, served next to the site. */
   download: "https://branchspace.flemking.com/download/BranchSpace.dmg",
+  /** The public repository. Deploy a page that links it only once the repository is public. */
+  repo: "https://github.com/flemking/branchspace",
+  license: "MIT",
   platform: "macOS 26 or later",
   /** Where feedback and support email goes; the app's Help → Send Feedback… uses the same address. */
   feedbackEmail: "jb@webxify.com",
@@ -18,28 +21,6 @@ export const site = {
  * and the privacy page doesn't mention it. Cookieless and without personal data; the app never sends any of it.
  */
 export const webAnalyticsToken: string = "0d678bf571ef4d6884d0640bc0624c49";
-
-/**
- * The Lemon Squeezy checkout for BranchSpace Pro. Empty while Pro isn't on sale: the site then says "early access —
- * every feature is free until Pro launches". Set it (and the store IDs in the app's Info.plist) to go live.
- */
-export const checkoutURL: string = "https://webxify.lemonsqueezy.com/checkout/buy/d82a479f-4b36-49c3-9f2a-8f80012dda7c";
-export const isProOnSale = checkoutURL.length > 0;
-
-export const productEditions = {
-  basic: {
-    name: "BranchSpace Basic",
-    price: 0,
-    currency: "USD",
-    summary: "Free forever. No account.",
-  },
-  pro: {
-    name: "BranchSpace Pro",
-    price: 7.99,
-    currency: "USD",
-    summary: "One payment. Every 1.x update. No subscription.",
-  },
-} as const;
 
 export const canonicalUrl = (path = "/") =>
   new URL(path.replace(/^\/?/, "/"), site.origin).toString();

@@ -19,6 +19,19 @@ struct BranchSpaceCommands: Commands {
             }
         }
 
+        // Once it's set to keep running, ⌘Q puts the window away and says so; quitting for good is one key more.
+        CommandGroup(replacing: .appTermination) {
+            if model.runsInBackground {
+                Button("Close BranchSpace (Keeps Watching)") { AppDelegate.closeWindows() }
+                    .keyboardShortcut("q", modifiers: .command)
+                Button("Quit Completely") { NSApp.terminate(nil) }
+                    .keyboardShortcut("q", modifiers: [.command, .option])
+            } else {
+                Button("Quit BranchSpace") { NSApp.terminate(nil) }
+                    .keyboardShortcut("q", modifiers: .command)
+            }
+        }
+
         CommandGroup(after: .newItem) {
             Button("Add Folder…") { model.chooseAdditionalLocations() }
                 .keyboardShortcut("o", modifiers: .command)

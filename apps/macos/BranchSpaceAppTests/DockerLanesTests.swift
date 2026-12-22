@@ -35,7 +35,7 @@ struct DockerLanesTests {
     @Test("the three figures add up to what Docker uses")
     func figures() {
         let lanes = DockerLanes(inventory, now: now)
-        #expect(lanes.safeBytes == 1_000_000_000 + 600_000_000 + 200_000_000)
+        #expect(lanes.safeBytes == 1_000_000_000 + 700_000_000 + 600_000_000 + 200_000_000)
         #expect(lanes.checkBytes == 2_500_000_000)
         #expect(lanes.inUseBytes + lanes.safeBytes + lanes.checkBytes == lanes.totalBytes)
         #expect(lanes.kept.reduce(0) { $0 + $1.bytes } == lanes.inUseBytes, "the kept lane is exactly the in-use figure")
@@ -44,16 +44,16 @@ struct DockerLanesTests {
     @Test("safe lane: spare build cache first, then one row per unused image; in-use images never appear")
     func safeLane() {
         let lanes = DockerLanes(inventory, now: now)
-        #expect(lanes.safe.map(\.id) == [DockerLanes.buildCacheID, "sha256:bbb", "sha256:ccc"])
-        #expect(lanes.safe[1].name.hasSuffix("+1 more name"))
-        #expect(lanes.selected(excluding: ["sha256:ccc"]).map(\.id) == [DockerLanes.buildCacheID, "sha256:bbb"])
+        #expect(lanes.safe.map(\.id) == [DockerLanes.buildCacheID, DockerLanes.recentCacheID, "sha256:bbb", "sha256:ccc"])
+        #expect(lanes.safe[2].name.hasSuffix("+1 more name"))
+        #expect(lanes.selected(excluding: ["sha256:ccc"]).map(\.id) == [DockerLanes.buildCacheID, DockerLanes.recentCacheID, "sha256:bbb"])
     }
 
-    @Test("only build cache unused for 7+ days is safe; newer unused cache is kept as recent; the prune says so")
+    @Test("recent build cache has its own row, so it can stay while the older cache goes; the prune says so")
     func staleCache() {
         let lanes = DockerLanes(inventory, now: now)
         #expect(lanes.safe.first?.bytes == 1_000_000_000)
-        #expect(lanes.kept.first { $0.id == "recent-cache" }?.bytes == 700_000_000)
+        #expect(lanes.safe.first { $0.id == DockerLanes.recentCacheID }?.bytes == 700_000_000)
         #expect(inventory.buildCache.reclaimable.allSatisfy { $0.lastUsed != nil }, "fractional dates parse")
         let plan = DevDataCleaningPlan.dockerBuildCache(everything: false, unusedForDays: 7, estimatedBytes: 1)
         #expect(plan.commands.map(\.display) == ["docker builder prune -f --filter until=168h"])
@@ -93,7 +93,7 @@ struct DockerLanesTests {
         #expect(DockerLanes.changeText(0) == "No change today")
     }
 
-    @Test("every item: only unused images and stale cache start ticked, unattached volumes tick by hand, the rest is locked")
+    @Test("every item: unused images and build cache start ticked, unattached volumes tick by hand, the rest is locked")
     func everyItem() {
         let lanes = DockerLanes(inventory, now: now)
         func items(_ tab: DockerEveryItem.Tab) -> [DockerEveryItem.Item] { DockerEveryItem.items(tab, inventory: inventory, lanes: lanes) }
@@ -103,8 +103,19 @@ struct DockerLanesTests {
         #expect(items(.containers).map(\.status) == [.running, .stopped])
         #expect(items(.volumes).map(\.tick) == [.volume, .volume, .locked])
         #expect(items(.volumes).last?.id == "pgdata")
-        #expect(items(.buildCache).map(\.status) == [.unused, .inUse, .recent])
-        #expect(items(.buildCache).filter { $0.tick != .locked }.map(\.id) == [DockerLanes.buildCacheID])
+        #expect(items(.buildCache).map(\.status) == [.unused, .recent, .inUse])
+        #expect(items(.buildCache).filter { $0.tick != .locked }.map(\.id) == [DockerLanes.buildCacheID, DockerLanes.recentCacheID])
+    }
+
+    @Test("Docker can't prune only recent cache, so recent is never ticked without the older cache")
+    @MainActor func cacheTicks() {
+        let docker = DockerController(reader: { nil })
+        docker.setSafe(DockerLanes.buildCacheID, false)
+        #expect(docker.deselected == [DockerLanes.buildCacheID, DockerLanes.recentCacheID])
+        docker.setSafe(DockerLanes.recentCacheID, true)
+        #expect(docker.deselected.isEmpty)
+        docker.setSafe(DockerLanes.recentCacheID, false)
+        #expect(docker.deselected == [DockerLanes.recentCacheID], "the older cache can still go by itself")
     }
 
     @Test("the cache chart spans the last 14 days, labelled from how far back history goes")

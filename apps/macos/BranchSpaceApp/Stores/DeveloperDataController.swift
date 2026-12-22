@@ -138,7 +138,7 @@ enum DevDataSelection {
     /// Whether a target can go in "Clean": a tool or the Trash cleans it, and keeping what's in use still leaves
     /// something to give back. "Your data" (informational targets) never can.
     static func isCleanable(_ measurement: DevDataMeasurement) -> Bool {
-        measurement.target.cleaning != .informational && measurement.keepInUseBytes > 0
+        measurement.target.cleaning != .informational && measurement.oneClickBytes > 0
     }
 
     /// Selected until you change it: every target that can be cleaned — the set "Clean All" always ran. Each one keeps
@@ -163,9 +163,14 @@ enum DevDataSelection {
         return next
     }
 
+    /// Whether any of these only has an "up to" figure: its tool decides what stays.
+    static func isUpperBound(_ ids: Set<DevDataTarget.ID>, in measurements: [DevDataMeasurement]) -> Bool {
+        measurements.contains { ids.contains($0.id) && $0.oneClickIsUpperBound }
+    }
+
     /// What cleaning these targets gives back, keeping what's in use.
     static func bytes(_ ids: Set<DevDataTarget.ID>, in measurements: [DevDataMeasurement]) -> UInt64 {
-        measurements.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.keepInUseBytes }
+        measurements.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.oneClickBytes }
     }
 
     /// Net change on disk this week across every target; nil until there's a scan from a few days ago to compare with.

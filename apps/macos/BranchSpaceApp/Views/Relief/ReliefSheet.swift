@@ -1,5 +1,6 @@
 import SwiftUI
 import ProServices
+import DeveloperData
 
 /// "Free space now": everything BranchSpace found that would give disk space back, ranked, with one button to run the
 /// safe parts. Folders go through the usual review, so nothing moves to the Trash without one.
@@ -76,7 +77,7 @@ struct ReliefSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(bytes == 0)
+                .disabled(selection.isEmpty)
             }
         }
     }
@@ -201,13 +202,34 @@ struct ReliefSheet: View {
                     .padding(.horizontal, BSSpacing.xl)
             }
 
+            if relief.movedBytes > 0 {
+                HStack(spacing: BSSpacing.m) {
+                    IconTile(symbol: "trash", color: BSColor.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(branchSpaceFormatBytes(relief.movedBytes)) is waiting in the Trash").font(BSType.bodyMedium).monospacedDigit()
+                        Text("Your disk gets it back once it's deleted. Only what BranchSpace moved goes; Put Back stops working for it.")
+                            .font(BSType.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: BSSpacing.s)
+                    Button(model.isEmptyingTrash ? "Deleting…" : "Delete from Trash") {
+                        Task { @MainActor in
+                            if let outcome = await model.deleteBranchSpaceTrash() { model.relief.trashEmptied(freedBytes: outcome.freedBytes) }
+                        }
+                    }
+                    .disabled(model.isEmptyingTrash || relief.isBusy)
+                }
+                .bsCard(radius: BSRadiusV2.list, padding: 14)
+                .padding(.horizontal, BSSpacing.xl)
+                .padding(.top, BSSpacing.m)
+            }
+
             ScrollView {
                 VStack(alignment: .leading, spacing: BSSpacing.s) {
                     BSList {
                         ForEach(shown) { row in
                             ExpandableRow(
                                 title: row.title,
-                                subtitle: row.how,
+                                subtitle: row.leftBehind.map { "Part of it stayed — \($0)" } ?? row.how,
                                 value: branchSpaceFormatBytes(Self.bytes(row.status)),
                                 color: row.category.map(BSKindColor.color(for:)) ?? BSKindColor.apps,
                                 symbol: row.category?.symbol ?? (row.status.isMoved ? "trash" : "checkmark")
@@ -225,26 +247,13 @@ struct ReliefSheet: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 14)
                     }
+                    StillHere(excluding: Set(problems.map(\.id)))
                 }
                 .padding(.horizontal, BSSpacing.xl)
                 .padding(.vertical, 14)
             }
 
             VStack(alignment: .leading, spacing: BSSpacing.s) {
-                if relief.movedBytes > 0 {
-                    HStack(spacing: BSSpacing.s) {
-                        Text("\(branchSpaceFormatBytes(relief.movedBytes)) is in the Trash and comes back once it's deleted from there.")
-                            .monospacedDigit()
-                        Spacer(minLength: 0)
-                        Button("Delete from Trash") {
-                            Task { @MainActor in
-                                if let outcome = await model.deleteBranchSpaceTrash() { model.relief.trashEmptied(freedBytes: outcome.freedBytes) }
-                            }
-                        }
-                        .controlSize(.small)
-                        .disabled(model.isEmptyingTrash || relief.isBusy)
-                    }
-                }
                 if let note = CleanUpSummary.note(relief.rows.map(\.status)) { Text(note) }
                 if worked.contains(where: { $0.category == .containers }) {
                     Text("OrbStack and Docker hand freed space back to macOS over a few moments.")
@@ -470,6 +479,18 @@ private struct ProblemRow: View {
     @Environment(AppModel.self) private var model
     let row: ReliefController.Row
 
+    /// The app in the way, when it's one BranchSpace can ask to quit.
+    private var quits: (id: String, name: String)? {
+        guard row.id.hasPrefix("devdata-"), case .skipped = row.status else { return nil }
+        let id = String(row.id.dropFirst("devdata-".count))
+        return model.mac.inUse[id].flatMap { $0.canQuit ? (id, $0.name) : nil }
+    }
+
+    private var title: String {
+        if row.status == .running { return "Running…" }
+        return quits.map { "Quit \($0.name) & Clean" } ?? "Run Again"
+    }
+
     var body: some View {
         HStack(spacing: BSSpacing.m) {
             StepMark(status: row.status)
@@ -480,11 +501,59 @@ private struct ProblemRow: View {
                 }
             }
             Spacer(minLength: BSSpacing.m)
-            Button(row.status == .running ? "Running…" : "Run again") { model.rerunCleanUpStep(row.id) }
+            Button(title) {
+                if let quits { model.quitAndClean(targetID: quits.id) } else { model.rerunCleanUpStep(row.id) }
+            }
                 .controlSize(.small)
                 .disabled(model.relief.isBusy)
-                .accessibilityLabel("Run \(row.title) again")
+                .accessibilityLabel("\(title): \(row.title)")
         }
+        .frame(minHeight: 52)
+    }
+}
+
+/// What Clean Up found but left, each with why and what you can do about it.
+private struct StillHere: View {
+    @Environment(AppModel.self) private var model
+    let excluding: Set<String>
+
+    var body: some View {
+        // Projects open their own review, and the Trash has its banner.
+        let items = model.macPlan.items(in: .safe).filter { item in
+            guard case .cleanDeveloperData = item.action else { return false }
+            return !excluding.contains(item.id) && (item.blocked != nil || item.isUpperBound)
+        }
+        if !items.isEmpty {
+            Text("Still here, and why").font(BSType.title).padding(.top, BSSpacing.m).padding(.horizontal, 14)
+            BSList { ForEach(items) { row($0) } }
+        }
+    }
+
+    private func row(_ item: MacPlanItem) -> some View {
+        HStack(spacing: BSSpacing.m) {
+            IconTile(symbol: item.symbol, color: MacColor.color(for: item), size: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title).font(BSType.bodyMedium)
+                Text(item.blocked.map { "\($0.reason). Clearing its files now could break it." }
+                     ?? "Its own cleanup kept what your projects may still need.")
+                    .font(BSType.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: BSSpacing.m)
+            Text(branchSpaceFormatBytes(item.bytes)).font(BSType.body).foregroundStyle(.secondary).monospacedDigit()
+            if case .cleanDeveloperData(let id) = item.action {
+                if let user = item.blocked {
+                    if user.canQuit {
+                        Button("Quit & Clean") { model.quitAndClean(targetID: id) }
+                            .accessibilityLabel("Quit \(user.name) and clean \(item.title)")
+                    }
+                } else if DevDataCatalog.target(id: id)?.cleaning.commands(for: .everything) != nil {
+                    Button("Clear It All…") { model.reviewEmptying(targetID: id) }
+                        .help("Review emptying \(item.title). Projects download again what they need.")
+                }
+            }
+        }
+        .controlSize(.small)
+        .disabled(model.relief.isBusy)
         .frame(minHeight: 52)
     }
 }

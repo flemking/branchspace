@@ -10,6 +10,8 @@ struct SmartCareView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                KeepRunningCard()
+                NotificationsOffCard()
                 HStack(alignment: .top, spacing: 14) {
                     WatchCard()
                         .frame(minWidth: 280)
@@ -31,7 +33,33 @@ struct SmartCareView: View {
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .bsPage()
-        .task { model.refreshMac() }
+        .task {
+            model.refreshMac()
+            await model.diskAlerts?.refreshAuthorization()
+        }
+    }
+}
+
+/// Warnings and reminders are on, but macOS won't show them: say so instead of staying silent.
+private struct NotificationsOffCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.diskAlerts?.authorization == .denied {
+            HStack(spacing: BSSpacing.m) {
+                IconTile(symbol: "bell.slash", color: BSKindColor.warning, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Notifications are off for BranchSpace").font(BSType.bodyMedium)
+                    Text("It can't warn you before the disk fills or tell you what's ready to clean.")
+                        .font(BSType.meta).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: BSSpacing.m)
+                Button("Open Settings…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
+                }
+            }
+            .bsCard(radius: BSRadiusV2.list, padding: 14)
+        }
     }
 }
 

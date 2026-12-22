@@ -26,7 +26,8 @@ Include:
 - Wake commands show the executable, arguments, working directory, and script policy before execution.
 - Lifecycle scripts are disabled by default during restore.
 
-The following are part of the product roadmap and are not present in the current build: Pro entitlements and signed license verification, scheduled/background automation, and the menu-bar companion. This document will be updated as each ships.
+- Background work (menu bar, login item, weekly clean) runs as the signed-in user. The weekly clean and low-disk prunes run only each tool's own prune command, never while that tool is running.
+- The only network request is the signed update check (Sparkle), which can be turned off in Settings.
 
 ## Diagnostics
 

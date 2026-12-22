@@ -114,8 +114,8 @@ struct ReliefPlannerTests {
         ))
         let selection = ReliefPlanner.defaultSelection(plan)
         #expect(selection == ["prune-uv"], "folders are reviewed separately; the Trash is the user's call")
-        #expect(ReliefPlanner.selectedBytes(plan, selection: selection) == 2 * gigabyte)
-        #expect(ReliefPlanner.selectedBytes(plan, selection: ["prune-uv", "empty-trash", "folders-idle"]) == 6 * gigabyte)
+        #expect(ReliefPlanner.selectedBytes(plan, selection: selection) == 0, "uv decides what it keeps, so its size is never promised")
+        #expect(ReliefPlanner.selectedBytes(plan, selection: ["prune-uv", "empty-trash", "folders-idle"]) == 4 * gigabyte)
     }
 
     @Test("big folders BranchSpace won't clean are still pointed out, after everything it can do")

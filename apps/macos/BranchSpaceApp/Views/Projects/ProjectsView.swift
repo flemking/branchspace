@@ -522,7 +522,7 @@ private struct AgentSuggestionRow: View {
         }
         .buttonStyle(.plain)
         .padding(.vertical, 8)
-        .help("\(AgentWorktrees.displayName(for: folder)) keeps worktrees in \(branchSpaceCompactPath(folder)). BranchSpace Pro scans agent folders automatically.")
+        .help("\(AgentWorktrees.displayName(for: folder)) keeps worktrees in \(branchSpaceCompactPath(folder)). BranchSpace scans agent folders automatically.")
         .contextMenu {
             Button("Don't Suggest This Folder") { model.dismissAgentLocation(folder) }
         }

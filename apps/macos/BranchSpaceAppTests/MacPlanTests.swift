@@ -99,4 +99,32 @@ struct MacPlanTests {
         #expect(leftovers?.isSelectedByDefault == false)
         #expect(plan.selectedBytes(["apps-leftovers", "trash", "projects-outside"]) == 2_000_000_000)
     }
+
+    @Test("the figure counts only what Clean Up is sure to free, and the plan says why the rest is left out")
+    func honestFigure() throws {
+        func measured(_ id: String, _ gigabytes: Double, keeps: Double? = nil) throws -> DevDataMeasurement {
+            let bytes = UInt64(gigabytes * 1_000_000_000)
+            return DevDataMeasurement(target: try #require(DevDataCatalog.target(id: id)), locations: [home], onDiskBytes: bytes, freeableBytes: bytes,
+                                      isPartial: false, measuredAt: now, keepInUseBytes: keeps.map { UInt64($0 * 1_000_000_000) })
+        }
+        let trash = DiskMapNode(path: "/Users/test/.Trash", name: ".Trash", bytes: 3_000_000_000)
+        let plan = MacCleanupPlanner.plan(MacPlanInputs(
+            map: map([], children: [trash]),
+            measurements: [try measured("npm", 9), try measured("go", 4, keeps: 1), try measured("yarn", 2),
+                           try measured("chrome-cache", 5), try measured("npx", 3)],
+            inUse: ["chrome-cache": TargetInUse(name: "Google Chrome", canQuit: true)], home: home, now: now))
+
+        let selection = plan.defaultSelection
+        #expect(selection == ["devdata-npm", "devdata-go", "devdata-yarn", "devdata-npx"], "an open app's cache is left out, not tried and skipped")
+        #expect(plan.selectedBytes(selection) == 6_000_000_000, "Go's build cache, Yarn and npx; npm's prune only has an \"up to\"")
+        #expect(plan.selectedTrashBytes(selection) == 3_000_000_000)
+        #expect(plan.items.first { $0.id == "devdata-chrome-cache" }?.runsInOneClick == false)
+        let why = plan.notCounted.joined(separator: "\n")
+        #expect(why.contains("Google Chrome isn't running"))
+        #expect(why.contains("Up to 9 GB in npm"))
+        #expect(why.contains("3 GB already in the Trash"))
+        #expect(MacPlan.figure(plan.selectedItems(["devdata-npm"])) == "Up to 9 GB", "a ticked row never reads as nothing selected")
+        #expect(MacPlan.figure(plan.selectedItems(selection)) == "6 GB")
+        #expect(MacPlan.figure([]) == nil)
+    }
 }

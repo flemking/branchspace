@@ -13,14 +13,13 @@ struct AppsView: View {
     @State private var confirming = false
 
     var body: some View {
-        @Bindable var model = model
         content
             .bsPage()
             .bsActionBar(count: selectedCount == 1 ? "1 selected" : "\(selectedCount) selected",
                          note: "Apps go to the Trash with their Library data. Put Back in Finder restores both.",
                          title: "Move to Trash · \(branchSpaceFormatBytes(selectedBytes))",
                          isEnabled: selectedCount > 0 && !runningSelected) { confirming = true }
-            .inspector(isPresented: $model.isInspectorPresented) {
+            .inspector(isPresented: model.inspectorBinding(hasSelection: focusedApp != nil)) {
                 Group {
                     if let app = focusedApp {
                         AppInspector(app: app, isRunning: model.mac.isRunning(app),

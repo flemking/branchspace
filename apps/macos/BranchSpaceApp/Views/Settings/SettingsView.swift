@@ -5,12 +5,17 @@ import SafetyEngine
 /// The native Settings window (⌘,). This is the only place Settings lives — there is no sidebar page.
 /// Every control here changes real behavior; nothing is decorative.
 struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettingsTab() }
             Tab("Disk", systemImage: "externaldrive.badge.exclamationmark") { DiskSettingsTab() }
             Tab("Safety", systemImage: "checkmark.shield") { SafetySettingsTab() }
-            Tab("License", systemImage: "key") { LicenseSettingsTab() }
+            // Everything is free; only someone who bought Pro still has a key to look after.
+            if !model.license.isEarlyAccess || model.license.license != nil {
+                Tab("License", systemImage: "key") { LicenseSettingsTab() }
+            }
             Tab("About", systemImage: "info.circle") { AboutSettingsTab() }
         }
         // Tall enough that General (appearance, scanning, menu bar, terminal, locations) fits without scrolling.
@@ -35,14 +40,13 @@ private struct DiskSettingsTab: View {
                     get: { settings.opensAtLogin },
                     set: { settings.setOpensAtLogin($0) }
                 ))
-                .disabled(!settings.watchesDisk)
                 if let problem = settings.loginItemProblem {
                     Text(problem).font(.caption).foregroundStyle(BSColor.warning)
                 }
             } header: {
                 Text("Watch")
             } footer: {
-                Text("Free. BranchSpace keeps running in the background after you close the window, checks free space every few minutes (more often when it's low) and tells you before you run out.")
+                Text("BranchSpace keeps running in the background after you close the window, checks free space every few minutes (more often when it's low) and tells you before you run out.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -121,19 +125,11 @@ private struct GeneralSettingsTab: View {
                 Toggle("Scan on launch", isOn: $settings.scanOnLaunch)
             }
             Section {
-                Toggle(isOn: $settings.showsMenuBarExtra) {
-                    HStack(spacing: BSSpacing.xs) {
-                        Text("Show BranchSpace in the menu bar")
-                        if !model.isPro { ProBadge() }
-                    }
-                }
-                .disabled(!model.isPro)
+                Toggle("Show BranchSpace in the menu bar", isOn: $settings.showsMenuBarExtra)
             } header: {
                 Text("Menu Bar")
             } footer: {
-                Text(model.isPro
-                    ? "Keeps the recoverable total and Scan Now one click away, even with the window closed."
-                    : "Part of BranchSpace Pro — see the License tab.")
+                Text("Free space, what's ready to clean and Clean Up, one click away even with the window closed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -222,20 +218,7 @@ private struct LicenseSettingsTab: View {
 
     var body: some View {
         Form {
-            if model.license.isEarlyAccess && model.license.license == nil {
-                Section {
-                    Label {
-                        VStack(alignment: .leading, spacing: BSSpacing.xxs) {
-                            Text("Early access").font(.headline)
-                            Text("Every Pro feature is free until BranchSpace Pro goes on sale. After that, Pro is \(LicenseConfiguration.price) once, and Free keeps everything it has today.")
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    } icon: {
-                        Image(systemName: "gift.fill").foregroundStyle(BSColor.accent).font(.title2)
-                    }
-                }
-            } else if let license = model.license.license {
+            if let license = model.license.license {
                 Section {
                     Label {
                         VStack(alignment: .leading, spacing: BSSpacing.xxs) {
@@ -315,7 +298,7 @@ private struct AboutEditionLine: View {
 
     var body: some View {
         Text(model.license.isEarlyAccess && model.license.license == nil
-            ? "Early access — every feature is free until Pro goes on sale."
+            ? "Free and open source. Every feature included."
             : model.isPro ? "BranchSpace Pro — thank you." : "BranchSpace Free — free forever. Pro is \(LicenseConfiguration.price) once.")
     }
 }
@@ -411,7 +394,7 @@ private struct AboutSettingsTab: View {
 
             Section {
                 AboutEditionLine()
-                Text("Everything runs locally. No account, no telemetry. BranchSpace only goes online to check for updates and, with Pro, to activate your license — never with anything about your projects.")
+                Text("Everything runs locally. No account, no telemetry. BranchSpace only goes online to check for updates, never with anything about your projects.")
                     .foregroundStyle(.secondary)
             }
         }

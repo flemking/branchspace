@@ -91,7 +91,7 @@ struct MenuBarContent: View {
                 insightRow(insight)
             }
             autopilotLine
-            if model.isPro && model.settings.showsMenuBarExtra {
+            if model.root != nil {
                 companionLine
             }
 

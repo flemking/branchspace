@@ -407,8 +407,7 @@
 
 /* Reveal wrappers stretch so every card in a row matches the tallest. */
 .problemGrid > *,
-.realGrid > *,
-.pricing > * {
+.realGrid > * {
   display: grid;
 }
 
@@ -1052,101 +1051,27 @@
   color: var(--text-3);
 }
 
-/* ---------- Pricing ---------- */
+/* ---------- By itself ---------- */
 
-.pricing {
+.byItself {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-  max-width: 880px;
-  margin: 56px auto 0;
-  text-align: left;
+  gap: 36px 64px;
+  margin: 48px 0 0;
 }
 
-.priceCard {
-  display: flex;
-  flex-direction: column;
-  padding: 32px;
-  border-radius: 26px;
-  background: var(--glass);
-  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-.priceCardFeatured {
-  background: linear-gradient(180deg, rgba(110, 91, 234, 0.2), rgba(110, 91, 234, 0.05));
-  box-shadow: inset 0 0 0 1px rgba(156, 140, 255, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
-.priceName {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--text-2);
-  font-size: 15px;
+.byItselfItem dt {
+  color: var(--text);
+  font-size: 20px;
   font-weight: 600;
 }
 
-.soon {
-  padding: 3px 10px;
-  border-radius: 999px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  font-size: 12px;
-}
-
-.price {
-  margin: 14px 0 0;
-  font-family: var(--display);
-  font-size: 44px;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-}
-
-.price small {
-  margin-left: 8px;
-  color: var(--text-2);
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
-.priceSummary {
+.byItselfItem dd {
+  max-width: 44ch;
   margin: 8px 0 0;
   color: var(--text-2);
+  font-size: 16px;
   line-height: 1.5;
-}
-
-.features {
-  display: grid;
-  gap: 10px;
-  margin: 24px 0 28px;
-  padding: 0;
-  list-style: none;
-  font-size: 15px;
-}
-
-.features li {
-  display: flex;
-  gap: 10px;
-}
-
-.features svg {
-  flex: none;
-  margin-top: 3px;
-  color: var(--accent);
-}
-
-.priceCard .button {
-  justify-content: center;
-  margin-top: auto;
-}
-
-.priceFootnote {
-  margin: 14px 0 0;
-  color: var(--text-3);
-  font-size: 13px;
-  text-align: center;
 }
 
 /* ---------- FAQ ---------- */
@@ -1313,7 +1238,7 @@
   }
 
   .problemGrid,
-  .pricing {
+  .byItself {
     grid-template-columns: 1fr;
   }
 

@@ -2,12 +2,12 @@
 // linked public source. Never add a figure that isn't one of those. See docs/marketing/LANDING_BRIEF.md.
 
 export const hero = {
-  kicker: "For Claude Code, Cursor and Codex worktrees",
+  kicker: "Free and open source, for developers’ Macs",
   titleLines: ["Your agents clone.", "Your disk pays."],
-  promise: "Hibernate inactive worktrees. Recover the space they actually occupy.",
+  promise: "The Mac cleaner that knows what a developer’s disk is full of.",
   subtitle:
-    "BranchSpace finds the worktrees you're not using and gives their rebuildable space back — reviewed first, reversible always, and entirely on your Mac.",
-  meta: ["Free forever", "Pro $7.99 once, early-adopter price", "macOS 26 or later"],
+    "BranchSpace watches your disk in the background and gives back what caches, Docker, old builds and idle worktrees take. Then it tells you what it freed, what it left, and why.",
+  meta: ["Every feature free", "Open source, MIT", "macOS 26 or later"],
 } as const;
 
 /** Sourced, public numbers about the problem. Quote exactly; keep the link. */
@@ -43,7 +43,7 @@ export const steps = [
     id: "scan",
     title: "Scan",
     headline: "Point it at your projects.",
-    body: "BranchSpace walks the folders you choose, finds every Git repository and worktree, and measures what each one really occupies on disk. Nothing else is read.",
+    body: "BranchSpace walks the folders you choose, finds every Git repository and worktree, and measures what each one really occupies on disk. My Mac measures the rest of the disk, sizes only.",
     image: "/app/01-scanning.webp",
     alt: "BranchSpace scanning a folder of repositories, with a live progress pill in the toolbar",
   },
@@ -146,7 +146,7 @@ export const developerData = {
     { label: "Unused images", detail: "64 of 98", value: "11.28 GB", removable: true },
     { label: "Unused build cache", detail: "299 entries", value: "5.69 GB", removable: true },
     { label: "Containers", detail: "43, 26 running", value: "Never removed", removable: false },
-    { label: "Volumes", detail: "66 · 3.26 GB", value: "Never removed", removable: false },
+    { label: "Volumes", detail: "66 · 3.26 GB", value: "Never selected for you", removable: false },
   ],
   freeBefore: 9,
   freeAfter: 29,
@@ -159,3 +159,11 @@ export const developerData = {
     "A receipt for every run",
   ],
 } as const;
+
+/** What BranchSpace does without being asked, and what it does when something is in the way. Every line ships in the app. */
+export const byItself = [
+  ["Stays in the menu bar", "Opens at login if you say yes, and keeps watching after you close the window."],
+  ["Warns you early", "Tells you before the disk fills, with how long it will last at the current rate."],
+  ["Cleans on Sundays", "Prunes caches with each tool’s own command while your Mac is idle. You can turn it off."],
+  ["Says what’s in the way", "“1.6 GB more once Chrome isn’t running”, with a button to quit it. No silent gaps."],
+] as const;

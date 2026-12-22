@@ -18,6 +18,14 @@ final class DockerController {
     /// Volumes the user ticked in Check first. Starts empty: a volume is never ticked for you.
     var tickedVolumes = Set<String>()
 
+    /// Ticks or unticks a Safe to remove row. Docker can prune "everything" or "older than", never "only recent", so
+    /// recent cache is ticked only along with the older cache.
+    func setSafe(_ id: String, _ on: Bool) {
+        if on { deselected.remove(id) } else { deselected.insert(id) }
+        if id == DockerLanes.recentCacheID, on { deselected.remove(DockerLanes.buildCacheID) }
+        if id == DockerLanes.buildCacheID, !on { deselected.insert(DockerLanes.recentCacheID) }
+    }
+
     private let reader: @Sendable () async -> DockerInventory?
 
     init(reader: @escaping @Sendable () async -> DockerInventory? = { await DockerInventory.read() }) {
@@ -57,7 +65,10 @@ struct DockerLanes: Equatable {
     }
 
     static let buildCacheID = "build-cache"
-    /// Build cache no build used for this long is "Safe to remove"; newer unused cache is kept.
+    static let recentCacheID = "recent-cache"
+    static func isCache(_ id: String) -> Bool { id == buildCacheID || id == recentCacheID }
+    /// Unused build cache is safe to remove whatever its age, as My Mac's Clean Up does. What a build used within this
+    /// long gets its own row, to untick when you'd rather keep the next builds fast.
     static let staleCacheDays = 7
     static var staleCacheAge: TimeInterval { TimeInterval(staleCacheDays) * 86_400 }
 
@@ -79,6 +90,11 @@ struct DockerLanes: Equatable {
         if staleBytes > 0 {
             safe.append(Row(id: Self.buildCacheID, name: "Build cache · \(Self.staleCacheDays)+ days",
                             detail: "\(stale.count) entr\(stale.count == 1 ? "y" : "ies") no build used in a week", bytes: staleBytes))
+        }
+        let recentCache = inventory.buildCache.reclaimableBytes - min(staleBytes, inventory.buildCache.reclaimableBytes)
+        if recentCache > 0 {
+            safe.append(Row(id: Self.recentCacheID, name: "Build cache · last \(Self.staleCacheDays) days",
+                            detail: "Next builds start slower", bytes: recentCache))
         }
         var seen = Set<String>()
         for image in inventory.unusedImages where seen.insert(image.imageID).inserted {
@@ -120,10 +136,6 @@ struct DockerLanes: Equatable {
         if cacheInUse > 0 {
             kept.append(Row(id: "cache", name: "Build cache in use", detail: "Builds reference it", bytes: cacheInUse))
         }
-        let recentCache = inventory.buildCache.reclaimableBytes - min(staleBytes, inventory.buildCache.reclaimableBytes)
-        if recentCache > 0 {
-            kept.append(Row(id: "recent-cache", name: "Recent build cache", detail: "Used in the last \(Self.staleCacheDays) days", bytes: recentCache))
-        }
         let attached = inventory.volumes.filter(\.isInUse)
         if !attached.isEmpty {
             kept.append(Row(id: "volumes", name: Self.count(attached.count, "attached volume"),
@@ -134,7 +146,7 @@ struct DockerLanes: Equatable {
         self.check = check
         self.kept = kept
         totalBytes = inventory.totalBytes
-        safeBytes = inventory.unusedImageBytes + staleBytes
+        safeBytes = inventory.unusedImageBytes + staleBytes + recentCache
         checkBytes = unattached.reduce(0) { $0 + $1.sizeBytes }
         inUseBytes = totalBytes - min(totalBytes, safeBytes + checkBytes)
     }
@@ -218,7 +230,7 @@ enum DockerEveryItem {
     static func items(_ tab: Tab, inventory: DockerInventory, lanes: DockerLanes) -> [Item] {
         switch tab {
         case .images:
-            let unused = lanes.safe.filter { $0.id != DockerLanes.buildCacheID }
+            let unused = lanes.safe.filter { !DockerLanes.isCache($0.id) }
                 .map { Item(id: $0.id, name: $0.name, detail: $0.detail, status: .unused, bytes: $0.bytes, tick: .safe) }
             var seen = Set<String>()
             let inUse = inventory.images.filter(\.isInUse).sorted { $0.uniqueBytes > $1.uniqueBytes }
@@ -243,10 +255,10 @@ enum DockerEveryItem {
             }
             return unattached + attached
         case .buildCache:
-            let stale = lanes.safe.filter { $0.id == DockerLanes.buildCacheID }
-                .map { Item(id: $0.id, name: $0.name, detail: $0.detail, status: .unused, bytes: $0.bytes, tick: .safe, monospaced: false) }
-            let kept = lanes.kept.filter { $0.id == "recent-cache" || $0.id == "cache" }.map {
-                Item(id: $0.id, name: $0.name, detail: $0.detail, status: $0.id == "cache" ? .inUse : .recent, bytes: $0.bytes,
+            let stale = lanes.safe.filter { DockerLanes.isCache($0.id) }
+                .map { Item(id: $0.id, name: $0.name, detail: $0.detail, status: $0.id == DockerLanes.recentCacheID ? .recent : .unused, bytes: $0.bytes, tick: .safe, monospaced: false) }
+            let kept = lanes.kept.filter { $0.id == "cache" }.map {
+                Item(id: $0.id, name: $0.name, detail: $0.detail, status: .inUse, bytes: $0.bytes,
                      tick: .locked, monospaced: false)
             }
             return stale + kept
@@ -255,14 +267,16 @@ enum DockerEveryItem {
 }
 
 extension AppModel {
-    /// Cleans the Docker page's selection in the Free Space sheet: the build-cache prune of cache no build used in 7 days
-    /// (Clean Up prunes all unused cache), `docker image rm` of the chosen unused images by every name, then `docker volume rm`
+    /// Cleans the Docker page's selection in the Free Space sheet: the build-cache prune (all unused cache, as Clean Up
+    /// does, or only what no build used in 7 days when recent cache is unticked), `docker image rm` of the chosen unused images by every name, then `docker volume rm`
     /// of the volumes the user ticked and confirmed (only ones no container is attached to).
-    func cleanUpDocker(imageIDs: Set<String>, buildCache: Bool, volumeNames: Set<String> = []) {
+    func cleanUpDocker(imageIDs: Set<String>, buildCache: Bool, recentCache: Bool, volumeNames: Set<String> = []) {
         guard let inventory = docker.inventory, relief.phase != .running else { return }
         var steps: [ReliefStep] = []
         let stale = inventory.buildCache.reclaimable(unusedFor: DockerLanes.staleCacheAge).reduce(0) { $0 + $1.bytes }
-        if buildCache, stale > 0 {
+        if recentCache {
+            steps.append(cleaningStep(.dockerBuildCache(everything: false, estimatedBytes: inventory.buildCache.reclaimableBytes), id: "docker-build-cache"))
+        } else if buildCache, stale > 0 {
             steps.append(cleaningStep(.dockerBuildCache(everything: false, unusedForDays: DockerLanes.staleCacheDays, estimatedBytes: stale),
                                       id: "docker-build-cache"))
         }

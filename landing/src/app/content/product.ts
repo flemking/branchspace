@@ -1,10 +1,10 @@
-import { isProOnSale } from "./site";
+import { site } from "./site";
 
 export const navItems = [
   { href: "#how-it-works", label: "How it works" },
   { href: "#safety", label: "Safety" },
   { href: "#developer-data", label: "Caches & Docker" },
-  { href: "#pricing", label: "Pricing" },
+  { href: "#open-source", label: "Open source" },
   { href: "#faq", label: "FAQ" },
 ] as const;
 
@@ -48,7 +48,7 @@ export const faqItems = [
   ],
   [
     "Can it clean npm, uv and Docker too?",
-    "Yes. Developer Data maps what tools keep outside your projects — package caches, Xcode data, AI models, agent logs, toolchains and Docker — and cleans caches with the tool's own command, such as uv cache prune or docker builder prune, moves old build data like DerivedData or agent recordings to the Trash with Put Back, and deletes simulator runtimes no simulator uses, keeping what's in use first. Nothing runs while the tool is open. Docker containers and volumes are never removed.",
+    "Yes. Developer Data maps what tools keep outside your projects — package caches, Xcode data, AI models, agent logs, toolchains and Docker — and cleans caches with the tool's own command, such as uv cache prune or docker builder prune, moves old build data like DerivedData or agent recordings to the Trash with Put Back, and deletes simulator runtimes no simulator uses, keeping what's in use first. A tool that is running is left alone, and you are told which one and how much it holds back. Docker containers are never removed, and volumes are never selected for you.",
   ],
   [
     "How do I send feedback or get help?",
@@ -71,13 +71,19 @@ export const faqItems = [
     "BranchSpace records a wake plan. You can preview the package-manager command, run it with scripts disabled by default, follow logs, or copy the command into Terminal.",
   ],
   [
-    "Is Pro a subscription?",
-    isProOnSale
-      ? "No. BranchSpace Pro is a $7.99 one-time purchase that includes every 1.x update. Each license key activates one Mac; to move it, deactivate it in Settings → License and activate it on the new Mac. $7.99 is the early-adopter price and may go up later; everyone who buys now keeps every 1.x update. The free version stays free forever."
-      : "No. BranchSpace Pro will be a $7.99 one-time purchase that includes every 1.x update. The free version stays free forever, and during early access every feature is free.",
+    "Is it really free?",
+    `Yes. Every feature is free, with no account and no paid version. BranchSpace is open source under the ${site.license} license, so you can read it, build it yourself, change it and share it.`,
+  ],
+  [
+    "Does it run in the background?",
+    "Yes, if you want it to. Choose Keep It Running and BranchSpace opens at login, stays in the menu bar, warns you before the disk fills and prunes caches on Sundays while your Mac is idle. The weekly clean runs only each tool’s own prune, never touches your files, and can be switched off in Settings.",
+  ],
+  [
+    "Why did it free less than another cleaner promises?",
+    "BranchSpace counts only what a click will really give back. What an open app is using, what only a full wipe would remove, and what sits in the Trash until you empty it are listed separately. After a cleanup it shows what is still there and why.",
   ],
   [
     "What does BranchSpace send over the network?",
-    "Nothing about your projects — ever. BranchSpace only goes online to check branchspace.flemking.com for updates and, if you buy Pro, to activate your license key and re-check it about once a month. Scanning, cleanup and restore all work offline.",
+    "Nothing about your projects — ever. BranchSpace only goes online to check branchspace.flemking.com for updates, which you can turn off in Settings. Scanning and restore work offline. The code is public, so you can check.",
   ],
 ] as const;

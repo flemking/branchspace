@@ -61,7 +61,7 @@ struct DockerView: View {
                 } else {
                     HStack(alignment: .top, spacing: 18) {
                         DockerUsageCard(lanes: lanes)
-                        DockerCacheCard(points: model.trends.dockerCache, reclaimable: lanes.safe.contains { $0.id == DockerLanes.buildCacheID })
+                        DockerCacheCard(points: model.trends.dockerCache, reclaimable: lanes.safe.contains { DockerLanes.isCache($0.id) })
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
@@ -100,6 +100,7 @@ struct DockerView: View {
 
     private func clean(_ selected: [DockerLanes.Row], volumes: [DockerLanes.Row]) {
         model.cleanUpDocker(imageIDs: Set(selected.map(\.id)), buildCache: selected.contains { $0.id == DockerLanes.buildCacheID },
+                            recentCache: selected.contains { $0.id == DockerLanes.recentCacheID },
                             volumeNames: Set(volumes.map(\.id)))
     }
 
@@ -138,7 +139,7 @@ struct DockerView: View {
         @Bindable var docker = model.docker
         let isOn: Binding<Bool> = switch item.tick {
         case .safe: Binding(get: { !docker.deselected.contains(item.id) },
-                            set: { on in if on { docker.deselected.remove(item.id) } else { docker.deselected.insert(item.id) } })
+                            set: { docker.setSafe(item.id, $0) })
         case .volume: Binding(get: { docker.tickedVolumes.contains(item.id) },
                               set: { on in if on { docker.tickedVolumes.insert(item.id) } else { docker.tickedVolumes.remove(item.id) } })
         case .locked: .constant(false)
@@ -182,8 +183,8 @@ struct DockerView: View {
                           empty: "Nothing to clean: every image is in use and no build cache is spare.") { row in
             Toggle(isOn: Binding(
                 get: { !docker.deselected.contains(row.id) },
-                set: { on in if on { docker.deselected.remove(row.id) } else { docker.deselected.insert(row.id) } }
-            )) { DockerRowLabel(row: row, monospaced: row.id != DockerLanes.buildCacheID) }
+                set: { docker.setSafe(row.id, $0) }
+            )) { DockerRowLabel(row: row, monospaced: !DockerLanes.isCache(row.id)) }
             .toggleStyle(.checkbox)
         }
     }
@@ -281,7 +282,7 @@ private struct DockerCacheCard: View {
                 let headline = Text(DockerLanes.changeText(change))
                     .foregroundStyle(change >= 1_000_000 ? BSKindColor.warning : .secondary)
                     .fontWeight(.semibold)
-                Text("\(headline)\(reclaimable ? " Cache no build used in \(DockerLanes.staleCacheDays) days is in Safe to remove." : "")")
+                Text("\(headline)\(reclaimable ? " What no build is using is in Safe to remove." : "")")
                     .font(BSType.meta)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()

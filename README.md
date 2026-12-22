@@ -1,23 +1,25 @@
 # BranchSpace
 
-BranchSpace is the storage lifecycle manager for Git worktrees and developer projects.
+The free, open source Mac cleaner for developers.
 
-It discovers real repositories, branches, worktrees, package managers, and generated data on your Mac. It explains what is safe to reclaim before it changes anything.
+BranchSpace watches your disk in the background and gives back the space that package caches, Docker, old builds, idle Git worktrees and unused apps take. It tells you what it freed, what it left, and why.
 
-## Editions
+## What it does
 
-- **Free** is the free-forever edition. It scans local project folders, analyzes storage, moves approved generated data to Trash, and records cleanup history.
-- **Pro** adds signed offline entitlements, smart recommendations, bulk hibernation, one-click Wake, automation, notifications, a menu-bar companion, and advanced local intelligence.
+- **My Mac:** measures the whole disk and cleans what is safe in one click.
+- **Runs by itself:** opens at login if you say yes, stays in the menu bar, warns you before the disk fills, and prunes caches on Sundays while the Mac is idle.
+- **Developer data and Docker:** cleans with each tool's own command and keeps what is in use.
+- **Projects and worktrees:** moves rebuildable folders to the Trash, with Put Back.
+- **Apps:** finds apps you don't use, their leftovers, and old installers.
+- **Honest results:** if an open app holds space back, BranchSpace names it and offers to quit it.
 
 ## Download
 
 Get **[BranchSpace.dmg](https://branchspace.flemking.com/download/BranchSpace.dmg)** from [branchspace.flemking.com](https://branchspace.flemking.com), open it, and drag BranchSpace into Applications. Requires macOS 26 or later (Apple silicon or Intel).
 
-Early builds aren't notarized yet: on first launch, open **System Settings → Privacy & Security** and click **Open Anyway**.
-
 ## Releasing
 
-Bump `CFBundleShortVersionString` in `apps/macos/BranchSpaceApp/Info.plist`, add a `## <version>` section to `CHANGELOG.md`, then push a matching tag (`git tag v0.9.0 && git push origin v0.9.0`). The Release workflow tests, builds a universal DMG and attaches it to a (private) GitHub release. Publish it on the site with `script/deploy_site.sh <dmg>` — downloads are served from branchspace.flemking.com because the repository is private. Add the `APPLE_*` secrets to sign with Developer ID and notarize.
+Bump `CFBundleShortVersionString` in `apps/macos/BranchSpaceApp/Info.plist`, add a `## <version>` section to `CHANGELOG.md`, then push a matching tag (`git tag v0.9.0 && git push origin v0.9.0`). The Release workflow tests, builds a universal DMG and attaches it to a GitHub release. Publish it on the site with `script/deploy_site.sh <dmg>`. Add the `APPLE_*` secrets to sign with Developer ID and notarize.
 
 ## Local development
 
@@ -75,12 +77,15 @@ packages/scanner-core/              Local project discovery
 packages/git-engine/                Git repositories and worktrees
 packages/storage-engine/            Allocated/logical storage measurement
 packages/safety-engine/             Protected paths and cleanup execution
+packages/devdata-engine/            Developer caches, Docker, simulators
 packages/persistence/               Versioned local SQLite history
-packages/pro-services/              Pro recommendations and automation contracts
+packages/pro-services/              Recommendations and automation contracts
 landing/                            Next.js marketing site and Worker boundary
 docs/                               Product, architecture, safety, roadmap
 ```
 
 ## License
 
-BranchSpace is proprietary software; see `LICENSE`. The repository is private.
+MIT, see `LICENSE`. The bundled Lexend font is under the SIL Open Font License (`apps/macos/BranchSpaceApp/Resources/Fonts/OFL-Lexend.txt`).
+
+Contributions are welcome: start with `CONTRIBUTING.md`.

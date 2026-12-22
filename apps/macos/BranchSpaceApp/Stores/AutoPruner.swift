@@ -64,7 +64,7 @@ final class AutoPruner {
         for candidate in eligible(candidates) {
             guard let step = step(candidate) else { continue }
             switch await step.run() {
-            case .freed(let bytes):
+            case .freed(let bytes), .partly(let bytes, _, _):
                 outcome.freedBytes += bytes
                 outcome.pruned.append(candidate.name)
                 defaults.set(now().timeIntervalSince1970, forKey: Self.targetKey(candidate.id))

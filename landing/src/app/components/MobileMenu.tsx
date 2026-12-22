@@ -8,7 +8,7 @@ import { site } from "../content/site";
 const links = [
   ["How it works", "#how-it-works"],
   ["Safety", "#safety"],
-  ["Pricing", "#pricing"],
+  ["Open source", "#open-source"],
   ["FAQ", "#faq"],
 ] as const;
 

@@ -8,7 +8,7 @@ const links = [
   ["How it works", "#how-it-works"],
   ["Safety", "#safety"],
   ["Caches & Docker", "#developer-data"],
-  ["Pricing", "#pricing"],
+  ["Open source", "#open-source"],
   ["FAQ", "#faq"],
 ] as const;
 

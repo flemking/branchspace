@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import DeveloperData
 
 /// DEBUG-only launch switches for UI QA, read from the environment once.
 ///
@@ -11,6 +12,7 @@ import Foundation
 /// - `BRANCHSPACE_EDITION=pro|free`: force an edition (read by `LicenseStore`).
 /// - `BRANCHSPACE_PAYWALL=<ProGate raw value>`: open the paywall for that gate on launch, for screenshots.
 /// - `BRANCHSPACE_NO_CACHE=1`: skip the saved results on launch, so the first scan starts from empty (for recordings).
+/// - `BRANCHSPACE_CLEANUP_DEMO=1`: run the Clean Up sheet on made-up steps that touch nothing, to check its Done page.
 /// - `BRANCHSPACE_WINDOW_SIZE=<w>x<h>`: size the main window once on launch, overriding state restoration, for
 ///   screenshots at a given size (the minimum is 920x600).
 enum ScanDebugOptions {
@@ -29,6 +31,23 @@ enum ScanDebugOptions {
     static let skipsCache = environment["BRANCHSPACE_NO_CACHE"] == "1"
 
     static let paywall = environment["BRANCHSPACE_PAYWALL"].flatMap(ProGate.init(rawValue:))
+
+    static let showsCleanUpDemo = environment["BRANCHSPACE_CLEANUP_DEMO"] == "1"
+
+    @MainActor static var cleanUpDemoSteps: [ReliefStep] {
+        func step(_ title: String, _ how: String, _ category: DevDataCategory?, _ result: ReliefStepResult) -> ReliefStep {
+            ReliefStep(id: "demo-\(title)", title: title, how: how, doing: how, category: category) {
+                try? await Task.sleep(for: .milliseconds(600))
+                return result
+            }
+        }
+        return [
+            step("Docker build cache", "docker builder prune -f", .containers, .freed(5_690_000_000)),
+            step("Playwright browsers", "In the Trash · Put Back works", nil,
+                 .partly(bytes: 610_000_000, moved: true, reason: "Node.js is running from chromium-1200")),
+            step("uv cache", "uv cache prune", .packageCaches, .skipped("uv is running")),
+        ]
+    }
 
     static let windowSize: CGSize? = environment["BRANCHSPACE_WINDOW_SIZE"].flatMap { value in
         let parts = value.lowercased().split(separator: "x").compactMap { Double($0) }

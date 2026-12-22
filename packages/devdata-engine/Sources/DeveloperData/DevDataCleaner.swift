@@ -248,7 +248,9 @@ public struct DevDataCleaner: Sendable {
         record: @escaping @Sendable (_ ordinal: Int, _ result: CandidateResult) async throws -> Void
     ) async throws(Refusal) -> DevDataTrashOutcome {
         guard items.contains(where: { $0.url != nil }) else { throw .nothingToMove }
-        if let reason = guardian.check(names: guardNames, paths: locations).blockingReason { throw .inUse(reason) }
+        // The app that owns these folders stops everything; something running from one item only keeps that item.
+        guard let processes = guardian.source.processes() else { throw .inUse(InUseGuard.unlisted.blockingReason ?? "") }
+        if let reason = InUseGuard.check(names: guardNames, paths: [], processes: processes).blockingReason { throw .inUse(reason) }
 
         let move = moveToTrash
         let bases = locations.map { $0.standardizedFileURL.path + "/" }
@@ -264,6 +266,8 @@ public struct DevDataCleaner: Sendable {
                 outcome = .skipped(reason: "It's no longer there.")
             } else if (info.st_mode & S_IFMT) == S_IFLNK {
                 outcome = .skipped(reason: "It's a link, so what it points to stays.")
+            } else if let user = processes.first(where: { $0.runs(from: url.path) }) {
+                outcome = .skipped(reason: "\(user.appName ?? user.name) is running from here.")
             } else {
                 do {
                     let trashed = try await Task.detached { try move(url) }.value

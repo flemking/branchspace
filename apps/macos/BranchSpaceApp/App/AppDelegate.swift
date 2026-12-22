@@ -16,6 +16,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         let defaults = UserDefaults.standard
         let watchesDisk = defaults.object(forKey: AppSettings.watchesDiskKey) as? Bool ?? true
-        return !defaults.bool(forKey: "BranchSpace.showsMenuBarExtra") && !watchesDisk
+        let inMenuBar = defaults.object(forKey: AppSettings.showsMenuBarExtraKey) as? Bool ?? true
+        return !inMenuBar && !watchesDisk
+    }
+
+    /// Opened by macOS at login: stay in the menu bar and leave the desktop alone. Opening BranchSpace shows the window.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let inMenuBar = UserDefaults.standard.object(forKey: AppSettings.showsMenuBarExtraKey) as? Bool ?? true
+        guard inMenuBar, Self.wasOpenedAtLogin else { return }
+        DispatchQueue.main.async { Self.closeWindows() }
+    }
+
+    private static var wasOpenedAtLogin: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["BRANCHSPACE_AT_LOGIN"] == "1" { return true }
+        #endif
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == kAEOpenApplication else { return false }
+        return event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    @MainActor static func closeWindows() {
+        for window in NSApp.windows where window.isVisible && window.canBecomeMain { window.close() }
     }
 }

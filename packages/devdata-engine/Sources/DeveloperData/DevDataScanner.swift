@@ -42,6 +42,27 @@ public struct DevDataMeasurement: Identifiable, Equatable, Sendable {
                            measuredAt: measuredAt, note: note, items: items, keepInUseBytes: min(keepInUseBytes, bytes))
     }
 
+    /// The level one click runs: the one that keeps what's in use, or — for a pure download cache whose tool has no
+    /// prune (Yarn, Bun, pip…) — the tool's own "empty it" command, since that's all there is to run.
+    public var oneClickLevel: DevDataCleanLevel {
+        if target.probe == nil, case .toolCommands(let prune, let full) = target.cleaning, prune.isEmpty, !full.isEmpty { return .everything }
+        return .keepInUse
+    }
+
+    /// What that click gives back. When `oneClickIsUpperBound`, only the tool knows how much of it it will keep.
+    public var oneClickBytes: UInt64 { oneClickLevel == .everything ? freeableBytes : keepInUseBytes }
+
+    public var oneClickIsUpperBound: Bool {
+        guard target.probe == nil, oneClickLevel == .keepInUse, case .toolCommands = target.cleaning else { return false }
+        return target.pruneEstimate == .unknown
+    }
+
+    /// The same measurement with what its prune gives back now known.
+    func replacingKeepInUse(_ bytes: UInt64) -> DevDataMeasurement {
+        DevDataMeasurement(target: target, locations: locations, onDiskBytes: onDiskBytes, freeableBytes: freeableBytes, isPartial: isPartial,
+                           measuredAt: measuredAt, note: note, items: items, keepInUseBytes: min(bytes, freeableBytes))
+    }
+
     /// What a level removes one by one, or nil when the target doesn't clean item by item, the level isn't offered,
     /// or nothing would go.
     public func items(for level: DevDataCleanLevel) -> [DevDataItem]? {
@@ -67,6 +88,10 @@ public struct DevDataScanner: Sendable {
     public let dockerProbe: @Sendable () async -> DockerUsage?
     /// Asks simctl for the installed simulator runtimes; injectable for tests.
     public let simulatorProbe: @Sendable () async -> [DevDataItem]?
+    /// Asks simctl how big the simulators without a runtime are; injectable for tests.
+    public let unavailableSimulatorsProbe: @Sendable () async -> UInt64?
+    /// Who's running, so an item something runs from is marked to stay; injectable for tests.
+    public let processes: any RunningProcessSource
 
     public init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -74,7 +99,9 @@ public struct DevDataScanner: Sendable {
         catalog: [DevDataTarget] = DevDataCatalog.targets,
         concurrency: Int = 3,
         dockerProbe: @escaping @Sendable () async -> DockerUsage? = { await DockerInventory.read().map(DockerUsage.init(inventory:)) },
-        simulatorProbe: @escaping @Sendable () async -> [DevDataItem]? = { await SimulatorRuntimes.read() }
+        simulatorProbe: @escaping @Sendable () async -> [DevDataItem]? = { await SimulatorRuntimes.read() },
+        unavailableSimulatorsProbe: @escaping @Sendable () async -> UInt64? = { await SimulatorRuntimes.unavailableDeviceBytes() },
+        processes: any RunningProcessSource = LibprocRunningProcesses()
     ) {
         self.home = home
         self.environment = environment
@@ -82,6 +109,8 @@ public struct DevDataScanner: Sendable {
         self.concurrency = max(1, concurrency)
         self.dockerProbe = dockerProbe
         self.simulatorProbe = simulatorProbe
+        self.unavailableSimulatorsProbe = unavailableSimulatorsProbe
+        self.processes = processes
     }
 
     /// The targets with at least one existing folder, with those folders.
@@ -145,7 +174,12 @@ public struct DevDataScanner: Sendable {
     /// runtimes are disk images outside your home, so simctl says what they hold.
     func measure(_ target: DevDataTarget, locations: [URL], skipping: Set<String>) async throws -> DevDataMeasurement {
         switch target.probe {
-        case nil: return try Self.measure(target, locations: locations, skipping: skipping)
+        case nil:
+            // Only a Trash target picks item by item; its cleaner checks again right before moving.
+            let running = if case .trash = target.cleaning { processes.processes() ?? [] } else { [RunningProcess]() }
+            let measured = try Self.measure(target, locations: locations, skipping: skipping, processes: running)
+            guard target.pruneEstimate == .unavailableSimulators else { return measured }
+            return measured.replacingKeepInUse(await unavailableSimulatorsProbe() ?? 0)
         case .simulatorRuntimes:
             guard let runtimes = await simulatorProbe() else {
                 return DevDataMeasurement(target: target, locations: locations, onDiskBytes: 0, freeableBytes: 0, isPartial: true, measuredAt: Date(),
@@ -172,7 +206,7 @@ public struct DevDataScanner: Sendable {
 
     /// Measures one target's folders in a single walk: allocated and freeable bytes, hard links once, symlinks and
     /// `skipping` folders left out. For a Trash target it also adds up each item and its newest file.
-    public static func measure(_ target: DevDataTarget, locations: [URL], skipping: Set<String> = [], now: Date = Date()) throws -> DevDataMeasurement {
+    public static func measure(_ target: DevDataTarget, locations: [URL], skipping: Set<String> = [], processes: [RunningProcess] = [], now: Date = Date()) throws -> DevDataMeasurement {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileAllocatedSizeKey, .totalFileAllocatedSizeKey,
                                          .fileResourceIdentifierKey, .contentModificationDateKey]
         let rule: DevDataTrashRule? = if case .trash(let rule) = target.cleaning { rule } else { nil }
@@ -181,7 +215,10 @@ public struct DevDataScanner: Sendable {
         var freeable: UInt64 = 0
         var partial = false
         var items: [String: DevDataItem] = [:]
+        var pruned: UInt64 = 0
+        let emptied: [String] = if case .empties(let paths) = target.pruneEstimate { paths.map { "/" + $0 } } else { [] }
         for location in locations {
+            let freeableBefore = freeable
             let base = location.standardizedFileURL.path + "/"
             // Skipped folders and items are named by their path below the location: enumerator URLs can differ in
             // prefix (/var vs /private/var), but their levels can't.
@@ -227,12 +264,21 @@ public struct DevDataScanner: Sendable {
                                                   freeableBytes: (previous?.freeableBytes ?? 0) + unshared, lastModified: modified)
                 }
             }
+            if emptied.contains(where: { location.standardizedFileURL.path.hasSuffix($0) }) { pruned += freeable - freeableBefore }
         }
         guard let rule else {
-            return DevDataMeasurement(target: target, locations: locations, onDiskBytes: onDisk, freeableBytes: freeable, isPartial: partial, measuredAt: now)
+            return DevDataMeasurement(target: target, locations: locations, onDiskBytes: onDisk, freeableBytes: freeable, isPartial: partial, measuredAt: now,
+                                      keepInUseBytes: emptied.isEmpty ? nil : pruned)
         }
         // A Trash target can give back only what its items hold: everything when that level is offered, else what goes.
-        let marked = rule.marked(items.values.sorted { $0.freeableBytes > $1.freeableBytes }, now: now)
+        // Something running from an item keeps it, however old it is.
+        let marked = rule.marked(items.values.sorted { $0.freeableBytes > $1.freeableBytes }, now: now).map { item in
+            guard let url = item.url,
+                  let user = processes.first(where: { $0.runs(from: url.path) }) else { return item }
+            var kept = item
+            kept.keepReason = "\(user.appName ?? user.name) is running from here"
+            return kept
+        }
         let keepInUse = marked.filter { $0.keepReason == nil }.reduce(0) { $0 + $1.freeableBytes }
         let upTo = rule.allowsEverything ? marked.reduce(0) { $0 + $1.freeableBytes } : keepInUse
         return DevDataMeasurement(target: target, locations: locations, onDiskBytes: onDisk, freeableBytes: upTo, isPartial: partial, measuredAt: now,

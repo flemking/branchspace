@@ -32,7 +32,7 @@ export default function SiteHeader() {
 
   return (
     <header className="site-header shell">
-      <a className="brand" href="#top" aria-label="BranchSpace home">
+      <a className="brand" href={`${homePrefix}#top`} aria-label="BranchSpace home">
         <BrandMark />
         <span>BranchSpace</span>
       </a>

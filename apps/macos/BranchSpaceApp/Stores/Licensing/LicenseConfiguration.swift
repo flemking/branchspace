@@ -16,8 +16,9 @@ struct LicenseConfiguration: Equatable, Sendable {
     /// Whether keys can be checked against a specific store and product. Until then any valid key activates.
     var restrictsProduct: Bool { storeID != 0 && productID != 0 }
 
-    /// Whether Pro is on sale. Until the store is configured, BranchSpace is in early access: every feature is free,
-    /// as the website says, and nobody meets a paywall they can't get past.
+    /// Whether Pro is on sale. It isn't: BranchSpace is free and open source, the store IDs are 0 and every feature is
+    /// unlocked.
+    // ponytail: the licence code stays dormant so existing keys can still be deactivated; delete it once nobody holds one.
     var isSelling: Bool { restrictsProduct }
 
     static func fromBundle(_ bundle: Bundle = .main) -> LicenseConfiguration {

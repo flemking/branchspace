@@ -42,6 +42,21 @@ public enum SimulatorRuntimes {
         return items(runtimesJSON: runtimes.output, devicesJSON: devices.output)
     }
 
+    /// What `simctl delete unavailable` would free: the simulators whose runtime is no longer installed. Nil when simctl
+    /// doesn't answer.
+    public static func unavailableDeviceBytes(runner: ToolCommandRunner = ToolCommandRunner(timeout: 60, outputLimit: 8 << 20)) async -> UInt64? {
+        let result = await runner.run(ToolCommand("xcrun", ["simctl", "list", "devices", "-j"]))
+        return result.succeeded ? unavailableDeviceBytes(devicesJSON: result.output) : nil
+    }
+
+    static func unavailableDeviceBytes(devicesJSON: String) -> UInt64? {
+        guard let root = try? JSONSerialization.jsonObject(with: Data(devicesJSON.utf8)) as? [String: Any],
+              let devices = root["devices"] as? [String: [[String: Any]]] else { return nil }
+        return devices.values.joined()
+            .filter { $0["isAvailable"] as? Bool == false }
+            .reduce(0) { $0 + (($1["dataPathSize"] as? NSNumber)?.uint64Value ?? 0) }
+    }
+
     /// Removes exactly one runtime, by its identifier.
     public static func deleteCommand(for item: DevDataItem) -> ToolCommand {
         ToolCommand("xcrun", ["simctl", "runtime", "delete", item.id])

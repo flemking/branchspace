@@ -635,6 +635,70 @@ struct DevDataTrashCleaningTests {
         #expect(stopped.results.count == 1)
         #expect(stopped.stoppedReason != nil)
     }
+
+    @Test("something running from one item keeps that item only — its executable or its script")
+    func inUseItem() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        for name in ["tool", "script", "old"] { try home.file(".npm/_npx/\(name)/node_modules/a.js", bytes: 100_000, daysAgo: 60) }
+        let target = try #require(DevDataCatalog.target(id: "npx"))
+        let locations = target.existingLocations(home: home.url, environment: [:])
+        let base = locations[0].path
+        let processes = [
+            RunningProcess(pid: 1, name: "donsetch", appName: nil, executablePath: base + "/tool/node_modules/bin/donsetch"),
+            RunningProcess(pid: 2, name: "node", appName: nil, executablePath: "/opt/homebrew/bin/node",
+                           arguments: ["node", base + "/script/node_modules/.bin/server"])
+        ]
+        let measured = try DevDataScanner.measure(target, locations: locations, processes: processes)
+        #expect(measured.items(for: .keepInUse)?.map(\.name) == ["old"], "the figure leaves out what's in use")
+        #expect(measured.items.first { $0.name == "tool" }?.keepReason == "donsetch is running from here")
+
+        // Started since the scan: the cleaner sees it too, and still moves the rest.
+        let before = try DevDataScanner.measure(target, locations: locations)
+        let cleaner = DevDataCleaner(guardian: InUseGuard(source: FixedProcesses(list: processes)),
+                                     moveToTrash: { url in TrashedItem(url: url, device: nil, inode: nil) })
+        let outcome = try await cleaner.trash(try #require(before.items(for: .keepInUse)), inside: locations, guardNames: []) { _, _ in }
+        let moved = outcome.results.filter { if case .trashed = $0.outcome { true } else { false } }
+        #expect(moved.map { ($0.path as NSString).lastPathComponent } == ["old"])
+    }
+}
+
+@Suite("What one click gives back")
+struct OneClickEstimateTests {
+    @Test("prunes that empty a known folder count that folder; the others are an upper bound")
+    func estimates() async throws {
+        let home = try TemporaryHome()
+        defer { home.remove() }
+        try home.file("go/pkg/mod/a", bytes: 900_000)
+        try home.file("Library/Caches/go-build/a", bytes: 100_000)
+        try home.file(".npm/_cacache/a", bytes: 100_000)
+        try home.file("Library/Caches/Yarn/a", bytes: 100_000)
+        try home.file("Library/Developer/CoreSimulator/Devices/a", bytes: 900_000)
+        let found = try await DevDataScanner(home: home.url, environment: [:], simulatorProbe: { nil },
+                                             unavailableSimulatorsProbe: { 50_000 }, processes: FixedProcesses(list: [])).scan()
+        func one(_ id: String) throws -> DevDataMeasurement { try #require(found.first { $0.id == id }) }
+
+        let go = try one("go")
+        #expect(go.oneClickBytes >= 100_000 && go.oneClickBytes < 200_000, "go clean -cache leaves the modules")
+        #expect(!go.oneClickIsUpperBound)
+        #expect(go.freeableBytes >= 1_000_000)
+        #expect(try one("xcode-simulators").oneClickBytes == 50_000)
+        #expect(try one("npm").oneClickIsUpperBound)
+        #expect(try one("yarn").oneClickLevel == .everything, "Yarn has no prune, so its own clean is what runs")
+        #expect(try !one("yarn").oneClickIsUpperBound)
+    }
+
+    @Test("only simulators without a runtime count, and a process's arguments leave out its environment")
+    func parsing() {
+        let json = #"{"devices":{"iOS-17":[{"isAvailable":false,"dataPathSize":700},{"isAvailable":true,"dataPathSize":5}],"iOS-26":[]}}"#
+        #expect(SimulatorRuntimes.unavailableDeviceBytes(devicesJSON: json) == 700)
+        #expect(SimulatorRuntimes.unavailableDeviceBytes(devicesJSON: "?") == nil)
+
+        let raw: [UInt8] = [2, 0, 0, 0] + Array("/bin/node\0\0\0node\0/a/b.js\0SECRET=1\0".utf8)
+        #expect(LibprocRunningProcesses.parseArguments(raw[...]) == ["node", "/a/b.js"])
+        #expect(LibprocRunningProcesses.parseArguments([1, 0]) == [])
+        #expect(LibprocRunningProcesses().processes()?.first { $0.pid == getpid() }?.arguments.isEmpty == false)
+    }
 }
 
 @Suite("Simulator runtimes")

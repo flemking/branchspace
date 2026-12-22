@@ -49,15 +49,18 @@ final class DiskAlerts {
         authorization = await notifier.authorization()
     }
 
+    /// Asks to send notifications, when macOS hasn't asked yet.
+    func askPermission() async {
+        await refreshAuthorization()
+        guard authorization == .notDetermined else { return }
+        _ = await notifier.requestAuthorization()
+        await refreshAuthorization()
+    }
+
     /// Looks at a reading and posts a warning if one is due.
     func handle(_ reading: DiskWatcher.Reading) async {
         guard throttle.shouldAlert(level: reading.level, now: now()) else { return }
-        await refreshAuthorization()
-        if authorization == .notDetermined {
-            let granted = await notifier.requestAuthorization()
-            log.notice("asked for notification permission: \(granted ? "granted" : "not granted", privacy: .public)")
-            await refreshAuthorization()
-        }
+        await askPermission()
         guard authorization == .authorized || authorization == .provisional else {
             log.notice("warning due at level \(reading.level.rawValue) but notifications are not allowed (status \(self.authorization.rawValue))")
             return
@@ -68,11 +71,7 @@ final class DiskAlerts {
 
     /// Posts a "ready to clean" reminder or the monthly report, asking for notification permission the first time.
     func remindToClean(_ alert: DiskAlert) async {
-        await refreshAuthorization()
-        if authorization == .notDetermined {
-            _ = await notifier.requestAuthorization()
-            await refreshAuthorization()
-        }
+        await askPermission()
         guard authorization == .authorized || authorization == .provisional else { return }
         await notifier.post(alert)
     }

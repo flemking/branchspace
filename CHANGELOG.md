@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Free and open source.** Every feature is free, under the MIT license. There is nothing left to buy.
+- **It works by itself.** One switch, **Keep It Running**, opens BranchSpace at login, keeps it in the menu bar and turns on the weekly clean. The menu bar is for everyone, ⌘Q closes the window and keeps watching (⌥⌘Q quits completely), and BranchSpace tells you when macOS is blocking its notifications.
+- **The number you see is the number you get.** My Mac counts only what one click gives back. What an open app holds, what only a full wipe would remove ("up to") and what waits in the Trash are listed apart.
+- **It says why.** After a cleanup, **Still here, and why** lists what stayed and what to do about it: quit the app and clean, clear it all, or empty the Trash. Before a cleanup, rows blocked by an open app name it and offer to quit it.
+- **One item in use no longer stops the rest.** Only the item something is running from is kept.
+- **Docker, the same everywhere.** My Mac, Free Space Now and the Docker page now agree on unused build cache; recent cache has its own row you can untick.
+- **Easier pages.** Inspectors open only when something is selected, My Mac asks for one thing at a time, Activity groups by day with totals, and onboarding starts with the whole Mac.
+
 ## 1.2.0
 
 - **A new look.** Every screen is redrawn: the Lexend typeface, one colour per kind of data, cards and charts, and a sidebar in groups with badges. My Mac opens on a map — a ring of what fills the disk, a card for the slice you pick, a 30-day free-space chart that says when the disk will be full, and three cards to clean from. List mode keeps the familiar rows.

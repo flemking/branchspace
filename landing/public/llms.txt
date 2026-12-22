@@ -1,20 +1,21 @@
 # BranchSpace
 
-> BranchSpace is a native macOS app (macOS 26 or later) that gives developers their disk space back: it hibernates the Git worktrees AI coding agents leave behind (Claude Code, Cursor, Codex), and cleans developer caches and Docker with each tool's own command. Everything runs locally; nothing about your projects leaves your Mac. Made by Webxify.
+> BranchSpace is a native macOS app (macOS 26 or later) that gives developers their disk space back. It is a free, open source (MIT) Mac cleaner: it cleans developer caches and Docker with each tool's own command, hibernates the Git worktrees AI coding agents leave behind (Claude Code, Cursor, Codex), and finds unused apps and their leftovers. Everything runs locally; nothing about your projects leaves your Mac. Made by Webxify.
 
 ## What it does
 
 - Finds every Git repository and worktree in the folders you choose and measures what each really occupies (allocated, APFS-clone-aware bytes, not logical folder size).
 - One reviewed Clean Up moves only rebuildable folders of dormant worktrees — node_modules, build output, framework caches — to the Trash. Source code, Git history, branches, lockfiles, environment files and uncommitted work are never touched. Put Back and receipts for every cleanup; one-click Wake reinstalls dependencies from the lockfile.
 - Developer Data: maps package caches (uv, npm, pnpm, Yarn, Bun, pip, Homebrew, Go, Cargo, Gradle, Maven, CocoaPods, SwiftPM), Xcode data, Docker/OrbStack, toolchains (nvm, pyenv, rustup), Playwright browsers, AI models (Hugging Face, Whisper, Ollama), and AI agent logs; cleans caches with each tool's own command (uv cache prune, npm cache verify, pnpm store prune, brew cleanup…), keeping what's in use first, and never while the tool is running.
-- Docker: lists images with what removing each frees, build cache, containers and volumes; removes selected unused images and unused build cache with Docker's own commands. Containers and volumes are never removed, and Docker is never forced.
+- Docker: lists images with what removing each frees, build cache, containers and volumes; removes selected unused images and unused build cache with Docker's own commands. Containers are never removed, volumes are never selected for you, and Docker is never forced.
 - Explains memory swap on disk and which apps use the most memory.
-- Watches free space in the background (free) and warns before the disk fills, with how long it will last at the current rate. Also finds build folders of Rust (target), Python (.venv, caches), Swift (.build), Gradle, PHP and iOS projects, including inside sub-projects such as a Tauri app's src-tauri/target.
+- Runs in the background if you want it to: opens at login, stays in the menu bar, prunes caches weekly while the Mac is idle, and says what it could not clean and why (for example, an app that is still open).
+- Watches free space in the background and warns before the disk fills, with how long it will last at the current rate. Also finds build folders of Rust (target), Python (.venv, caches), Swift (.build), Gradle, PHP and iOS projects, including inside sub-projects such as a Tauri app's src-tauri/target.
 
 ## Pricing
 
-- Free forever: scanning, measuring, the Developer Data map, reviewed cleanup of chosen worktrees, Trash-first with Put Back, receipts.
-- BranchSpace Pro: $7.99 one-time purchase (no subscription), the early-adopter price, which may go up later; includes every 1.x update. Adds one-click Clean Up, one-click cleaning of caches and Docker, a "Free space now" list, safe cache prunes that run by themselves when the disk is almost full, unlimited folders, one-click Wake and a menu bar extra. One license key activates one Mac and can be moved. The first one-click Clean Up is free.
+- Free. Every feature is included; there is no paid version and no account.
+- Source code: https://github.com/flemking/branchspace (MIT license).
 - Download: https://branchspace.flemking.com/download/BranchSpace.dmg (signed with an Apple Developer ID and notarized by Apple).
 
 ## Canonical resources

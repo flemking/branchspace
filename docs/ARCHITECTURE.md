@@ -50,4 +50,4 @@ second (`RenderProbe`, category `render`). `script/make_fixture_workspace.sh` pl
 
 ## Edition boundary
 
-Basic and shared engines are Apache-2.0. Pro-specific product packaging and commercial services can consume the public engine contracts without moving license or payment concerns into the safety engine.
+BranchSpace is MIT-licensed and every feature is free. The licence code in `Stores/Licensing` is dormant: with the store IDs in `Info.plist` at 0, every gate is open and nothing is sold.

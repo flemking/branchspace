@@ -110,6 +110,16 @@ public enum DevDataProbe: String, Equatable, Codable, Sendable {
     case simulatorRuntimes
 }
 
+/// What a tool's own prune gives back, when that can be told before running it.
+public enum DevDataPruneEstimate: Equatable, Codable, Sendable {
+    /// Only the tool knows what it still needs, so the cache's size is an "up to".
+    case unknown
+    /// It empties exactly these folders (relative to home) and leaves the target's others.
+    case empties([String])
+    /// It removes the simulators whose runtime is gone; `simctl` says how big they are.
+    case unavailableSimulators
+}
+
 /// Which things inside a Trash target go. Only items at exactly `depth` below a location move; files above that depth
 /// and hidden entries never do.
 public struct DevDataTrashRule: Equatable, Codable, Sendable {
@@ -206,11 +216,14 @@ public struct DevDataTarget: Identifiable, Equatable, Sendable {
     /// Whether BranchSpace Pro may run this target's prune by itself when the disk is critically low. Only prunes that
     /// keep what's in use and download again on demand qualify; never a full clean, models, logs or toolchains.
     public let automatable: Bool
+    /// What its prune gives back, when that's known beforehand.
+    public let pruneEstimate: DevDataPruneEstimate
 
     public init(
         id: String, name: String, category: DevDataCategory, paths: [String], environmentOverride: String? = nil,
         summary: String, cleaning: DevDataCleaning, whySafe: String, restore: String,
-        inUseProcesses: [String] = [], probe: DevDataProbe? = nil, automatable: Bool = false
+        inUseProcesses: [String] = [], probe: DevDataProbe? = nil, automatable: Bool = false,
+        pruneEstimate: DevDataPruneEstimate = .unknown
     ) {
         self.id = id
         self.name = name
@@ -224,6 +237,7 @@ public struct DevDataTarget: Identifiable, Equatable, Sendable {
         self.inUseProcesses = inUseProcesses
         self.probe = probe
         self.automatable = automatable
+        self.pruneEstimate = pruneEstimate
     }
 
     /// The folders that exist for this target in `home`, honoring the environment override.
@@ -309,7 +323,7 @@ public enum DevDataCatalog {
             summary: "Go's module cache and build cache.",
             cleaning: .toolCommand(prune: ToolCommand("go", ["clean", "-cache"]), full: ToolCommand("go", ["clean", "-modcache"])),
             whySafe: "Both are caches Go rebuilds or re-downloads.", restore: redownload,
-            inUseProcesses: ["go", "gopls"], automatable: true),
+            inUseProcesses: ["go", "gopls"], automatable: true, pruneEstimate: .empties(["Library/Caches/go-build"])),
         DevDataTarget(
             id: "cargo", name: "Cargo registry", category: .packageCaches, paths: [".cargo/registry", ".cargo/git"], environmentOverride: nil,
             summary: "Crates Cargo downloaded and unpacked.",
@@ -366,7 +380,7 @@ public enum DevDataCatalog {
             summary: "Simulator devices and their caches.",
             cleaning: .toolCommand(prune: ToolCommand("xcrun", ["simctl", "delete", "unavailable"]), full: nil),
             whySafe: "Only simulators for runtimes that are no longer installed are removed.", restore: "Create simulators again in Xcode.",
-            inUseProcesses: ["Simulator"]),
+            inUseProcesses: ["Simulator"], pruneEstimate: .unavailableSimulators),
         DevDataTarget(
             id: "simulator-runtimes", name: "Simulator runtimes", category: .xcode,
             // Only checked to exist: runtimes live in /Library/Developer/CoreSimulator/Volumes, and simctl measures them.

@@ -21,11 +21,17 @@ struct ActivityView: View {
 
         List(selection: $model.activitySelection) {
             ForEach(sections) { section in
-                Section(section.title) {
+                Section {
                     ForEach(section.receipts) { receipt in
                         ReceiptRow(receipt: receipt, title: receipt.title(project: model.presenter.snapshot.projectsByID[receipt.projectID]))
                             .tag(Optional(receipt.id))
                             .contextMenu { ReceiptActions(receipt: receipt) }
+                    }
+                } header: {
+                    HStack {
+                        Text(section.title)
+                        Spacer()
+                        Text(branchSpaceFormatBytes(ReceiptPresentation.recoveredBytes(section.receipts))).monospacedDigit()
                     }
                 }
             }
@@ -60,10 +66,11 @@ struct ActivityView: View {
                 } label: {
                     Label("Inspector", systemImage: "sidebar.trailing")
                 }
+                .disabled(model.activitySelection == nil)
                 .help(model.isInspectorPresented ? "Hide the inspector (⌥⌘I)" : "Show the inspector (⌥⌘I)")
             }
         }
-        .inspector(isPresented: $model.isInspectorPresented) {
+        .inspector(isPresented: model.inspectorBinding(hasSelection: model.activitySelection != nil)) {
             ReceiptInspector()
                 .inspectorColumnWidth(min: 270, ideal: 310, max: 400)
         }
@@ -76,8 +83,8 @@ struct ActivityView: View {
                 title: "No cleanups yet",
                 systemImage: "clock.arrow.circlepath",
                 detail: "Every reviewed cleanup is recorded here, with a way to put it back.",
-                actionTitle: "Show Worktrees",
-                action: { model.selection = .worktrees }
+                actionTitle: "Open My Mac",
+                action: { model.selection = .myMac }
             )
         } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
             ContentUnavailableView.search(text: query)
@@ -134,7 +141,10 @@ private struct ReceiptRow: View {
         switch receipt.status {
         case .reverted: return "Put back · \(folders)"
         case .emptied: return "Freed \(branchSpaceFormatBytes(receipt.estimatedBytes)) · \(folders)"
-        case .completed: return "Moved \(branchSpaceFormatBytes(receipt.estimatedBytes)) · \(folders)"
+        case .completed:
+            // Moved isn't freed: the Trash has to be emptied first.
+            return receipt.canPutBack ? "\(branchSpaceFormatBytes(receipt.estimatedBytes)) to the Trash · \(folders)"
+                : "Freed \(branchSpaceFormatBytes(receipt.estimatedBytes))"
         default: return "\(receipt.status.displayName) · \(branchSpaceFormatBytes(receipt.estimatedBytes)) · \(folders)"
         }
     }

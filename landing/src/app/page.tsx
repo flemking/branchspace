@@ -3,7 +3,7 @@ import JsonLd from "./components/seo/JsonLd";
 import HomeHeader from "./components/home/HomeHeader";
 import Hero from "./components/home/Hero";
 import HowItWorks from "./components/home/HowItWorks";
-import { Agents, Comparison, DeveloperData, Faq, FinalCta, Footer, Pricing, Problem, RealNumbers, Trust } from "./components/home/Sections";
+import { Agents, ByItself, Comparison, DeveloperData, Faq, FinalCta, Footer, OpenSource, Problem, RealNumbers, Trust } from "./components/home/Sections";
 import styles from "./components/home/home.module.css";
 import { faqSchema, organizationSchema, softwareSchema, websiteSchema } from "./lib/structured-data";
 
@@ -24,12 +24,13 @@ export default function Home() {
         <Hero />
         <Problem />
         <HowItWorks />
+        <ByItself />
         <Trust />
         <Agents />
         <RealNumbers />
         <DeveloperData />
         <Comparison />
-        <Pricing />
+        <OpenSource />
         <Faq />
         <FinalCta />
       </main>

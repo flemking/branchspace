@@ -1,4 +1,4 @@
-import { canonicalUrl, productEditions, site } from "../content/site";
+import { canonicalUrl, site } from "../content/site";
 import { faqItems } from "../content/product";
 
 export const organizationSchema = {
@@ -25,21 +25,9 @@ export const softwareSchema = {
   description: site.description,
   url: site.origin,
   downloadUrl: site.download,
-  offers: [
-    {
-      "@type": "Offer",
-      name: productEditions.basic.name,
-      price: productEditions.basic.price,
-      priceCurrency: productEditions.basic.currency,
-    },
-    {
-      "@type": "Offer",
-      name: productEditions.pro.name,
-      price: productEditions.pro.price,
-      priceCurrency: productEditions.pro.currency,
-      description: productEditions.pro.summary,
-    },
-  ],
+  license: `${site.repo}/blob/main/LICENSE`,
+  isAccessibleForFree: true,
+  offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
 };
 
 export const faqSchema = {

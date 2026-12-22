@@ -26,6 +26,8 @@ enum ReliefStepResult: Equatable {
     case freed(UInt64)
     /// Moved to the Trash: it comes back only once the Trash is emptied.
     case moved(UInt64)
+    /// Part of it worked; the reason says why the rest stayed.
+    case partly(bytes: UInt64, moved: Bool, reason: String)
     /// Left alone on purpose: something that uses it is running.
     case skipped(String)
     case failed(String)
@@ -58,6 +60,8 @@ final class ReliefController {
         var items: [ReliefStep.Item] = []
         var doing: String?
         var category: DevDataCategory?
+        /// Why part of it stayed, when the step worked otherwise.
+        var leftBehind: String?
     }
 
     var isPresented = false
@@ -134,7 +138,7 @@ final class ReliefController {
         startedAt = Date()
         finishedAt = nil
         receiptID = nil
-        rows = steps.map { Row(id: $0.id, title: $0.title, status: .waiting, how: $0.how, items: $0.items, doing: $0.doing, category: $0.category) }
+        rows = steps.map(Row.init)
         if let history {
             let id = UUID().uuidString
             let receipt = CleanupReceipt(
@@ -164,8 +168,18 @@ final class ReliefController {
         await finalizeReceipt()
     }
 
+    /// Runs one more step from Done (an app that was in the way has quit), and adds it to the run's receipt.
+    func add(_ step: ReliefStep) async {
+        guard phase == .finished, !isBusy, !rows.contains(where: { $0.id == step.id }) else { return }
+        steps.append(step)
+        rows.append(Row(step))
+        await perform(rows.count - 1)
+        await finalizeReceipt()
+    }
+
     private func perform(_ index: Int) async {
         rows[index].status = .running
+        rows[index].leftBehind = nil
         let result = await steps[index].run()
         switch result {
         case .freed(let bytes):
@@ -174,6 +188,10 @@ final class ReliefController {
         case .moved(let bytes):
             movedBytes += bytes
             rows[index].status = .moved(bytes)
+        case .partly(let bytes, let moved, let reason):
+            if moved { movedBytes += bytes } else { freedBytes += bytes }
+            rows[index].status = moved ? .moved(bytes) : .done(bytes)
+            rows[index].leftBehind = reason
         case .skipped(let reason):
             rows[index].status = .skipped(reason)
         case .failed(let reason):
@@ -195,5 +213,11 @@ final class ReliefController {
     func trashEmptied(freedBytes bytes: UInt64) {
         freedBytes += bytes
         movedBytes = 0
+    }
+}
+
+extension ReliefController.Row {
+    init(_ step: ReliefStep) {
+        self.init(id: step.id, title: step.title, status: .waiting, how: step.how, items: step.items, doing: step.doing, category: step.category)
     }
 }

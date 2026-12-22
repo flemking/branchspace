@@ -8,6 +8,7 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
+    @State private var keepsRunning = true
 
     var body: some View {
         GeometryReader { proxy in
@@ -17,6 +18,8 @@ struct OnboardingView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+        // Leaves once a folder is chosen.
+        .onDisappear { if keepsRunning, model.root != nil { model.keepRunning() } }
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(BSMotion.hero.delay(0.1)) { hasAppeared = true }
@@ -32,7 +35,7 @@ struct OnboardingView: View {
                         .font(.largeTitle.weight(.bold))
                         .bsRounded()
                         .multilineTextAlignment(.center)
-                    Text("BranchSpace finds the worktrees you’re not using, shows the rebuildable data inside them, and moves it to the Trash only after you review it.")
+                    Text("BranchSpace finds what fills your Mac — idle projects, caches, Docker, old apps — and tells you what’s safe to clean before the disk fills up.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -40,9 +43,9 @@ struct OnboardingView: View {
                 }
 
                 HStack(alignment: .top, spacing: BSSpacing.xl) {
-                    Promise(symbol: "lock.shield", title: "Local only", detail: "Nothing leaves this Mac.")
+                    Promise(symbol: "lock.shield", title: "Local only", detail: "Your files are never uploaded.")
                     Promise(symbol: "checkmark.shield", title: "Review first", detail: "Source, Git and lockfiles are never touched.")
-                    Promise(symbol: "arrow.uturn.backward", title: "Put Back anytime", detail: "Everything goes to the Trash.")
+                    Promise(symbol: "arrow.uturn.backward", title: "Put Back", detail: "Projects and apps go to the Trash first.")
                 }
 
                 VStack(alignment: .leading, spacing: BSSpacing.m) {
@@ -57,6 +60,16 @@ struct OnboardingView: View {
                         LocationList(locations: model.suggestedLocations)
                     }
                 }
+
+                Toggle(isOn: $keepsRunning) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Keep BranchSpace running").font(.headline)
+                        Text("Opens at login, stays in the menu bar, warns you before the disk fills and prunes tool caches on Sundays while your Mac is idle.")
+                            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
 
                 Button {
                     model.chooseRoot()

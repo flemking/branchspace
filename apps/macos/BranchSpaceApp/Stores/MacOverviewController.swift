@@ -28,6 +28,8 @@ final class MacOverviewController {
     private(set) var lastScannedAt: Date?
     /// Apps running now, by bundle path, so they're never suggested.
     private(set) var runningApps: Set<String> = []
+    /// Developer Data targets something is using right now, by id.
+    var inUse: [String: TargetInUse] = [:]
     /// Where a link opens the Apps page (it resets to `.all` once opened) and what's ticked there.
     var appsFilter: AppsFilter = .all
     var appSelection = Set<String>()

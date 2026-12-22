@@ -9,8 +9,8 @@ struct DeveloperDataView: View {
 
     var body: some View {
         @Bindable var data = model.developerData
-        @Bindable var model = model
-        let selection = data.cleanSelection
+        // What an open app is using can't be cleaned now, so it isn't in the figure either.
+        let selection = data.cleanSelection.subtracting(model.mac.inUse.keys)
         Group {
             switch data.viewMode {
             case .map: DevDataMapPage(selection: selection)
@@ -19,7 +19,7 @@ struct DeveloperDataView: View {
         }
         .bsPage()
         .modifier(DevDataCleanBar(selection: selection))
-        .inspector(isPresented: $model.isInspectorPresented) {
+        .inspector(isPresented: model.inspectorBinding(hasSelection: data.selectedMeasurement != nil)) {
             Group {
                 if let measurement = data.selectedMeasurement {
                     DevDataInspector(measurement: measurement)
@@ -132,7 +132,7 @@ private struct DevDataCleanBar: ViewModifier {
             content.bsActionBar(
                 count: "\(selection.count) selected",
                 note: model.isPro ? hint : hint + " · Cleaning is part of Pro",
-                title: selection.isEmpty ? "Clean" : "Clean \(branchSpaceFormatBytes(bytes))",
+                title: selection.isEmpty ? "Clean" : "Clean \(DevDataSelection.isUpperBound(selection, in: data.measurements) ? "up to " : "")\(branchSpaceFormatBytes(bytes))",
                 isEnabled: !selection.isEmpty && !data.isScanning && model.relief.phase != .running
             ) {
                 model.cleanDeveloperData(ids: selection)
@@ -152,7 +152,7 @@ private struct DevDataStats: View {
             StatTile(label: "On disk", value: branchSpaceFormatBytes(data.totalOnDiskBytes),
                      footnote: data.isScanning ? "Measuring…" : "Outside your projects")
             StatTile(label: "Can be cleaned", value: branchSpaceFormatBytes(data.cleanableBytes),
-                     footnote: "Keeps what's in use", color: BSColor.accent)
+                     footnote: "At most — each tool keeps what's in use", color: BSColor.accent)
             // Hidden until there's a scan from a few days ago to compare with.
             if let growth = DevDataSelection.weeklyGrowth(data.growth) {
                 StatTile(label: growth < 0 ? "Shrank this week" : "Grew this week",
@@ -252,7 +252,8 @@ private struct DevDataBlock: View {
     let size: CGSize
     let isSelected: Bool
 
-    private var isCleanable: Bool { DevDataSelection.isCleanable(measurement) }
+    private var inUse: TargetInUse? { model.mac.inUse[measurement.id] }
+    private var isCleanable: Bool { inUse == nil && DevDataSelection.isCleanable(measurement) }
     private var isYourData: Bool { measurement.target.cleaning == .informational }
     private var sizeText: String { branchSpaceFormatBytes(measurement.onDiskBytes) }
 
@@ -269,6 +270,18 @@ private struct DevDataBlock: View {
         }
         .accessibilityLabel(accessibilityText)
         .accessibilityAction(named: "Show Details", showDetails)
+        .overlay(alignment: .topTrailing) {
+            // Clicking the block picks it; this is how you read what it is.
+            if DevDataSelection.blockText(for: size) != .none, size.width > 90 {
+                Button(action: showDetails) {
+                    Image(systemName: "info.circle").padding(8).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(isCleanable ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                .help("What this is and why it's safe")
+                .accessibilityHidden(true)
+            }
+        }
         .help(helpText)
         .contextMenu {
             Button("Show Details", action: showDetails)
@@ -304,7 +317,7 @@ private struct DevDataBlock: View {
         case .small, .none: (BSType.captionBold, BSType.captionBold)
         }
         return VStack(alignment: .leading, spacing: 2) {
-            Text(measurement.target.name).font(name).lineLimit(2)
+            Text(measurement.target.name).font(name).lineLimit(2).padding(.trailing, size.width > 90 ? 18 : 0)
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 Text(sizeText).font(figure).monospacedDigit()
@@ -322,17 +335,19 @@ private struct DevDataBlock: View {
     }
 
     private var accessibilityText: String {
-        if isCleanable { return "\(measurement.target.name), \(sizeText) on disk, cleaning frees about \(branchSpaceFormatBytes(measurement.keepInUseBytes))" }
+        if isCleanable { return "\(measurement.target.name), \(sizeText) on disk, cleaning frees \(measurement.oneClickIsUpperBound ? "up to" : "about") \(branchSpaceFormatBytes(measurement.oneClickBytes))" }
         if isYourData { return "\(measurement.target.name), \(sizeText), your data, shown only" }
+        if let inUse { return "\(measurement.target.name), \(sizeText), \(inUse.reason)" }
         return "\(measurement.target.name), \(sizeText), nothing to clean right now"
     }
 
     private var helpText: String {
         let head = "\(measurement.target.name) · \(sizeText)"
         if isCleanable {
-            return "\(head) · frees about \(branchSpaceFormatBytes(measurement.keepInUseBytes)) — " + (isSelected ? "selected, click to leave it" : "click to include")
+            return "\(head) · frees \(measurement.oneClickIsUpperBound ? "up to" : "about") \(branchSpaceFormatBytes(measurement.oneClickBytes)) — " + (isSelected ? "selected, click to leave it" : "click to include")
         }
         if isYourData { return "\(head) — Your data — shown only" }
+        if let inUse { return "\(head) — \(inUse.reason), so it can't be cleaned now" }
         return "\(head) — \(measurement.note ?? "Nothing to clean while keeping what's in use")"
     }
 
@@ -455,7 +470,7 @@ private struct DevDataRow: View {
     var body: some View {
         HStack(spacing: BSSpacing.m) {
             Group {
-                if DevDataSelection.isCleanable(measurement) {
+                if DevDataSelection.isCleanable(measurement), model.mac.inUse[measurement.id] == nil {
                     Toggle(isOn: Binding(get: { isSelected }, set: { _ in model.developerData.toggleClean(measurement.id) })) {
                         Text("Clean \(measurement.target.name)")
                     }
@@ -495,7 +510,7 @@ private struct DevDataRow: View {
                     }
                     .help("Show in Finder")
                 } else {
-                    Button("Clean…") { model.cleanDeveloperData(measurement, level: .keepInUse) }
+                    Button("Clean…") { model.cleanDeveloperData(measurement, level: measurement.oneClickLevel) }
                         .disabled(measurement.keepInUseBytes == 0 && measurement.freeableBytes == 0)
                         .help("Review exactly what this cleans, then run it")
                 }
@@ -508,6 +523,7 @@ private struct DevDataRow: View {
     }
 
     private var caption: String {
+        if let user = model.mac.inUse[measurement.id] { return user.canQuit ? "\(user.name) is open" : "\(user.name) is running" }
         if let note = measurement.note, measurement.freeableBytes == 0 { return note }
         if let grew = model.developerData.growth[measurement.id], grew >= 500_000_000 {
             return "+\(branchSpaceFormatBytes(UInt64(grew))) this week"

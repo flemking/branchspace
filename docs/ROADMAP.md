@@ -8,9 +8,8 @@
 - Local history and wake instructions.
 - Native macOS app and CLI.
 
-## Pro lifecycle
+## Lifecycle
 
-- Signed lifetime entitlements.
 - Dormancy and agent-aware recommendations.
 - Bulk hibernation and one-click Wake.
 - LaunchAgent schedules, storage limits, notifications, and menu bar.

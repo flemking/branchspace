@@ -8,26 +8,31 @@ import ProServices
 /// what's selected (only the safe rows unless you change it), pinned to the bottom.
 struct MyMacView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(KeepRunningCard.hiddenKey) private var hidesKeepRunning = false
     @AppStorage("BranchSpace.myMacMode") private var mode: BSViewMode = .map
 
     var body: some View {
         let plan = model.macPlan
         let selection = model.macSelection
         let ready = plan.selectedBytes(selection)
+        let figure = MacPlan.figure(plan.selectedItems(selection))
         let running = model.relief.phase == .running
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if let map = model.mac.map, !map.skipped.isEmpty, !model.mac.hasFullDiskAccess {
+                // One request at a time: running by itself first, then the folders macOS protects.
+                if !model.runsInBackground, !hidesKeepRunning {
+                    KeepRunningCard(canDismiss: true)
+                } else if let map = model.mac.map, !map.skipped.isEmpty, !model.mac.hasFullDiskAccess {
                     AccessBanner(skipped: map.skipped)
                 }
                 if mode == .map {
                     DiskCard(ready: ready)
-                    FreeSpaceCard()
                     if plan.isEmpty {
                         EmptyPlan()
                     } else {
                         PlanCards(plan: plan, selection: selection) { withAnimation(BSMotion.smooth) { mode = .list } }
                     }
+                    FreeSpaceCard()
                 } else if plan.isEmpty {
                     EmptyPlan()
                 } else {
@@ -51,10 +56,10 @@ struct MyMacView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .bsPage()
         .bsActionBar(
-            count: ready > 0 ? "\(branchSpaceFormatBytes(ready)) ready to clean" : "Nothing selected",
-            note: model.volumeStorage.flatMap { ready > 0 ? "Afterwards \(branchSpaceFormatBytes($0.availableBytes + ready)) free" : nil },
+            count: figure.map { "\($0) ready to clean" } ?? "Nothing selected",
+            note: note(ready: ready, trash: plan.selectedTrashBytes(selection)),
             title: running ? "Cleaning…" : (ready > 0 ? "Clean Up \(branchSpaceFormatBytes(ready))" : "Clean Up"),
-            isEnabled: ready > 0 && !running
+            isEnabled: !plan.selectedItems(selection).isEmpty && !running
         ) { model.cleanUpMac() }
         .task { model.refreshMac() }
         .onChange(of: model.relief.isPresented) { _, isPresented in
@@ -77,6 +82,49 @@ struct MyMacView: View {
                 .disabled(model.mac.isScanning)
                 .help("Measure the whole disk again, with apps, Developer Data and Docker")
             }
+        }
+    }
+}
+
+private extension MyMacView {
+    /// What the disk gets now, and what waits in the Trash.
+    func note(ready: UInt64, trash: UInt64) -> String? {
+        guard ready > 0, let storage = model.volumeStorage else { return nil }
+        if trash > 0 { return "\(branchSpaceFormatBytes(ready - trash)) now, \(branchSpaceFormatBytes(trash)) once the Trash is emptied" }
+        return "Afterwards \(branchSpaceFormatBytes(storage.availableBytes + ready)) free"
+    }
+}
+
+/// Offers what makes BranchSpace work by itself, until it does.
+struct KeepRunningCard: View {
+    @Environment(AppModel.self) private var model
+    var canDismiss = false
+    static let hiddenKey = "BranchSpace.hidesKeepRunning"
+    @AppStorage(KeepRunningCard.hiddenKey) private var isHidden = false
+
+    var body: some View {
+        if !model.runsInBackground, !(canDismiss && isHidden) {
+            HStack(spacing: BSSpacing.m) {
+                IconTile(symbol: "bolt.shield", color: BSKindColor.free, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Let BranchSpace work by itself").font(BSType.bodyMedium)
+                    Text(model.settings.loginItemProblem
+                         ?? "It opens at login and stays in the menu bar, warns you before the disk fills, and prunes caches on Sundays while your Mac is idle.")
+                        .font(BSType.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: BSSpacing.m)
+                Button("Keep It Running") { model.keepRunning() }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                if canDismiss {
+                    Button { withAnimation(BSMotion.snappy) { isHidden = true } } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .help("Hide. It stays available in Smart Care.")
+                        .accessibilityLabel("Hide this offer")
+                }
+            }
+            .bsCard(radius: BSRadiusV2.list, padding: 14)
         }
     }
 }
@@ -144,26 +192,31 @@ private struct SmartCarePill: View {
         } label: {
             if model.settings.smartScan {
                 TimelineView(.everyMinute) { context in
-                    StatusPill(text: text(now: context.date))
+                    StatusPill(text: text(now: context.date), color: model.runsInBackground ? BSKindColor.free : .secondary)
                 }
             } else {
                 StatusPill(text: "Smart Care off", color: .secondary)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(model.settings.smartScan ? "Smart Care on" : "Smart Care off")
+        .accessibilityLabel(model.settings.smartScan ? state : "Smart Care off")
         .accessibilityHint("Opens Smart Care")
         .help(model.settings.smartScan
-              ? "BranchSpace measures your Mac in the background every 6 hours. Click to open Smart Care."
+              ? (model.runsInBackground
+                 ? "BranchSpace measures your Mac in the background every 6 hours. Click to open Smart Care."
+                 : "BranchSpace watches your Mac only while it's open. Click to open Smart Care and keep it running.")
               : "Background measuring is off. Click to open Smart Care.")
     }
 
+    /// "On" only when it also works with the window closed and after a restart.
+    private var state: String { model.runsInBackground ? "Smart Care on" : "On while open" }
+
     private func text(now: Date) -> String {
-        if model.mac.isScanning { return "Smart Care on · measuring…" }
-        guard let last = model.mac.lastScannedAt else { return "Smart Care on" }
+        if model.mac.isScanning { return "\(state) · measuring…" }
+        guard let last = model.mac.lastScannedAt else { return state }
         let minutes = Int(now.timeIntervalSince(last) / 60)
         let ago = minutes < 1 ? "just now" : minutes < 60 ? "\(minutes) min ago" : last.formatted(.relative(presentation: .named))
-        return "Smart Care on · scanned \(ago)"
+        return "\(state) · scanned \(ago)"
     }
 }
 
@@ -430,19 +483,21 @@ private struct PlanCards: View {
     private func card(_ tier: MacPlanTier, items: [MacPlanItem]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(tier.title).font(BSType.meta).foregroundStyle(.secondary)
-            Text(branchSpaceFormatBytes(plan.bytes(in: tier)))
+            let figure = tier == .safe ? plan.selectedBytes(selection) : plan.bytes(in: tier)
+            Text(tier == .safe ? MacPlan.figure(plan.selectedItems(selection)) ?? branchSpaceFormatBytes(0) : branchSpaceFormatBytes(figure))
                 .font(BSType.figure)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .contentTransition(.numericText(value: Double(plan.bytes(in: tier))))
-            ProportionBar(parts: items.map {
+                .contentTransition(.numericText(value: Double(figure)))
+            ProportionBar(parts: items.filter { tier != .safe || $0.countsInTotal }.map {
                 ChartPart(id: $0.id, label: $0.title, value: Double($0.bytes), color: MacColor.color(for: $0))
             })
-            // Safe rows that only show (the Trash, a folder to reveal) aren't in Clean Up: say what the button runs.
-            if tier == .safe, plan.selectedBytes(selection) != plan.bytes(in: tier) {
-                Text("\(branchSpaceFormatBytes(plan.selectedBytes(selection))) selected for Clean Up")
-                    .font(BSType.caption).foregroundStyle(.secondary).monospacedDigit()
+            // What the figure leaves out, and why: Clean Up never promises more than it gives back.
+            if tier == .safe {
+                ForEach(plan.notCounted, id: \.self) { line in
+                    Text(line).font(BSType.meta).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
             footer(tier, count: items.count)
@@ -464,7 +519,7 @@ private struct PlanCards: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .disabled(plan.selectedBytes(selection) == 0 || model.relief.phase == .running)
+                .disabled(plan.selectedItems(selection).isEmpty || model.relief.phase == .running)
                 .help("Runs what's selected (⌘↩). Only what rebuilds by itself is selected unless you change it in the list.")
                 if !model.isPro && needsPro { ProBadge() }
             }
@@ -578,7 +633,8 @@ private struct TierSection: View {
                         .buttonStyle(.link)
                         .font(BSType.meta)
                 }
-                SizeLabel(bytes: items.reduce(0) { $0 + $1.bytes })
+                Text((tier == .safe ? MacPlan.figure(items) : nil)
+                    ?? branchSpaceFormatBytes(items.filter { !$0.isUpperBound && (tier != .safe || $0.countsInTotal) }.reduce(0) { $0 + $1.bytes }))
                     .font(BSType.section).monospacedDigit()
                     .foregroundStyle(.secondary)
             }
@@ -638,9 +694,9 @@ private struct PlanRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(BSType.body).lineLimit(1).truncationMode(.middle)
-                Text(item.detail)
+                Text(item.blocked.map { "\($0.reason), so Clean Up leaves it alone" } ?? item.detail)
                     .font(BSType.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(item.blocked == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(BSKindColor.warning))
                     .lineLimit(item.id == "projects-outside" ? 2 : 1)
                     .truncationMode(.tail)
             }
@@ -658,9 +714,15 @@ private struct PlanRow: View {
             }
 
             Button {
-                model.perform(item.action)
+                if case .cleanDeveloperData(let id) = item.action, item.blocked?.canQuit == true {
+                    Task { await model.quitApp(using: id) }
+                } else {
+                    model.perform(item.action)
+                }
             } label: {
-                if item.runsInOneClick {
+                if let user = item.blocked, user.canQuit {
+                    Text("Quit \(user.name)").font(.callout)
+                } else if item.runsInOneClick {
                     Image(systemName: "chevron.right")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(.tertiary)
@@ -671,7 +733,8 @@ private struct PlanRow: View {
             }
             .buttonStyle(item.runsInOneClick ? AnyPrimitiveButtonStyle(BorderlessButtonStyle()) : AnyPrimitiveButtonStyle(BorderedButtonStyle()))
             .controlSize(.small)
-            .help(item.runsInOneClick ? "See exactly what this would clean" : item.actionTitle)
+            .help(item.blocked?.canQuit == true ? "Asks it to quit, then adds this to Clean Up"
+                  : item.runsInOneClick ? "See exactly what this would clean" : item.actionTitle)
         }
         .padding(.leading, BSSpacing.m + 2)
         .padding(.trailing, BSSpacing.m)

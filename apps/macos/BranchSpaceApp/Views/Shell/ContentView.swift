@@ -54,16 +54,22 @@ private struct AppShell: View {
                         model.openRelief()
                     } label: {
                         Label("\(branchSpaceFormatBytes(storage.availableBytes)) left", systemImage: "externaldrive.badge.exclamationmark")
+                            .labelStyle(.titleAndIcon)
+                            .monospacedDigit()
                             .foregroundStyle(model.diskWatcher.level >= .critical ? BSColor.danger : BSColor.warning)
                     }
                     .help("Your disk is getting full. Free space now (⇧⌘F)")
                     .accessibilityIdentifier("toolbar-free-space")
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                ScanToolbarControl()
+            // Scan reads the project folders, so it lives on Projects (and shows its progress anywhere while it runs).
+            // The other pages have their own refresh; two side by side only raised the question of which to press.
+            if model.selection == .overview || model.selection == .worktrees || model.isScanning {
+                ToolbarItem(placement: .primaryAction) {
+                    ScanToolbarControl()
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
-            .sharedBackgroundVisibility(.hidden)
         }
         // The review lives here, not in one section, so a prepared review appears whatever section is visible.
         // The setter closes only the sheet this render presented: a late nil written back after a programmatic

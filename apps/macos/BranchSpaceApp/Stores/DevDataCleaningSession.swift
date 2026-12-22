@@ -23,6 +23,8 @@ struct DevDataCleaningPlan {
     /// What moves to the Trash, with Put Back, instead of running commands.
     var trashItems: [DevDataItem] = []
     var isTrash: Bool { !trashItems.isEmpty }
+    /// Folders nothing may be running from. A Trash cleanup checks each item instead, right before moving it.
+    var guardPaths: [URL] { isTrash ? [] : locations }
     /// Simulator runtimes: each command frees a known size.
     var freedPerCommand: Bool { if case .perCommand(let bytes) = freed { !bytes.isEmpty } else { false } }
 
@@ -62,7 +64,7 @@ struct DevDataCleaningPlan {
         let before = Date().timeIntervalSince(measurement.measuredAt) < 10 * 60 ? measurement.freeableBytes : nil
         return DevDataCleaningPlan(
             receiptID: target.id, name: target.name, title: "\(level.title): \(target.name)", commands: commands,
-            estimatedBytes: measurement.freeableBytes, whySafe: target.whySafe,
+            estimatedBytes: level == .keepInUse ? measurement.keepInUseBytes : measurement.freeableBytes, whySafe: target.whySafe,
             untouched: (isDocker ? dockerKeeps : []) + projectsAndSettings, restore: target.restore,
             // A Docker engine's folder is never touched or checked: Docker itself refuses to remove what's in use.
             locations: isDocker ? [] : measurement.locations, guardNames: target.inUseProcesses,
@@ -156,7 +158,7 @@ final class DevDataCleaningSession: Identifiable {
         self.cleaner = cleaner
         self.history = history
         self.onFinished = onFinished
-        state = .review(blockingReason: cleaner.guardian.check(names: plan.guardNames, paths: plan.locations).blockingReason)
+        state = .review(blockingReason: cleaner.guardian.check(names: plan.guardNames, paths: plan.guardPaths).blockingReason)
     }
 
     var isRunning: Bool { state == .running }
@@ -164,7 +166,7 @@ final class DevDataCleaningSession: Identifiable {
     /// Checks again whether something in use blocks it (the user may have quit the app since).
     func recheck() {
         guard case .review = state else { return }
-        state = .review(blockingReason: cleaner.guardian.check(names: plan.guardNames, paths: plan.locations).blockingReason)
+        state = .review(blockingReason: cleaner.guardian.check(names: plan.guardNames, paths: plan.guardPaths).blockingReason)
     }
 
     func run() {
@@ -258,8 +260,10 @@ final class DevDataCleaningSession: Identifiable {
 
         let moved = outcome.results.filter { if case .trashed = $0.outcome { true } else { false } }.map(\.path)
         let problem = outcome.stoppedReason ?? outcome.results.lazy.compactMap { result -> String? in
-            if case .failed(let message) = result.outcome { return message }
-            return nil
+            switch result.outcome {
+            case .failed(let reason), .skipped(let reason): "\((result.path as NSString).lastPathComponent): \(reason)"
+            default: nil
+            }
         }.first
         let status: CleanupStatus = moved.isEmpty ? .failed : (moved.count == plan.trashItems.count ? .completed : .partial)
         try? await history.finalizeReceipt(id: receiptID, status: status, paths: moved, estimatedBytes: outcome.movedBytes)

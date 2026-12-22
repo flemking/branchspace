@@ -1,5 +1,7 @@
 # Going live with BranchSpace Pro
 
+> Superseded in December 2026: BranchSpace is free and open source, and Pro is no longer sold. Kept for the signing notes.
+
 Today BranchSpace ships in **early access**: the store IDs in `Info.plist` are 0, so every Pro feature is unlocked and
 the site says "every feature is free until Pro launches". Installed copies update themselves (Sparkle), so everyone
 receives the Free/Pro release automatically when it ships.

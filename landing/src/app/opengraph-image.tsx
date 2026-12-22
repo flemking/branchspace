@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-export const alt = "BranchSpace — Your agents clone. Your disk pays. Reclaim the space dormant worktrees use, on macOS.";
+export const alt = "BranchSpace — Your agents clone. Your disk pays. The free, open source Mac cleaner for developers.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const dynamic = "force-static";
@@ -29,10 +29,10 @@ export default async function OpenGraphImage() {
             <span style={{ color: "#9c8cff" }}>Your disk pays.</span>
           </div>
           <div style={{ marginTop: 26, fontSize: 25, lineHeight: 1.4, color: "rgba(235,235,245,.66)" }}>
-            Reclaim the space dormant Git worktrees use. Review first, Trash first, Put Back anytime.
+            The free, open source Mac cleaner for developers: caches, Docker, old builds and idle worktrees.
           </div>
         </div>
-        <div style={{ display: "flex", fontSize: 21, color: "rgba(235,235,245,.5)" }}>Free forever · macOS 26</div>
+        <div style={{ display: "flex", fontSize: 21, color: "rgba(235,235,245,.5)" }}>Free and open source · macOS 26</div>
       </div>
       <img src={overviewSrc} width={900} height={607} style={{ position: "absolute", left: 620, top: 90, borderRadius: 18 }} alt="" />
     </div>,

@@ -13,8 +13,71 @@ extension AppModel {
             docker: docker.inventory,
             projects: projects,
             locations: scannedLocations,
-            runningApps: mac.runningApps
+            runningApps: mac.runningApps,
+            inUse: mac.inUse
         ))
+    }
+
+    // MARK: What's in use
+
+    /// Works out which Developer Data targets something is using, so the plan says so before Clean Up rather than after.
+    func refreshInUse() async {
+        let targets = developerData.measurements.filter { $0.target.cleaning != .informational && $0.target.probe != .docker }
+        let checks = targets.map { measurement in
+            // A Trash target is picked item by item, and each item in use is already marked to stay.
+            let isTrash = if case .trash = measurement.target.cleaning { true } else { false }
+            return (id: measurement.id, names: measurement.target.inUseProcesses, paths: isTrash ? [] : measurement.locations)
+        }
+        let found = await Task.detached(priority: .utility) {
+            let processes = LibprocRunningProcesses().processes() ?? []
+            return Dictionary(uniqueKeysWithValues: checks.compactMap { check in
+                InUseGuard.user(names: check.names, paths: check.paths, processes: processes).map { (check.id, $0) }
+            })
+        }.value
+        let next = found.mapValues { TargetInUse(name: $0.appName ?? $0.name, canQuit: Self.app(named: $0.appName) != nil) }
+        if next != mac.inUse { mac.inUse = next }
+    }
+
+    /// The running app with windows whose bundle has this name ("Google Chrome").
+    private static func app(named name: String?) -> NSRunningApplication? {
+        guard let name else { return nil }
+        return NSWorkspace.shared.runningApplications.first {
+            $0.activationPolicy == .regular && $0.bundleURL?.deletingPathExtension().lastPathComponent == name
+        }
+    }
+
+    /// Asks the app using a target to quit, as ⌘Q would (it can still ask you to save), and waits for it. Returns
+    /// whether it's gone.
+    @discardableResult
+    func quitApp(using targetID: String) async -> Bool {
+        guard let user = mac.inUse[targetID], user.canQuit, let app = Self.app(named: user.name) else { return false }
+        app.terminate()
+        for _ in 0..<60 where !app.isTerminated { try? await Task.sleep(for: .milliseconds(250)) }
+        // Its helpers end a moment after it does.
+        if app.isTerminated { try? await Task.sleep(for: .seconds(1)) }
+        await refreshInUse()
+        return mac.inUse[targetID] == nil
+    }
+
+    /// From Done: quits the app that kept a target from being cleaned, then cleans it.
+    func quitAndClean(targetID: String) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let name = self.mac.inUse[targetID]?.name ?? "The app"
+            guard await self.quitApp(using: targetID) else {
+                self.toast = CleanupToast.message("\(name) is still open, so nothing was changed.")
+                return
+            }
+            let id = "devdata-\(targetID)"
+            if self.relief.rows.contains(where: { $0.id == id }) {
+                self.rerunCleanUpStep(id)
+            } else if let measurement = self.developerData.measurements.first(where: { $0.id == targetID }),
+                      let plan = DevDataCleaningPlan.target(measurement, level: measurement.oneClickLevel) {
+                await self.relief.add(self.cleaningStep(plan, id: id))
+                await self.history.reloadReceipts()
+                await self.refreshDiskState()
+            }
+        }
     }
 
     /// The locations that are actually scanned (Free scans the first only).
@@ -49,7 +112,10 @@ extension AppModel {
             developerData.refreshIfStale()
             docker.refreshIfStale()
         }
-        Task { await refreshDiskState() }
+        Task {
+            await refreshDiskState()
+            await refreshInUse()
+        }
     }
 
     /// Runs a plan row's action. Each one opens the screen that shows exactly what will change before anything does.
@@ -69,7 +135,7 @@ extension AppModel {
         case .cleanDeveloperData(let id):
             openDeveloperData(target: id)
             if let measurement = developerData.measurements.first(where: { $0.id == id }) {
-                cleanDeveloperData(measurement, level: .keepInUse)
+                cleanDeveloperData(measurement, level: measurement.oneClickLevel)
             }
         case .showDeveloperData(let id):
             openDeveloperData(target: id)
@@ -124,7 +190,7 @@ extension AppModel {
             case .cleanDeveloperData(let id):
                 needsPro = true
                 guard let measurement = developerData.measurements.first(where: { $0.id == id }),
-                      let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { continue }
+                      let plan = DevDataCleaningPlan.target(measurement, level: measurement.oneClickLevel) else { continue }
                 steps.append(cleaningStep(plan, id: item.id))
             case .docker:
                 needsPro = true
@@ -160,6 +226,7 @@ extension AppModel {
             await self.history.reloadReceipts()
             self.mac.planSelection = nil
             await self.refreshDiskState()
+            await self.refreshInUse()
             self.mac.refreshApps()
             self.updateDockBadge()
         }
@@ -185,7 +252,7 @@ extension AppModel {
     func cleanDeveloperData(ids: Set<String>) {
         let measurements = developerData.measurements.filter { ids.contains($0.id) && DevDataSelection.isCleanable($0) }
         let steps = measurements.compactMap { measurement -> ReliefStep? in
-            guard let plan = DevDataCleaningPlan.target(measurement, level: .keepInUse) else { return nil }
+            guard let plan = DevDataCleaningPlan.target(measurement, level: measurement.oneClickLevel) else { return nil }
             return cleaningStep(plan, id: "devdata-\(measurement.id)")
         }
         guard !steps.isEmpty else { return }
@@ -202,6 +269,34 @@ extension AppModel {
             await self.refreshDiskState()
             self.updateDockBadge()
         }
+    }
+
+    /// From Done: opens the review that empties a cache its own prune kept.
+    func reviewEmptying(targetID: String) {
+        guard let measurement = developerData.measurements.first(where: { $0.id == targetID }) else { return }
+        relief.dismiss()
+        Task { @MainActor [weak self] in
+            // Two sheets can't be up at once.
+            try? await Task.sleep(for: .milliseconds(350))
+            self?.cleanDeveloperData(measurement, level: .everything)
+        }
+    }
+
+    // MARK: Running in the background
+
+    /// BranchSpace opens at login and stays in the menu bar, so it's always there to watch.
+    var runsInBackground: Bool { settings.opensAtLogin && settings.showsMenuBarExtra && settings.watchesDisk }
+
+    /// One switch for everything that makes BranchSpace work by itself: open at login, stay in the menu bar, watch free
+    /// space, measure every few hours, and prune caches weekly while the Mac is idle.
+    func keepRunning() {
+        settings.showsMenuBarExtra = true
+        settings.watchesDisk = true
+        settings.smartScan = true
+        settings.cleanupReminders = true
+        settings.weeklySafeClean = true
+        settings.setOpensAtLogin(true)
+        Task { await diskAlerts?.askPermission() }
     }
 
     // MARK: Smart Scan
@@ -234,6 +329,7 @@ extension AppModel {
                 try? await Task.sleep(for: .seconds(2))
             }
             guard let self else { return }
+            await self.refreshInUse()
             self.updateDockBadge()
             await self.remindToCleanIfWorthIt()
         }

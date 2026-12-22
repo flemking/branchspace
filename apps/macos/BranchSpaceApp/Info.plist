@@ -5,9 +5,9 @@
 	<key>BSCheckoutURL</key>
 	<string>https://webxify.lemonsqueezy.com/checkout/buy/d82a479f-4b36-49c3-9f2a-8f80012dda7c</string>
 	<key>BSLemonSqueezyProductID</key>
-	<integer>1386448</integer>
+	<integer>0</integer>
 	<key>BSLemonSqueezyStoreID</key>
-	<integer>481185</integer>
+	<integer>0</integer>
 	<key>CFBundleExecutable</key>
 	<string>BranchSpaceApp</string>
 	<key>CFBundleIconFile</key>

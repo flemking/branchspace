@@ -2,17 +2,11 @@
 
 ## Promise
 
-Hibernate inactive worktrees. Recover the space they actually occupy.
+The Mac cleaner that knows what a developer's disk is full of. It runs in the background, frees what is safe, and says what it left and why.
 
-BranchSpace manages the lifecycle of development environments instead of acting like a generic cleaner.
+## Edition
 
-## Basic
-
-Basic is useful without an account or a license. It discovers repositories and worktrees inside user-selected folders, understands npm, pnpm, Yarn, and Bun projects, measures storage conservatively, and moves approved generated data to macOS Trash after review.
-
-## Pro
-
-Pro is a one-time lifetime edition. It adds explainable dormancy recommendations, bulk hibernation, visible Wake commands and logs, scheduled scans, storage limits, notifications, menu-bar access, active-process checks, and explicit known-agent detection.
+One edition, free and open source (MIT). No account, no telemetry.
 
 ## Trust language
 
