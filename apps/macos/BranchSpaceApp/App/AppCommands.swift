@@ -10,8 +10,13 @@ struct BranchSpaceCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             if updater.isAvailable {
-                Button("Check for Updates…") { updater.checkForUpdates() }
-                    .disabled(!updater.canCheckForUpdates)
+                if let waiting = updater.waiting {
+                    Button("\(waiting.title): \(waiting.action)") { updater.installWaiting() }
+                        .disabled(model.isChangingFiles)
+                } else {
+                    Button("Check for Updates…") { updater.checkForUpdates() }
+                        .disabled(!updater.canCheckForUpdates)
+                }
             }
             if !model.isPro {
                 Button("Buy BranchSpace Pro…") { model.buyPro() }

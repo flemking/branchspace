@@ -415,6 +415,7 @@ private struct AboutSettingsTab: View {
 /// Sparkle's two switches and a manual check. Updates are signed with the EdDSA key in Info.plist and verified first.
 private struct UpdatesSection: View {
     @Environment(Updater.self) private var updater
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var updater = updater
@@ -423,16 +424,21 @@ private struct UpdatesSection: View {
             Toggle("Download and install updates automatically", isOn: $updater.downloadsAutomatically)
                 .disabled(!updater.checksAutomatically || !updater.allowsAutomaticDownloads)
             LabeledContent {
-                Button("Check Now") { updater.checkForUpdates() }
-                    .disabled(!updater.canCheckForUpdates)
+                if let waiting = updater.waiting {
+                    Button(waiting.action) { updater.installWaiting() }
+                        .disabled(model.isChangingFiles)
+                } else {
+                    Button("Check Now") { updater.checkForUpdates() }
+                        .disabled(!updater.canCheckForUpdates)
+                }
             } label: {
-                Text(updater.lastCheck.map { "Last checked \($0.formatted(.relative(presentation: .named)))" } ?? "Not checked yet")
+                Text(updater.waiting?.title ?? updater.lastCheck.map { "Last checked \($0.formatted(.relative(presentation: .named)))" } ?? "Not checked yet")
             }
         } header: {
             Text("Updates")
         } footer: {
             Text(updater.isAvailable
-                 ? "New versions are checked daily. Installing one is a single click, or happens by itself when BranchSpace quits if automatic install is on."
+                 ? "BranchSpace looks for new versions every few hours and tells you in the menu bar and the sidebar. With automatic install on, they're also installed when BranchSpace quits."
                  : "Updates are off in development builds. Run with BRANCHSPACE_UPDATES=1 to try them.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

@@ -40,6 +40,8 @@
 	<string>NSApplication</string>
 	<key>SUFeedURL</key>
 	<string>https://branchspace.flemking.com/appcast.xml</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>14400</integer>
 	<key>SUPublicEDKey</key>
 	<string>OLv39oB6DcxeX4lJCx9hmi+Cu1RIt/zsN+Ayuhwz2pM=</string>
 </dict>

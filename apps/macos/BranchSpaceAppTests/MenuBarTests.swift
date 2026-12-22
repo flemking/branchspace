@@ -13,6 +13,22 @@ struct MenuBarTests {
         #expect(MenuBarSummary.label(freeBytes: 26_000_000_000, readyBytes: 400_000_000) == branchSpaceFormatBytes(26_000_000_000))
     }
 
+    @Test("a downloaded update restarts BranchSpace; one that's only out opens Sparkle's window instead")
+    @MainActor func update() {
+        let updater = Updater()
+        var restarts = 0
+        updater.waiting = .available(version: "1.4")
+        updater.installWaiting()
+        #expect(restarts == 0)
+        #expect(updater.waiting?.title == "BranchSpace 1.4 is out")
+
+        updater.waiting = .ready(version: "1.4")
+        updater.restartAndInstall = { restarts += 1 }
+        updater.installWaiting()
+        #expect(restarts == 1)
+        #expect(updater.waiting?.action == "Restart to Update")
+    }
+
     @Test("the sparkline keeps the last 7 days, oldest first")
     func lastWeek() {
         let calendar = Calendar.current

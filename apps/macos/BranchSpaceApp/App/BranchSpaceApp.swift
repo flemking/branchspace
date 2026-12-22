@@ -23,6 +23,7 @@ struct BranchSpaceApp: App {
         Window("BranchSpace", id: "main") {
             ContentView()
                 .environment(model)
+                .environment(updater)
                 .frame(minWidth: 920, minHeight: 600)
                 .tint(BSColor.accent)
                 #if DEBUG
@@ -49,9 +50,11 @@ struct BranchSpaceApp: App {
         )) {
             MenuBarContent()
                 .environment(model)
+                .environment(updater)
         } label: {
             MenuBarLabel()
                 .environment(model)
+                .environment(updater)
         }
         .menuBarExtraStyle(.window)
     }

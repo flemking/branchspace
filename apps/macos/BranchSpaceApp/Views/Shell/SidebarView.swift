@@ -56,6 +56,7 @@ private struct VolumeFooter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: BSSpacing.s) {
+            UpdateNotice().padding(.bottom, BSSpacing.xs)
             if let storage = model.volumeStorage {
                 VStack(alignment: .leading, spacing: BSSpacing.xs + 2) {
                     HStack(alignment: .firstTextBaseline, spacing: BSSpacing.xs) {

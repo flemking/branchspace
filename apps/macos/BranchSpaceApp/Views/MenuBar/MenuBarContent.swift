@@ -39,6 +39,7 @@ enum MenuBarSummary {
 /// much is ready to clean.
 struct MenuBarLabel: View {
     @Environment(AppModel.self) private var model
+    @Environment(Updater.self) private var updater: Updater?
 
     var body: some View {
         let watcher = model.diskWatcher
@@ -50,6 +51,9 @@ struct MenuBarLabel: View {
             }
             .accessibilityLabel("\(branchSpaceFormatBytes(storage.availableBytes)) free on your disk"
                                 + (ready >= MenuBarSummary.readyMinimum ? ", \(branchSpaceFormatBytes(ready)) ready to clean" : ""))
+        } else if let waiting = updater?.waiting {
+            // A disk warning matters more, so this only takes the plain icon's place.
+            Image(systemName: "arrow.down.circle").accessibilityLabel(waiting.title)
         } else {
             Image(systemName: "externaldrive.badge.timemachine")
         }
@@ -83,6 +87,7 @@ struct MenuBarContent: View {
                 }
             }
 
+            UpdateNotice()
             hero
             WeekSparkline(points: MenuBarSummary.lastWeek(model.trends.free, now: Date()))
             primaryButtons

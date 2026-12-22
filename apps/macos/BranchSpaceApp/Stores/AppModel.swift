@@ -265,6 +265,12 @@ final class AppModel {
     /// True while a cleanup runs; the review sheet can't be closed meanwhile.
     var isExecutingCleanup: Bool { cleanup.isExecuting }
 
+    /// Something is being cleaned, moved or reinstalled right now, so restarting for an update has to wait.
+    var isChangingFiles: Bool {
+        isExecutingCleanup || isPuttingBack || isEmptyingTrash || relief.isBusy || autoPruner.isRunning
+            || devDataCleaning?.isRunning == true || wakeSession?.isRunning == true
+    }
+
     /// The project the Worktrees inspector shows: the one selected row, when exactly one is selected.
     var inspectedProject: ProjectRecord? {
         guard worktreeSelection.count == 1, let id = worktreeSelection.first else { return nil }

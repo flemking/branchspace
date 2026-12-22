@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Updates say they're there.** A new version shows in the menu bar and at the foot of the sidebar, with **Restart to Update** when it's already downloaded. Before, it waited silently until you quit. The button waits while a cleanup is running.
+- **It checks every 4 hours**, not once a day.
+
 ## 1.3.1
 
 - **External drives show their real free space.** macOS reports none for external drives and disk images in the way BranchSpace asked, so it said "0 KB left". Fixed.

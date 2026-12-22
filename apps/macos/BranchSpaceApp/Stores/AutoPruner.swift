@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import DeveloperData
 
 /// Runs the safe cache prunes by itself when the disk is critically low (Pro), and remembers when it last did, so a
@@ -7,6 +8,7 @@ import DeveloperData
 /// What it may run is fixed by the catalog: only targets marked `automatable` — prunes that keep what's in use and
 /// download again on demand. Never a full clean, models, logs, toolchains, Docker volumes or containers.
 @MainActor
+@Observable
 final class AutoPruner {
     struct Outcome: Equatable {
         var freedBytes: UInt64 = 0
