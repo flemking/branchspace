@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.2
 
 - **Updates say they're there.** A new version shows in the menu bar and at the foot of the sidebar, with **Restart to Update** when it's already downloaded. Before, it waited silently until you quit. The button waits while a cleanup is running.
 - **It checks every 4 hours**, not once a day.
